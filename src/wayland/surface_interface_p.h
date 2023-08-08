@@ -13,6 +13,8 @@
 #include <QVector>
 // Wayland
 #include "qwayland-server-wayland.h"
+// C++
+#include <optional>
 
 namespace KWaylandServer
 {
@@ -132,7 +134,7 @@ public:
     qreal pendingScaleOverride = 1.;
 
     QVector<OutputInterface *> outputs;
-    qreal preferredScale = 1.0;
+    std::optional<qreal> preferredScale;
 
     LockedPointerV1Interface *lockedPointer = nullptr;
     ConfinedPointerV1Interface *confinedPointer = nullptr;

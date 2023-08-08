@@ -74,7 +74,9 @@ void SurfaceInterfacePrivate::addChild(SubSurfaceInterface *child)
     cached.above.append(child);
     current.above.append(child);
     child->surface()->setOutputs(outputs);
-    child->surface()->setPreferredScale(preferredScale);
+    if (preferredScale.has_value()) {
+        child->surface()->setPreferredScale(preferredScale.value());
+    }
 
     Q_EMIT q->childSubSurfaceAdded(child);
     Q_EMIT q->childSubSurfacesChanged();
@@ -1123,7 +1125,7 @@ PresentationHint SurfaceInterface::presentationHint() const
 
 void SurfaceInterface::setPreferredScale(qreal scale)
 {
-    if (scale == d->preferredScale) {
+    if (d->preferredScale.has_value() && scale == *d->preferredScale) {
         return;
     }
     d->preferredScale = scale;
