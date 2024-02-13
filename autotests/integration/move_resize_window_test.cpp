@@ -626,18 +626,17 @@ void MoveResizeWindowTest::testNetMove()
     QCOMPARE(window->window(), windowId);
     const QRectF origGeo = window->frameGeometry();
 
-    // let's move the cursor outside the window
-    Cursors::self()->mouse()->setPos(workspace()->activeOutput()->geometry().center());
-    QVERIFY(!origGeo.contains(Cursors::self()->mouse()->pos()));
-
     QSignalSpy moveStartSpy(window, &X11Window::clientStartUserMovedResized);
     QSignalSpy moveEndSpy(window, &X11Window::clientFinishUserMovedResized);
     QSignalSpy moveStepSpy(window, &X11Window::clientStepUserMovedResized);
     QVERIFY(!workspace()->moveResizeWindow());
 
     // use NETRootInfo to trigger a move request
+    quint32 timestamp = 0;
+    Test::pointerMotion(window->frameGeometry().center(), timestamp++);
+    Test::pointerButtonPressed(BTN_LEFT, timestamp++);
     NETRootInfo root(c.get(), NET::Properties());
-    root.moveResizeRequest(windowId, origGeo.center().x(), origGeo.center().y(), NET::Move);
+    root.moveResizeRequest(windowId, origGeo.center().x(), origGeo.center().y(), NET::Move, XCB_BUTTON_INDEX_1);
     xcb_flush(c.get());
 
     QVERIFY(moveStartSpy.wait());
@@ -647,7 +646,7 @@ void MoveResizeWindowTest::testNetMove()
     QCOMPARE(Cursors::self()->mouse()->pos(), origGeo.center());
 
     // let's move a step
-    Cursors::self()->mouse()->setPos(Cursors::self()->mouse()->pos() + QPoint(10, 10));
+    Test::pointerMotionRelative(QPoint(10, 10), timestamp++);
     QCOMPARE(moveStepSpy.count(), 1);
     QCOMPARE(moveStepSpy.first().last(), origGeo.translated(10, 10));
 
@@ -664,6 +663,8 @@ void MoveResizeWindowTest::testNetMove()
 
     QSignalSpy windowClosedSpy(window, &X11Window::windowClosed);
     QVERIFY(windowClosedSpy.wait());
+
+    Test::pointerButtonReleased(BTN_LEFT, timestamp++);
 }
 
 void MoveResizeWindowTest::testAdjustClientGeometryOfAutohidingX11Panel_data()

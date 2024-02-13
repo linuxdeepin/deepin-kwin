@@ -1265,8 +1265,24 @@ void X11Window::focusOutEvent(xcb_focus_out_event_t *e)
 }
 
 // performs _NET_WM_MOVERESIZE
-void X11Window::NETMoveResize(qreal x_root, qreal y_root, NET::Direction direction)
+void X11Window::NETMoveResize(qreal x_root, qreal y_root, NET::Direction direction, xcb_button_t button)
 {
+    // Ignore stale _NET_WM_MOVERESIZE requests: the button referenced in the message
+    // must still be pressed. Otherwise an interactive move is started that will never
+    // receive the matching ButtonRelease and the window stays glued to the pointer.
+    if (direction == NET::Move || (direction >= NET::TopLeft && direction <= NET::Left)) {
+        Xcb::Pointer pointer(window());
+        if (!pointer) {
+            return;
+        }
+        const Qt::MouseButtons buttons = x11ToQtMouseButtons(pointer->mask);
+        if (button ? !(buttons & x11ToQtMouseButton(button)) : buttons == Qt::NoButton) {
+            qCDebug(KWIN_CORE) << "Ignoring _NET_WM_MOVERESIZE for button" << button
+                               << "that is not pressed, pointer mask" << pointer->mask;
+            return;
+        }
+    }
+
     if (direction == NET::Move) {
         workspace()->setRequestToMovingClient(this);
         // move cursor to the provided position to prevent the window jumping there on first movement
