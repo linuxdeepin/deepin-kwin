@@ -1,3 +1,9 @@
+kwin (4:5.27.2.292-deepin292-1) unstable; urgency=medium
+
+  * 292910: Refactor(XwaylandLauncher): Move XwaylandLauncher operations to a separate thread | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/292910
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Fri, 16 May 2025 17:35:00 +0800
+
 kwin (4:5.27.2.291-deepin291-1) unstable; urgency=medium
 
   * merge release/flm
