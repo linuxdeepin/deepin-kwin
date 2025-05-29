@@ -26,12 +26,12 @@ public:
     SplitBar(QString);
     ~SplitBar();
 
-    void mousePressEvent(QMouseEvent* e);
-    void mouseMoveEvent(QMouseEvent*e);
-    void mouseReleaseEvent(QMouseEvent* e);
-    void enterEvent(QEvent *);
-    void leaveEvent(QEvent *);
-    void paintEvent(QPaintEvent *event);
+    void mousePressEvent(QMouseEvent* e) override;
+    void mouseMoveEvent(QMouseEvent*e) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
+    void enterEvent(QEvent *) override;
+    void leaveEvent(QEvent *) override;
+    void paintEvent(QPaintEvent *event) override;
 
 Q_SIGNALS:
     void splitbarPosChanged(QString, QPointF, Window *, bool);
