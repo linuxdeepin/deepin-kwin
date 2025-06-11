@@ -1,3 +1,9 @@
+kwin (4:5.27.2.294-deepin294-1) unstable; urgency=medium
+
+  * 296216: drm: Fix color curves validation logic for better compatibility | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/296216
+
+ -- guoyao <guoyao@uniontech.com>  Wed, 11 Jun 2025 18:50:53 +0800
+
 kwin (4:5.27.2.293-deepin293-1) unstable; urgency=medium
 
   * 295474: fix(effects): Improve code safety and remove compilation warnings | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295474
