@@ -1,3 +1,26 @@
+kwin (4:5.27.2.293-deepin293-1) unstable; urgency=medium
+
+  * 295474: fix(effects): Improve code safety and remove compilation warnings | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295474
+  * 295354: chore: Code cleanup and minor improvements | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295354
+  * 294439: chore(log): Remove verbose window UUID not found warning in plasma window management | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/294439
+  * 295316: refactor: Add ClientBufferRef class | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295316
+  * 295483: fix: optimize window geometry handling in XDG shell implementations | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295483
+  * 295445: fix(drm): DRM backend improvements and code cleanup | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295445
+  * 295396: chore: add missing override specifiers | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295396
+  * 295341: chore: Removed compilation warnings under src/scene and scripting | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295341
+  * 295438: Fix: type mismatch in prohibitScreenshot comparison | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295438
+  * 295435: fix: remove unused functions in debug_console.cpp | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295435
+  * 295436: refactor: update shortcut key initialization syntax | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295436
+  * 294771: refactor: add override specifiers and fix return statement | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/294771
+  * 295373: chore: limit libwayland-dev version | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295373
+  * 295367: chore: Remove unused OpenGL backend business logic | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295367
+  * 295346: fix(drm): Add HiSi GPU check for color curves to prevent gamma override | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295346
+  * 295101: chroe: Add conditional color mode support for different GPU types | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295101
+  * 294382: chroe: add output mode set log | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/294382
+  * 293116: fix: tearing in new window effect | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/293116
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Wed, 11 Jun 2025 11:35:00 +0800
+
 kwin (4:5.27.2.292-deepin292-1) unstable; urgency=medium
 
   * 292910: Refactor(XwaylandLauncher): Move XwaylandLauncher operations to a separate thread | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/292910
