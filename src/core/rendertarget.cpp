@@ -38,7 +38,7 @@ QSize RenderTarget::size() const
         return (*fbo)->size();
     } else if (auto image = std::get_if<QImage *>(&m_nativeHandle)) {
         return (*image)->size();
-    }  else if (auto renderPicture = std::get_if<xcb_render_picture_t *>(&m_nativeHandle)) {
+    }  else if (std::get_if<xcb_render_picture_t *>(&m_nativeHandle)) {
         QDesktopWidget desktopWidget;
         QRect screenRect = desktopWidget.screenGeometry();
         return QSize(screenRect.width(), screenRect.height());
