@@ -86,12 +86,12 @@ private:
     void applyScreenToDevice(Device *device);
     void doSetup();
     std::unique_ptr<QSocketNotifier> m_notifier;
+    std::unique_ptr<Context> m_input;
     QMutex m_mutex;
     std::deque<std::unique_ptr<Event>> m_eventQueue;
     QVector<Device *> m_devices;
     KSharedConfigPtr m_config;
     std::unique_ptr<ConnectionAdaptor> m_connectionAdaptor;
-    std::unique_ptr<Context> m_input;
     std::unique_ptr<Udev> m_udev;
     QMap<QString, QString> m_touchDeviceToScreenMap;
     bool m_kvmEnablePointer = true;
