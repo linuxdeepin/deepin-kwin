@@ -1,3 +1,18 @@
+kwin (4:5.27.2.295-deepin295-1) unstable; urgency=medium
+
+  * Revert "refactor: Add ClientBufferRef class" ｜ https://pms.uniontech.com/bug-view-320625.html
+  * fix: Keep color of titlebar consistent with theme ｜ https://pms.uniontech.com/bug-view-265367.html
+  * compile warning |  https://pms.uniontech.com/task-view-377491.html
+  * fix(effects): cleanup some compile warnings
+  * fix: unused variables and different type comparison
+  * fix: KIWN_EFFECT_API series macro redefinition
+  * fix: Complete Information setup for placeholder output
+  * fix: improve output and event monitoring implementation
+  * fix: data type conversion and enhance output initialization
+  * Fix various compiler warnings
+
+ -- pengwenhao <pengwenhao@uniontech.com>  Thu, 19 Jun 2025 10:39:41 +0800
+
 kwin (4:5.27.2.294-deepin294-1) unstable; urgency=medium
 
   * 296216: drm: Fix color curves validation logic for better compatibility | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/296216
