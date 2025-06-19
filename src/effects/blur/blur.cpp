@@ -202,26 +202,9 @@ void BlurEffect::reconfigure([[maybe_unused]] ReconfigureFlags flags)
     BlurConfig::self()->read();
 
     int blurStrength = BlurConfig::blurStrength() - 1;
-    // Add bounds checking to prevent array out-of-bounds access
-    if (blurStrength < 0 || blurStrength >= blurStrengthValues.size()) {
-        qCWarning(KWIN_BLUR) << "Invalid blur strength value:" << (blurStrength + 1) << "using default";
-        blurStrength = std::max(0, std::min(blurStrengthValues.size() - 1, 0));
-    }
-
     m_iterationCount = blurStrengthValues[blurStrength].iteration;
     m_offset = blurStrengthValues[blurStrength].offset;
-
-    // Add bounds checking for blurOffsets access
-    if (m_iterationCount > 0 && m_iterationCount <= blurOffsets.size()) {
-        m_expandSize = blurOffsets[m_iterationCount - 1].expandSize;
-    } else {
-        qCWarning(KWIN_BLUR) << "Invalid iteration count:" << m_iterationCount << "using default expand size";
-        // Use 10 as fallback - this is the smallest expandSize value from blurOffsets array
-        // (corresponds to the lightest blur setting: Down sample size / 2)
-        // This ensures blur effect remains functional even with invalid configuration
-        m_expandSize = 10;
-    }
-
+    m_expandSize = blurOffsets[m_iterationCount - 1].expandSize;
     m_noiseStrength = BlurConfig::noiseStrength();
 
     // Update all windows for the blur to take effect
@@ -240,9 +223,9 @@ void BlurEffect::updateBlurRegion(EffectWindow *w)
             for (unsigned int i = 0; i < value.size() / sizeof(uint32_t);) {
                 int x = cardinals[i++];
                 int y = cardinals[i++];
-                int width = cardinals[i++];
-                int height = cardinals[i++];
-                region += Xcb::fromXNative(QRect(x, y, width, height)).toRect();
+                int w = cardinals[i++];
+                int h = cardinals[i++];
+                region += Xcb::fromXNative(QRect(x, y, w, h)).toRect();
             }
         }
         valid = !value.isNull();
