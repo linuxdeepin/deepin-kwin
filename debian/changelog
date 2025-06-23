@@ -1,3 +1,17 @@
+kwin (4:5.27.2.296-deepin296-1) unstable; urgency=medium
+
+  * 296611: chore: Update XStacking order when adding override-redirect windows | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/296611
+  * 295977: feat: add effect type select range | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/295977
+  * 297059: fix: resolve compilation warnings in backend components | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297059
+  * 297111: fix(multitaskview): cleanup some compile warnings | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297111
+  * 297117: Revert "fix(effects): Improve code safety and remove compilation warnings" | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297117
+  * 297112: fix: 修复编译警告 | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297112
+  * 297082: fix: resolve compilation warnings in wayland components | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297082
+  * 296869: fix: screen frozen | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/296869
+  * 297210: fix: force update window geometry when moveResize | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297210
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Mon, 23 Jun 2025 14:03:00 +0800
+
 kwin (4:5.27.2.295-deepin295-1) unstable; urgency=medium
 
   * Revert "refactor: Add ClientBufferRef class" ｜ https://pms.uniontech.com/bug-view-320625.html
