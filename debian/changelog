@@ -1,3 +1,9 @@
+kwin (4:5.27.2.297-deepin297-1) unstable; urgency=medium
+
+  * 297593: fix: wrong register KGlobalAccel shortcut keys | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297593
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Wed, 25 Jun 2025 10:49:00 +0800
+
 kwin (4:5.27.2.296-deepin296-1) unstable; urgency=medium
 
   * 296611: chore: Update XStacking order when adding override-redirect windows | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/296611
