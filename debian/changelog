@@ -1,3 +1,15 @@
+kwin (4:5.27.2.298-deepin298-1) unstable; urgency=medium
+
+  * 297146: fix: update plugin includes and types | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297146
+  * 297994: fix: resolve compiler warnings in wayland_server | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297994
+  * 298019: Revert "refactor: update shortcut key initialization syntax" | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/298019
+  * 297995: Fix sign comparison warning in screenshot code | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297995
+  * 297986: fix: compile warning findscreen | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297986
+  * 297946: chore: fix build warnings | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297946
+  * 297310: fix: fixed incorrect refreshing of desktop preview on deletion | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297310
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Mon, 30 Jun 2025 11:35:00 +0800
+
 kwin (4:5.27.2.297-deepin297-1) unstable; urgency=medium
 
   * 297593: fix: wrong register KGlobalAccel shortcut keys | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297593
