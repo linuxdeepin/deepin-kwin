@@ -30,15 +30,14 @@
 #include <QGSettings/qgsettings.h>
 #include <QDBusConnection>
 
+#include "workspace.h"
+#include <QImageReader>
+#include <QtConcurrent>
 #include <effects.h>
 #include <kglobalaccel.h>
 #include <qdbusconnection.h>
 #include <qdbusinterface.h>
 #include <qdbusreply.h>
-#include <QtConcurrent>
-#include <QGSettings/qgsettings.h>
-#include <QImageReader>
-#include "workspace.h"
 
 //#include "multitouchgesture.h"       //to do
 
@@ -2277,6 +2276,7 @@ void MultitaskViewEffect::grabbedKeyboardEvent(QKeyEvent* e)
             if (e->modifiers() == (Qt::AltModifier)) {
                 break;
             }
+            [[fallthrough]];
         default:
             if (!QX11Info::isPlatformX11() && effectsEx->isShortcuts(e)) {
                 QTimer::singleShot(20, [&, this]() {

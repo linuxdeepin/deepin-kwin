@@ -49,14 +49,7 @@ ScissorWindow::ScissorWindow() : Effect() {
                                                                                QByteArray(),
                                                                                ":/effects/scissor/fillet.frag");
 
-    {
-        for (int i = 0; i < KWindowSystem::windows().count(); ++i) {
-            if (EffectWindow *win = effects->findWindow(KWindowSystem::windows().at(i)))
-                windowAdded(win);
-        }
-        connect(effects, &EffectsHandler::windowAdded, this, &ScissorWindow::windowAdded);
-        connect(effects, &EffectsHandler::windowDeleted, this, &ScissorWindow::windowDeleted);
-    }
+    connect(effects, &EffectsHandler::windowDeleted, this, &ScissorWindow::windowDeleted);
 }
 
 ScissorWindow::~ScissorWindow() {
@@ -232,11 +225,6 @@ bool ScissorWindow::enabledByDefault() { return supported(); }
 
 bool ScissorWindow::supported() {
     return effects->isOpenGLCompositing() && GLFramebuffer::supported();
-}
-
-void ScissorWindow::windowAdded(EffectWindow *w) {
-    if (!w->hasDecoration())
-        return;
 }
 
 void ScissorWindow::windowDeleted(EffectWindow *w) {
