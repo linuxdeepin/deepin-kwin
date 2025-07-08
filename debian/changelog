@@ -1,3 +1,11 @@
+kwin (4:5.27.2.299-deepin299-1) unstable; urgency=medium
+
+  * 318459: fix: window flash back in maximizing effect | https://pms.uniontech.com/bug-view-318459.html
+  * 319025: fix: correct memory copying for non-aligned resolutions | https://pms.uniontech.com/bug-view-319025.html
+  * 252617: refactor: immediately update geometry when check workspace position | https://pms.uniontech.com/bug-view-252617.html
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Tue, 08 Jul 2025 13:11:52 +0800
+
 kwin (4:5.27.2.298-deepin298-1) unstable; urgency=medium
 
   * 297146: fix: update plugin includes and types | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/297146
