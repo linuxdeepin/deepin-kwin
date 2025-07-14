@@ -1,3 +1,12 @@
+kwin (4:5.27.2.300-deepin300-1) unstable; urgency=medium
+
+  * 299749: fix(effects): Fix showfps special effects failed to load | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/299749
+  * 299152: chore: Remove HTTP information from code for security reasons | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/299152
+  * 299366: fix: xrander does not handle clipping regions correctly | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/299366
+  * 299629: fix: m_dragTips should not use fixed height | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/299629
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Mon, 14 Jul 2025 14:14:00 +0800
+
 kwin (4:5.27.2.299-deepin299-1) unstable; urgency=medium
 
   * 318459: fix: window flash back in maximizing effect | https://pms.uniontech.com/bug-view-318459.html
