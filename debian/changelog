@@ -1,3 +1,10 @@
+kwin (4:5.27.2.301-deepin301-1) unstable; urgency=medium
+
+  * 300193: fix: do not load tileseditor to cancel Meta+T default shortcut registration | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/300193
+  * 299362: Filter out disconnected outputs in X11 backend | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/299362
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Wed, 23 Jul 2025 13:11:00 +0800
+
 kwin (4:5.27.2.300-deepin300-1) unstable; urgency=medium
 
   * 299749: fix(effects): Fix showfps special effects failed to load | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/299749
