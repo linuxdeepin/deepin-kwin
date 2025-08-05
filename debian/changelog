@@ -1,3 +1,11 @@
+kwin (4:5.27.2.302-deepin302-1) unstable; urgency=medium
+
+  * 302473: fix: failing to send axis to xwayland client | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/302473
+  * 301414: fix: Remove WAYLAND_DEBUG environment to improve glmark performance | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/301414
+  * 300990: fix: fullscreen effect | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/300990
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Tue, 5 Aug 2025 16:39:00 +0800
+
 kwin (4:5.27.2.301-deepin301-1) unstable; urgency=medium
 
   * 300193: fix: do not load tileseditor to cancel Meta+T default shortcut registration | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/300193
