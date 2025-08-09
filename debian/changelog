@@ -1,3 +1,10 @@
+kwin (4:5.27.2.303-deepin303-1) unstable; urgency=medium
+
+  * 302730: chore: move XAuthority file to user home | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/302730
+  * 302702: Revert "fix: delete udev timer" (merge pgx to eagle) | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/302702
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Sat, 9 Aug 2025 10:24:00 +0800
+
 kwin (4:5.27.2.302-deepin302-1) unstable; urgency=medium
 
   * 302473: fix: failing to send axis to xwayland client | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/302473
