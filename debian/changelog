@@ -1,3 +1,9 @@
+kwin (4:5.27.2.304-deepin304-1) unstable; urgency=medium
+
+  * 303205: Revert "fix: xdgpopup window movement is error" | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/303205
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Wed, 13 Aug 2025 14:35:00 +0800
+
 kwin (4:5.27.2.303-deepin303-1) unstable; urgency=medium
 
   * 302730: chore: move XAuthority file to user home | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/302730
