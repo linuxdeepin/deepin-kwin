@@ -1,3 +1,15 @@
+kwin (4:5.27.2.305-deepin305-1) unstable; urgency=medium
+
+  * 304560: fix: dpms interface build failed | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/304560
+  * 304544: feat: add drm set dpms log | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/304544
+  * 303672: chore: remove redundant using statement | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/303672
+  * 303671: chore: optimize window print | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/303671
+  * 303639: fix: Repeated keystrokes when activating the screen using a keystroke | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/303639
+  * 303571: fix: deepin-screen-record mmap dma buf failed | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/303571
+  * 303604: fix: infinite loop in find appropriate geometry | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/303604
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Wed, 20 Aug 2025 13:28:00 +0800
+
 kwin (4:5.27.2.304-deepin304-1) unstable; urgency=medium
 
   * 303205: Revert "fix: xdgpopup window movement is error" | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/303205
