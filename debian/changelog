@@ -1,3 +1,9 @@
+kwin (4:5.27.2.306-deepin306-1) unstable; urgency=medium
+
+  * 330607: fix: glmark freeze due to unreleased buffer | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/305424
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Thu, 21 Aug 2025 15:49:13 +0800
+
 kwin (4:5.27.2.305-deepin305-1) unstable; urgency=medium
 
   * 304560: fix: dpms interface build failed | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/304560
