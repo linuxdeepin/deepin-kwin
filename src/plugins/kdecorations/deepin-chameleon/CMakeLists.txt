@@ -1,7 +1,5 @@
 set(TARGET_NAME "deepin_chameleon")
 
-add_definitions(-DTARGET_NAME=\\"${TARGET_NAME}\\")
-
 find_package(Qt5 CONFIG REQUIRED COMPONENTS Core)
 find_package(Qt5X11Extras REQUIRED)
 find_package(KF5CoreAddons REQUIRED)
