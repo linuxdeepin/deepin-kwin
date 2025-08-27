@@ -1,3 +1,10 @@
+kwin (4:5.27.2.307-deepin307-1) unstable; urgency=medium
+
+  * 377491: refactor(drm): unify DPMS control and add detailed logging | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/305651
+  * 330209: fix: fullscreen effect geometry assignment | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/305876
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Wed, 27 Aug 2025 13:53:18 +0800
+
 kwin (4:5.27.2.306-deepin306-1) unstable; urgency=medium
 
   * 330607: fix: glmark freeze due to unreleased buffer | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/305424
