@@ -1,3 +1,10 @@
+kwin (4:5.27.2.308-deepin308-1) unstable; urgency=medium
+
+  * 305951: chore: fix build warnings | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/305951
+  * 306772: refactor(logging): optimize and unify debug/info log output | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/306772
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Thu, 4 Sep 2025 11:30:00 +0800
+
 kwin (4:5.27.2.307-deepin307-1) unstable; urgency=medium
 
   * 377491: refactor(drm): unify DPMS control and add detailed logging | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/305651
