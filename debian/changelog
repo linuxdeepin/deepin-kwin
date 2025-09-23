@@ -1,3 +1,18 @@
+kwin (4:5.27.2.309-deepin309-1) unstable; urgency=medium
+
+  * 310589: fix: avoid global -Werror breaking FindEGL | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310589
+  * 310274: refactor(logging): unify logging category names to use 'kwin' prefix | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310274
+  * 307412: feat: add ENV to control focus fallback to parent | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/307412
+  * 310218: fix(showfps): handle null effect case in FPS display | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310218
+  * 310157: Don't change max_mode in configureRequest. | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310157
+  * 309984: refactor(log): improve log coverage and unify log format | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/309984
+  * 306300: chore: debian add treat warnings as erros | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/306300
+  * 307976: refactor(xwaylandlauncher): remove multithreading, restore direct process output | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/307976
+  * 307869: fix(wayland): ensure Xauthority file is properly closed after use | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/307869
+  * 307016: feat: usage systemd-cat capture xwayland log | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/307016
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Tue, 23 Sep 2025 11:00:00 +0800
+
 kwin (4:5.27.2.308-deepin308-1) unstable; urgency=medium
 
   * 305951: chore: fix build warnings | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/305951
