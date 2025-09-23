@@ -1,3 +1,9 @@
+kwin (4:5.27.2.310-deepin310-1) unstable; urgency=medium
+
+  * 310861: fix: missing initializer warning YuvFormat | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310861
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Tue, 23 Sep 2025 11:00:00 +0800
+
 kwin (4:5.27.2.309-deepin309-1) unstable; urgency=medium
 
   * 310589: fix: avoid global -Werror breaking FindEGL | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310589
