@@ -1,3 +1,11 @@
+kwin (4:5.27.2.311-deepin311-1) unstable; urgency=medium
+
+  * 311010: fix: add explicit casts to resolve compilation errors | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/311010
+  * 310999: fix: stuck in interactive move resize | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310999
+  * 310976: fix: resolve compilation warnings by improving type casting | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310976
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Thu, 25 Sep 2025 13:47:00 +0800
+
 kwin (4:5.27.2.310-deepin310-1) unstable; urgency=medium
 
   * 310861: fix: missing initializer warning YuvFormat | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/310861
