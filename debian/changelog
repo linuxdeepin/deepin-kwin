@@ -1,3 +1,11 @@
+kwin (4:5.27.2.312-deepin312-1) unstable; urgency=medium
+
+  * 311107: fix(deepin-chameleon): fix type conversion to resolve compile warning | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/311107
+  * 311094: fix(deepin-chameleon): use xcb_atom_t instead of long for property change slot | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/311094
+  * 311231: fix: output disabled when resuming from suspending | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/311231
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Fri, 26 Sep 2025 11:00:00 +0800
+
 kwin (4:5.27.2.311-deepin311-1) unstable; urgency=medium
 
   * 311010: fix: add explicit casts to resolve compilation errors | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/311010
