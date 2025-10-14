@@ -1,3 +1,11 @@
+kwin (4:5.27.2.313-deepin313-1) unstable; urgency=medium
+
+  * fix: correct long touch press motion detection logic
+  * feat: add dlogcover configuration for log coverage analysis
+  * fix(drm): revert to direct DPMS mode setting to avoid timer-related black screen
+
+ -- Liu Heng <liuhenga@uniontech.com>  Tue, 14 Oct 2025 07:01:33 +0000
+
 kwin (4:5.27.2.312-deepin312-1) unstable; urgency=medium
 
   * 311107: fix(deepin-chameleon): fix type conversion to resolve compile warning | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/311107
