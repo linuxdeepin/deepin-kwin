@@ -1,3 +1,13 @@
+kwin (4:5.27.2.314-deepin314-1) unstable; urgency=medium
+
+  * 314121: fix: reapply fixes reverted by mistake (restore change 312614) | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314121
+  * 311280: input: move long-press detection into LongPressFilter | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/311280
+  * 312964: drm: dynamically adjust cursor size based on actual cursor content | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/312964
+  * 312697: fix(libkwineffects): add size check before initializing FBO | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/312697
+  * 312652: fix(compositor): remove obsolete locked-session check to prevent black screen | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/312652
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Wed, 22 Oct 2025 15:00:00 +0800
+
 kwin (4:5.27.2.313-deepin313-1) unstable; urgency=medium
 
   * fix: correct long touch press motion detection logic
