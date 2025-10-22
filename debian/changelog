@@ -1,3 +1,9 @@
+kwin (4:5.27.2.315-deepin315-1) unstable; urgency=medium
+
+  * 314092: fix: move resize failure of a mapped-maximized window | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314092
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Wed, 22 Oct 2025 15:39:00 +0800
+
 kwin (4:5.27.2.314-deepin314-1) unstable; urgency=medium
 
   * 314121: fix: reapply fixes reverted by mistake (restore change 312614) | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314121
