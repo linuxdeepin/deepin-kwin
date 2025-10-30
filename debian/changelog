@@ -1,3 +1,11 @@
+kwin (4:5.27.2.316-deepin316-1) unstable; urgency=medium
+
+  * 314847: fix: window radius not updating on fullscreen state change | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314847
+  * 314488: fix: add pointerPos() to unify touch and cursor position retrieval | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314488
+  * 314368: feat(wayland): add environment variable to allow disabling all outputs | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314368
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Thu, 30 Oct 2025 14:17:00 +0800
+
 kwin (4:5.27.2.315-deepin315-1) unstable; urgency=medium
 
   * 314092: fix: move resize failure of a mapped-maximized window | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314092
