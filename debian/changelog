@@ -1,3 +1,12 @@
+kwin (4:5.27.2.317-deepin317-1) unstable; urgency=medium
+
+  * 317229: fix: workaround Huawei hardware cursor disappearing near screen edges | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317229
+  * 314813: fix: prevent Unamanger windows from covering Wayland windows | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314813
+  * 314808: fix: skip cascade placement for splash windows | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314808
+  * 314398: Fix picking drag target The normal stacking order contains managed and unmanaged windows now. This kind of breaks dragging from X11 to Wayland clients. | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314398
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Fri, 31 Oct 2025 17:17:00 +0800
+
 kwin (4:5.27.2.316-deepin316-1) unstable; urgency=medium
 
   * 314847: fix: window radius not updating on fullscreen state change | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/314847
