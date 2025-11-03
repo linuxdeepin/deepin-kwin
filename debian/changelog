@@ -1,3 +1,9 @@
+kwin (4:5.27.2.318-deepin318-1) unstable; urgency=medium
+
+  * 317334: fix: work around Huawei hardware bug with non-square hardware cursors | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317334
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Mon, 3 Nov 2025 15:13:00 +0800
+
 kwin (4:5.27.2.317-deepin317-1) unstable; urgency=medium
 
   * 317229: fix: workaround Huawei hardware cursor disappearing near screen edges | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317229
