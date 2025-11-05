@@ -64,7 +64,7 @@ class X11WindowedQPainterPrimaryLayer : public OutputLayer
 public:
     explicit X11WindowedQPainterPrimaryLayer(X11WindowedOutput *output);
 
-    std::optional<OutputLayerBeginFrameInfo> beginFrame() override;
+    std::optional<OutputLayerBeginFrameInfo> beginFrame(const QRegion &damagedRegion) override;
     bool endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion) override;
 
     void present();
@@ -88,7 +88,7 @@ public:
     QSize size() const;
     void setSize(const QSize &size);
 
-    std::optional<OutputLayerBeginFrameInfo> beginFrame() override;
+    std::optional<OutputLayerBeginFrameInfo> beginFrame(const QRegion &damagedRegion = QRegion()) override;
     bool endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion) override;
 
 private:

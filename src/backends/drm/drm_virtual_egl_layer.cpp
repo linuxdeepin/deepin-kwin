@@ -52,8 +52,9 @@ void VirtualEglGbmLayer::aboutToStartPainting(const QRegion &damagedRegion)
     }
 }
 
-std::optional<OutputLayerBeginFrameInfo> VirtualEglGbmLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> VirtualEglGbmLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     // gbm surface
     if (doesGbmSurfaceFit(m_gbmSurface.get())) {
         m_oldGbmSurface.reset();

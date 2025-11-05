@@ -22,8 +22,9 @@ EglGbmCursorLayer::EglGbmCursorLayer(EglGbmBackend *eglBackend, DrmPipeline *pip
 {
 }
 
-std::optional<OutputLayerBeginFrameInfo> EglGbmCursorLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> EglGbmCursorLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     return m_surface.startRendering(m_pipeline->gpu()->cursorSize(), m_pipeline->renderOrientation(), DrmPlane::Transformation::Rotate0, m_pipeline->cursorFormats());
 }
 

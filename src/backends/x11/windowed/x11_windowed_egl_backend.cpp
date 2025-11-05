@@ -37,8 +37,9 @@ void X11WindowedEglPrimaryLayer::ensureFbo()
     }
 }
 
-std::optional<OutputLayerBeginFrameInfo> X11WindowedEglPrimaryLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> X11WindowedEglPrimaryLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     eglMakeCurrent(m_backend->eglDisplay(), m_eglSurface, m_eglSurface, m_backend->context());
     ensureFbo();
 
@@ -100,8 +101,9 @@ void X11WindowedEglCursorLayer::setSize(const QSize &size)
     m_size = size;
 }
 
-std::optional<OutputLayerBeginFrameInfo> X11WindowedEglCursorLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> X11WindowedEglCursorLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     eglMakeCurrent(m_backend->eglDisplay(), EGL_NO_SURFACE, EGL_NO_SURFACE, m_backend->context());
 
     const QSize bufferSize = m_size.expandedTo(QSize(64, 64));

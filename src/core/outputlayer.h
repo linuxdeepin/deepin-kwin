@@ -41,7 +41,7 @@ public:
      */
     virtual void aboutToStartPainting(const QRegion &damage);
 
-    virtual std::optional<OutputLayerBeginFrameInfo> beginFrame() = 0;
+    virtual std::optional<OutputLayerBeginFrameInfo> beginFrame(const QRegion &damagedRegion = QRegion()) = 0;
     virtual bool endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion) = 0;
 
     /**

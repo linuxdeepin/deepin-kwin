@@ -27,7 +27,7 @@ class EglLayer : public OutputLayer
 public:
     EglLayer(EglBackend *backend);
 
-    std::optional<OutputLayerBeginFrameInfo> beginFrame() override;
+    std::optional<OutputLayerBeginFrameInfo> beginFrame(const QRegion &damagedRegion) override;
     bool endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion) override;
 
 private:
@@ -45,7 +45,7 @@ public:
     void init() override;
 
     std::unique_ptr<SurfaceTexture> createSurfaceTextureX11(SurfacePixmapX11 *texture) override;
-    OutputLayerBeginFrameInfo beginFrame();
+    OutputLayerBeginFrameInfo beginFrame(const QRegion &damagedRegion);
     void endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion);
     void present(Output *output) override;
     OverlayWindow *overlayWindow() const override;

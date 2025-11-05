@@ -1045,7 +1045,7 @@ void Compositor::composite(RenderLoop *renderLoop)
         primaryLayer->resetRepaints();
         preparePaintPass(superLayer, &surfaceDamage);
 
-        if (auto beginInfo = primaryLayer->beginFrame()) {
+        if (auto beginInfo = primaryLayer->beginFrame(surfaceDamage)) {
             auto &[renderTarget, repaint] = beginInfo.value();
             renderTarget.setDevicePixelRatio(output->scale());
 

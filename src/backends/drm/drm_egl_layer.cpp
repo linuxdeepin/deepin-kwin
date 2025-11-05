@@ -36,8 +36,9 @@ EglGbmLayer::EglGbmLayer(EglGbmBackend *eglBackend, DrmPipeline *pipeline)
 {
 }
 
-std::optional<OutputLayerBeginFrameInfo> EglGbmLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> EglGbmLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     m_scanoutBuffer.reset();
     m_dmabufFeedback.renderingSurface();
 

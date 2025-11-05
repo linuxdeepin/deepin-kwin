@@ -28,7 +28,7 @@ class XRenderLayer : public OutputLayer
 public:
     XRenderLayer(X11XRenderBackend *backend);
 
-    std::optional<OutputLayerBeginFrameInfo> beginFrame() override;
+    std::optional<OutputLayerBeginFrameInfo> beginFrame(const QRegion &damagedRegion) override;
     bool endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion) override;
 
 private:
@@ -48,7 +48,7 @@ public:
     ~X11XRenderBackend() override;
 
 
-    OutputLayerBeginFrameInfo beginFrame();
+    OutputLayerBeginFrameInfo beginFrame(const QRegion &damagedRegion);
     void endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion);
 
     void present(Output *output) override;
@@ -72,7 +72,8 @@ private:
     std::unique_ptr<XRenderLayer> m_layer;
 
     xcb_render_picture_t renderPicture;
-
+    QRegion m_damageRegion;
+    QRegion m_lastRenderedRegion;
 };
 
 } // namespace KWin

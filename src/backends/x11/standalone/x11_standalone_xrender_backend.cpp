@@ -35,9 +35,9 @@ XRenderLayer::XRenderLayer(X11XRenderBackend *backend)
 {
 }
 
-std::optional<OutputLayerBeginFrameInfo> XRenderLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> XRenderLayer::beginFrame(const QRegion &damagedRegion)
 {
-    return m_backend->beginFrame();
+    return m_backend->beginFrame(damagedRegion);
 }
 
 bool XRenderLayer::endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion)
@@ -142,40 +142,39 @@ void X11XRenderBackend::createBuffer()
     setBuffer(renderPicture);
 }
 
-OutputLayerBeginFrameInfo X11XRenderBackend::beginFrame()
+OutputLayerBeginFrameInfo X11XRenderBackend::beginFrame(const QRegion &damagedRegion)
 {
-        QRegion repaint = m_layer->repaints();
-
-        return OutputLayerBeginFrameInfo{
+    return OutputLayerBeginFrameInfo{
         .renderTarget = RenderTarget(&renderPicture),
-        .repaint = repaint,
+        .repaint = damagedRegion,
     };
 
 }
 
 void X11XRenderBackend::endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion)
 {
+    m_damageRegion = damagedRegion;
+    m_lastRenderedRegion = renderedRegion;
 }
 
-void X11XRenderBackend::present(Output *output /* int mask, const QRegion &damage */ )
+void X11XRenderBackend::present(Output *output)
 {
     m_vsyncMonitor->arm();
 
-    const auto displaySize = workspace()->geometry().size();
-    if (Scene::PAINT_SCREEN_REGION != 0) {
+    QRect displayRect = workspace()->geometry();
+    if (Xcb::Extensions::self()->isDamageAvailable() && !m_damageRegion.isNull() && m_damageRegion != displayRect) {
         // Use the damage region as the clip region for the root window
-        QRegion region(workspace()->geometry(), QRegion::Rectangle);
-        XFixesRegion frontRegion(region);
+        XFixesRegion frontRegion(m_damageRegion);
         xcb_xfixes_set_picture_clip_region(connection(), m_front, frontRegion, 0, 0);
         // copy composed buffer to the root window
         xcb_xfixes_set_picture_clip_region(connection(), buffer(), XCB_XFIXES_REGION_NONE, 0, 0);
         xcb_render_composite(connection(), XCB_RENDER_PICT_OP_SRC, buffer(), XCB_RENDER_PICTURE_NONE,
-                             m_front, 0, 0, 0, 0, 0, 0, displaySize.width(), displaySize.height());
+                             m_front, 0, 0, 0, 0, 0, 0, displayRect.width(), displayRect.height());
         xcb_xfixes_set_picture_clip_region(connection(), m_front, XCB_XFIXES_REGION_NONE, 0, 0);
     } else {
         // copy composed buffer to the root window
         xcb_render_composite(connection(), XCB_RENDER_PICT_OP_SRC, buffer(), XCB_RENDER_PICTURE_NONE,
-                             m_front, 0, 0, 0, 0, 0, 0, displaySize.width(), displaySize.height());
+                             m_front, 0, 0, 0, 0, 0, 0, displayRect.width(), displayRect.height());
     }
 
     xcb_flush(connection());

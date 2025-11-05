@@ -109,8 +109,9 @@ GlxLayer::GlxLayer(GlxBackend *backend)
 {
 }
 
-std::optional<OutputLayerBeginFrameInfo> GlxLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> GlxLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     return m_backend->beginFrame();
 }
 

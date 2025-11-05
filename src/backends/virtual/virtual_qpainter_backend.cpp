@@ -23,8 +23,9 @@ VirtualQPainterLayer::VirtualQPainterLayer(Output *output)
     m_image.fill(Qt::black);
 }
 
-std::optional<OutputLayerBeginFrameInfo> VirtualQPainterLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> VirtualQPainterLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     return OutputLayerBeginFrameInfo{
         .renderTarget = RenderTarget(&m_image),
         .repaint = m_output->rect(),

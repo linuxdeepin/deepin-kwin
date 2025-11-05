@@ -114,8 +114,9 @@ QRegion WaylandQPainterPrimaryLayer::accumulateDamage(int bufferAge) const
     return m_damageJournal.accumulate(bufferAge, infiniteRegion());
 }
 
-std::optional<OutputLayerBeginFrameInfo> WaylandQPainterPrimaryLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> WaylandQPainterPrimaryLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     WaylandQPainterBufferSlot *slot = acquire();
     return OutputLayerBeginFrameInfo{
         .renderTarget = RenderTarget(&slot->image),
@@ -168,8 +169,9 @@ void WaylandQPainterCursorLayer::setSize(const QSize &size)
     m_size = size;
 }
 
-std::optional<OutputLayerBeginFrameInfo> WaylandQPainterCursorLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> WaylandQPainterCursorLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     const QSize bufferSize = m_size.expandedTo(QSize(64, 64));
     if (m_backingStore.size() != bufferSize) {
         m_backingStore = QImage(bufferSize, QImage::Format_ARGB32_Premultiplied);

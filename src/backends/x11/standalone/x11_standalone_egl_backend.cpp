@@ -32,9 +32,9 @@ EglLayer::EglLayer(EglBackend *backend)
 {
 }
 
-std::optional<OutputLayerBeginFrameInfo> EglLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> EglLayer::beginFrame(const QRegion &damagedRegion)
 {
-    return m_backend->beginFrame();
+    return m_backend->beginFrame(damagedRegion);
 }
 
 bool EglLayer::endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion)
@@ -154,8 +154,9 @@ void EglBackend::screenGeometryChanged()
     m_fbo = std::make_unique<GLFramebuffer>(0, workspace()->geometry().size());
 }
 
-OutputLayerBeginFrameInfo EglBackend::beginFrame()
+OutputLayerBeginFrameInfo EglBackend::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     makeCurrent();
 
     QRegion repaint;

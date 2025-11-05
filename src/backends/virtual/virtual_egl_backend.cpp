@@ -37,8 +37,9 @@ GLTexture *VirtualEglLayer::texture() const
     return m_texture.get();
 }
 
-std::optional<OutputLayerBeginFrameInfo> VirtualEglLayer::beginFrame()
+std::optional<OutputLayerBeginFrameInfo> VirtualEglLayer::beginFrame(const QRegion &damagedRegion)
 {
+    Q_UNUSED(damagedRegion);
     m_backend->makeCurrent();
 
     const QSize nativeSize = m_output->geometry().size() * m_output->scale();
