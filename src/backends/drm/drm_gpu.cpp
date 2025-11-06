@@ -389,7 +389,8 @@ void DrmGpu::removeOutputs()
 void DrmGpu::updateCursorSize(const QSize &size)
 {
     // TODO: Huawei DRM hardware cannot handle non-square cursors.
-    if (size.height() != size.width())
+    // This can cause create gbm to fail or crash.
+    if (size.width() < 16 || size.height() < 16 || size.height() != size.width())
         return;
 
     m_cursorSize = m_gpuCursorSize;
