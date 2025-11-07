@@ -1,3 +1,11 @@
+kwin (4:5.27.2.319-deepin319-1) unstable; urgency=medium
+
+  * fix: use XCB_CURRENT_TIME for drag data timestamp
+  * xwayland: Make drag-and-drop from X to Wayland robust
+  * chore(x11): add debug logging for window configuration events
+
+ -- Liu Heng <liuhenga@uniontech.com>  Fri, 07 Nov 2025 10:00:20 +0000
+
 kwin (4:5.27.2.318-deepin318-1) unstable; urgency=medium
 
   * 317334: fix: work around Huawei hardware bug with non-square hardware cursors | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317334
