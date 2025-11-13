@@ -1,3 +1,11 @@
+kwin (4:5.27.2.320-deepin320-1) unstable; urgency=medium
+
+  * 317986: feat: (x11/xrender)implement partial present using damage region | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317986
+  * 318336: fix(x11): avoid fallback when resourceName is empty | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/318336
+  * 318308: fix: handle security window screenshot prohibition properly | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/318308
+
+ -- Dingyuan Zhang <zhangdingyuan@uniontech.com>  Thu, 13 Nov 2025 14:13:00 +0800
+
 kwin (4:5.27.2.319-deepin319-1) unstable; urgency=medium
 
   * fix: use XCB_CURRENT_TIME for drag data timestamp
