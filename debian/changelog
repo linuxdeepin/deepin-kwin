@@ -1,3 +1,11 @@
+kwin (4:5.27.2.321-deepin321-1) unstable; urgency=medium
+
+  * a348398 fix: avoid creating cursors smaller than 16x16 on Huawei Pangyu hardware | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317692
+  * 6356819 fix: plasma shell surface set_position does not take effect | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317109
+  * 5d05724 fix: use qreal for interactive move/resize to improve touch precision | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/318932
+
+ -- WenHao Peng <pengwenhao@uniontech.com>  Thu, 27 Nov 2025 14:33:00 +0800
+
 kwin (4:5.27.2.320-deepin320-1) unstable; urgency=medium
 
   * 317986: feat: (x11/xrender)implement partial present using damage region | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317986
