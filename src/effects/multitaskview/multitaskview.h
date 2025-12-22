@@ -532,7 +532,6 @@ private:
     QList<QKeySequence> shortcut;
     QList<QKeySequence> shortcutw;
     QList<QKeySequence> shortcuta;
-    QList<EffectWindow *> m_notificationList;
 
     EffectWindow *m_windowMove = nullptr;
     EffectWindow *m_dock = nullptr;
@@ -578,6 +577,7 @@ private:
     QVector<MultiViewWinManager *>       m_workspaceWinMgr;
     QRect m_backgroundRect;
     QRect m_dockRect;
+    QRect m_notificationRect;
     QRect m_windowMoveGeometry;
     QRect m_allFullArea;
 

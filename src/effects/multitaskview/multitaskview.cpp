@@ -1623,9 +1623,7 @@ void MultitaskViewEffect::onWindowClosed(EffectWindow *w)
         m_dock = nullptr;
         m_dockRect.setSize(QSize(0, 0));
     } else if (!QX11Info::isPlatformX11() && w->windowClass() == notification_tips) {
-        auto it = std::find(m_notificationList.begin(), m_notificationList.end(), w);
-        if (it != m_notificationList.end())
-            m_notificationList.erase(it);
+        m_notificationRect.setSize(QSize(0,0));
     }
 
     m_closingWindow = false;
@@ -1640,11 +1638,8 @@ void MultitaskViewEffect::onWindowDeleted(EffectWindow *w)
         m_dock = nullptr;
         m_dockRect.setSize(QSize(0, 0));
     } else if (!QX11Info::isPlatformX11() && w->windowClass() == notification_tips) {
-        auto it = std::find(m_notificationList.begin(), m_notificationList.end(), w);
-        if (it != m_notificationList.end())
-            m_notificationList.erase(it);
-        if (m_notificationList.empty())
-            m_isCloseScreenRecorder = false;
+        m_isCloseScreenRecorder = false;
+        m_notificationRect.setSize(QSize(0,0));
         return;
     } else if (w->windowClass() == screen_recorder && w != m_screenRecorderMenu) {
         m_isScreenRecorder = false;
@@ -1673,8 +1668,8 @@ void MultitaskViewEffect::onWindowAdded(EffectWindow *w)
         m_dock = w;
         onDockChange("");
     } else if (!QX11Info::isPlatformX11() && w->windowClass() == notification_tips) {
-        m_notificationList.push_back(w);
-    } else if (!QX11Info::isPlatformX11() && w->caption() == "org.deepin.dde.lock") {
+        m_notificationRect = w->frameGeometry().toRect();
+    } else if (!QX11Info::isPlatformX11() && w->isLockScreen()) {
         setActive(false);
     } else if (QX11Info::isPlatformX11()) {
         if (w->windowClass() != screen_recorder
@@ -1867,24 +1862,10 @@ void MultitaskViewEffect::windowInputMouseEvent(QEvent* e)
         }
     }
 
-    auto hoverOnNotification = [this] (const QPoint pos)->bool {
-        for (EffectWindow *notification : m_notificationList) {
-            if (notification->frameGeometry().contains(pos))
-                return true;
-        }
-        return false;
-    };
-
     QPoint diff = mouseEvent->pos() - m_lastWorkspaceMovePos;
     switch (mouseEvent->type()) {
     case QEvent::MouseMove:
     {
-        if (!QX11Info::isPlatformX11() && hoverOnNotification(mouseEvent->pos())) {
-            m_hoverWinBtn = nullptr;
-            m_hoverDesktop = -1;
-            return;
-        }
-
         if (!m_dockRect.contains(mouseEvent->pos())) {
             if (target) {   // window hover
                 m_hoverWin = target;
@@ -1958,7 +1939,7 @@ void MultitaskViewEffect::windowInputMouseEvent(QEvent* e)
             } else {
                 m_sendButton = mouseEvent->button();
             }
-        } else if (!m_wasWindowMove && !QX11Info::isPlatformX11() && hoverOnNotification(mouseEvent->pos())) {
+        } else if (!m_wasWindowMove && !QX11Info::isPlatformX11() && m_notificationRect.contains(mouseEvent->pos())) {
             m_effectFlyingBack.begin();
             effects->addRepaintFull();
             // for pointer could click view button on notification after screen recorder
@@ -2408,7 +2389,6 @@ void MultitaskViewEffect::cleanup()
     m_workspaceBackgrounds.clear();
     m_tipFrames.clear();
     m_flyingWinList.clear();
-    m_notificationList.clear();
     MultiViewBackgroundManager::instance()->clearCurrentBackgroundList();
 
     for (EffectWindow *w : effects->stackingOrder()) {
