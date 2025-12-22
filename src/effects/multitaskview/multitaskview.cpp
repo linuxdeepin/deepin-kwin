@@ -1671,7 +1671,7 @@ void MultitaskViewEffect::onWindowAdded(EffectWindow *w)
         m_notificationRect = w->frameGeometry().toRect();
     } else if (!QX11Info::isPlatformX11() && w->isLockScreen()) {
         setActive(false);
-    } else if (QX11Info::isPlatformX11()) {
+    } else {
         if (w->windowClass() != screen_recorder
             && w->windowClass() != notification_tips
             && w->windowClass() != split_outline
@@ -1679,19 +1679,7 @@ void MultitaskViewEffect::onWindowAdded(EffectWindow *w)
             m_effectFlyingBack.begin();
             effects->addRepaintFull();
         } else if (w->windowClass() == screen_recorder) {
-            {
-                m_wasWorkspaceMove = false;
-                if (MultiViewWorkspace *wt = getWorkspaceObject(m_screen, m_aciveMoveDesktop - 1))
-                    wt->updateGeometry(wt->getRect());
-                m_aciveMoveDesktop = -1;
-                m_moveWorkspaceNum = -1;
-                m_moveWorkspacedirection = mvNone;
-                m_dragWorkspacedirection = dragNone;
-                m_workspaceStatus = wpNone;
-                m_windowMove = nullptr;
-                m_wasWindowMove = false;
-            }
-            {
+            if (QX11Info::isPlatformX11()) {
                 if (m_hasKeyboardGrab)
                     effects->ungrabKeyboard();
                 m_hasKeyboardGrab = false;
@@ -1702,27 +1690,6 @@ void MultitaskViewEffect::onWindowAdded(EffectWindow *w)
                 effects->stopMouseInterception(this);
                 m_isScreenRecorder = true;
             }
-        }
-    } else if (!QX11Info::isPlatformX11()) {
-        if (m_isScreenRecorder) {
-            m_screenRecorderMenu = w;
-        } else if (w->windowClass() == screen_recorder) {
-            {
-                m_wasWorkspaceMove = false;
-                if (MultiViewWorkspace *wt = getWorkspaceObject(m_screen, m_aciveMoveDesktop - 1))
-                    wt->updateGeometry(wt->getRect());
-                m_aciveMoveDesktop = -1;
-                m_moveWorkspaceNum = -1;
-                m_moveWorkspacedirection = mvNone;
-                m_dragWorkspacedirection = dragNone;
-                m_workspaceStatus = wpNone;
-                m_windowMove = nullptr;
-                m_wasWindowMove = false;
-            }
-            effects->stopMouseInterception(this);
-            m_isScreenRecorder = true;
-        } else if (w->windowClass() != notification_tips && w->caption() != "deepin-splitoutline") {
-            setActive(false);
         }
     }
 }
