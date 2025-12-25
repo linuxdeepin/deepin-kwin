@@ -1,3 +1,17 @@
+kwin (4:5.27.2.322-deepin322-1) unstable; urgency=medium
+
+  * b3b973b fix: remove key press frequency limiting in tabbox
+  * af6c8d6 fix: preserve event mask when enabling PROPERTY_CHANGE for INCR transfer
+  * f9bdc8c fix: xdg shell does not provide window fixation.
+  * e1dc0f2 Revert "fix: reduce respond frequency while pressing keys in tabbox"
+  * 2b65a49 fix: multitask view exit triggered by input method windows
+  * 4525b1a fix: multitaskview simplify notification handling in multitask view
+  * da44ff6 fix: drag hangs in Qt
+  * b295afa fix: assertion failed when set drag target
+  * 3bab773 fix: wayland relax selection propagation filter while preserving security checks
+
+ -- liuheng <liuhenga@uniontech.com>  Thu, 25 Dec 2025 16:00:15 +0800
+
 kwin (4:5.27.2.321-deepin321-1) unstable; urgency=medium
 
   * a348398 fix: avoid creating cursors smaller than 16x16 on Huawei Pangyu hardware | https://gerrit.uniontech.com/c/deepin-kde/kwin/+/317692
