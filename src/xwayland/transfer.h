@@ -49,6 +49,13 @@ public:
              qint32 fd,
              xcb_timestamp_t timestamp,
              QObject *parent = nullptr);
+    enum class SafeWriteResult {
+        Ok,
+        Timeout,
+        Closed,
+        Error
+    };
+    static SafeWriteResult safeWriteWithTimeout(int fd, const char *data, qsizetype len, qsizetype chunkSize, std::chrono::nanoseconds timeout, qsizetype *bytesWritten = nullptr);
 
     virtual bool handlePropertyNotify(xcb_property_notify_event_t *event) = 0;
     void timeout();

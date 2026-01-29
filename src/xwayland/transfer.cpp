@@ -28,6 +28,8 @@
 
 #include <xwayland_logging.h>
 
+#include <QtCore/private/qcore_unix_p.h>
+
 namespace KWin
 {
 namespace Xwl
@@ -42,6 +44,55 @@ Transfer::Transfer(xcb_atom_t selection, qint32 fd, xcb_timestamp_t timestamp, Q
     , m_fd(fd)
     , m_timestamp(timestamp)
 {
+}
+
+Transfer::SafeWriteResult Transfer::safeWriteWithTimeout(int fd, const char *data, qsizetype len, qsizetype chunkSize, std::chrono::nanoseconds timeout, qsizetype *bytesWritten)
+{
+    if (bytesWritten)
+        *bytesWritten = 0;
+
+    if (len == 0)
+        return SafeWriteResult::Ok;
+
+    qsizetype offset = 0;
+    while (offset < len) {
+        struct timeval tv;
+        tv.tv_sec  = timeout.count() / 1000000000LL;
+        tv.tv_usec = (timeout.count() % 1000000000LL) / 1000;
+
+        fd_set wfds;
+        FD_ZERO(&wfds);
+        FD_SET(fd, &wfds);
+        int ready = ::select(fd + 1, nullptr, &wfds, nullptr, &tv);
+        if (ready < 0) {
+            if (errno == EINTR)
+                continue;
+            return SafeWriteResult::Error;
+        } else if (ready == 0) {
+            return SafeWriteResult::Timeout;
+        }
+
+        if (!FD_ISSET(fd, &wfds))
+            continue;
+        const qsizetype toWrite = qMin(chunkSize, len - offset);
+        ssize_t n = qt_safe_write_nosignal(fd, data + offset, toWrite);
+        if (n > 0) {
+            offset += n;
+            if (bytesWritten)
+                *bytesWritten = offset;
+            continue;
+        } else {
+            if (errno == EINTR)
+                continue;
+            if (errno == EAGAIN)
+                continue;
+            if (errno == EPIPE)
+                return SafeWriteResult::Closed;
+            return SafeWriteResult::Error;
+        }
+    }
+
+    return SafeWriteResult::Ok;
 }
 
 void Transfer::createSocketNotifier(QSocketNotifier::Type type)
@@ -452,10 +503,22 @@ void DataReceiver::partRead(int length)
 
 void TransferXtoWl::dataSourceWrite()
 {
+    using namespace std::chrono;
     QByteArray property = m_receiver->data();
+    qsizetype len = 0;
 
-    ssize_t len = write(fd(), property.constData(), property.size());
-    if (len == -1) {
+    switch (Transfer::safeWriteWithTimeout(fd(), property.constData(), property.size(), PIPE_BUF, 5s, &len)) {
+    case Transfer::SafeWriteResult::Ok:
+        break;
+    case Transfer::SafeWriteResult::Timeout:
+        qCWarning(KWIN_XWL) << "timeout writing to pipe";
+        endTransfer();
+        return;
+    case Transfer::SafeWriteResult::Closed:
+        qCWarning(KWIN_XWL) << "peer closed pipe";
+        endTransfer();
+        return;
+    case Transfer::SafeWriteResult::Error:
         qCWarning(KWIN_XWL) << "X11 to Wayland write error on fd:" << fd();
         endTransfer();
         return;
