@@ -1,3 +1,17 @@
+kwin (4:5.27.2.323-deepin323-1) unstable; urgency=medium
+
+  * a3fded0 fix: garbled content dropped on wechat
+  * f70e007 fix(x11): restore sRGB framebuffer config to fix crash issue
+  * 7595ad3 fix: keep result consistent in sendFinished
+  * 777cbba chore: update build depends for plasma-wayland-protocols
+  * cd2deef fix: fix Qt slot lifecycle issue causing crash
+  * da5e567 chore: log raw libwayland messages
+  * 3f7fe33 feat(effects): change zoom default shortcut from Meta+0 to
+    Meta+Escape
+  * 4832084 feat(zoom): disabling anti-aliasing
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Wed, 04 Feb 2026 10:19:52 +0800
+
 kwin (4:5.27.2.322-deepin322-1) unstable; urgency=medium
 
   * b3b973b fix: remove key press frequency limiting in tabbox
