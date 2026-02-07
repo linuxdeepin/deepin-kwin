@@ -811,6 +811,7 @@ Q_SIGNALS:
     void osRadiusChanged();
     void osThemeChanged();
     void iconThemeChanged();
+    void windowShown(KWin::Window *);
 
 private:
     void init();
