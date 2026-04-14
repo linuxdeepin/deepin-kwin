@@ -1,3 +1,9 @@
+kwin (4:5.27.2.325-deepin325-1.1) unstable; urgency=medium
+
+  * fix: prevent X11 to Wayland transfer freeze on large data
+
+ -- liuheng <liuhenga@uniontech.com>  Tue, 14 Apr 2026 14:49:14 +0800
+
 kwin (4:5.27.2.324-deepin324-1) unstable; urgency=medium
 
   * 6ab73d03 fix: unmanaged windows not getting pointer focus
