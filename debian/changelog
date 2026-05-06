@@ -1,3 +1,10 @@
+kwin (4:5.27.2.326-deepin326-1) unstable; urgency=medium
+
+  * 5763ba9d Revert "feat: new touchpoints effect"
+  * 22af6730 fix: use QPointer to prevent UAF in matchOffers lambda
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Wed, 06 May 2026 00:00:00 +0800
+
 kwin (4:5.27.2.325-deepin325-1.1) unstable; urgency=medium
 
   * fix: prevent X11 to Wayland transfer freeze on large data
