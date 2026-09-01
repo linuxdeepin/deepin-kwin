@@ -38,20 +38,6 @@
 namespace KWin
 {
 
-static bool isTopScreen()
-{
-    const QList<Window *> &stacking = Workspace::self()->stackingOrder();
-    if (!stacking.isEmpty()) {
-        for (auto it = stacking.rbegin(); it != stacking.rend(); ++it) {
-            Window *w = (*it);
-            if (w->isOverride() || w->isOnScreenDisplay()) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 KeyboardInputRedirection::KeyboardInputRedirection(InputRedirection *parent)
     : QObject(parent)
     , m_input(parent)
