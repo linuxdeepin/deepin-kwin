@@ -1,3 +1,10 @@
+kwin (4:5.27.2.328-deepin328-1) unstable; urgency=medium
+
+  * 1e332b5c fix: remove incorrectly reverted grab logic
+  * b8738cd9 refactor: 移除isTopScreen函数
+
+ -- lijunjie <lijunjie@uniontech.com>  Tue, 01 Sep 2026 10:56:03 +0800
+
 kwin (4:5.27.2.327-deepin327-1) unstable; urgency=medium
 
   * 5e3732be Revert "fix: x11 grab window cannot recieve pointer press"
