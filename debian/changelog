@@ -1,3 +1,9 @@
+kwin (4:5.27.2.329-deepin329-1) unstable; urgency=medium
+
+  * fix: XWayland键盘grab结束后鼠标事件无响应
+
+ -- lijunjie <lijunjie@uniontech.com>  Mon, 07 Sep 2026 10:10:35 +0800
+
 kwin (4:5.27.2.328-deepin328-1) unstable; urgency=medium
 
   * 1e332b5c fix: remove incorrectly reverted grab logic
