@@ -27,6 +27,7 @@
 #include "cursor.h"
 #include "dbusinterface.h"
 #include "deleted.h"
+#include "dockrect.h"
 #include "effects.h"
 #include "focuschain.h"
 #include "group.h"
@@ -44,7 +45,6 @@
 #include "syncalarmx11filter.h"
 #include "tiles/tilemanager.h"
 #include "x11window.h"
-#include "dockrect.h"
 #if KWIN_BUILD_TABBOX
 #include "tabbox.h"
 #endif
@@ -81,12 +81,13 @@
 #include <QDBusConnection>
 #include <QDBusPendingCall>
 #include <QDBusPendingReply>
+#include <QFont>
 #include <QFuture>
 #include <QFutureWatcher>
-#include <QtConcurrentRun>
-#include <QScreen>
 #include <QPainter>
-#include <QFont>
+#include <QProcess>
+#include <QScreen>
+#include <QtConcurrentRun>
 
 // xcb
 #include <xcb/xinerama.h>
@@ -1028,6 +1029,62 @@ void Workspace::setupWindowConnections(Window *window)
     connect(window, &Window::desktopPresenceChanged, this, &Workspace::desktopPresenceChanged);
     connect(window, &Window::minimizedChanged, this, std::bind(&Workspace::windowMinimizedChanged, this, window));
     connect(window, &Window::fullScreenChanged, m_screenEdges.get(), &ScreenEdges::checkBlocking);
+    connect(window, &Window::screenChanged, this, [this]() {
+        QMetaObject::invokeMethod(this, &Workspace::updateXwaylandScale, Qt::QueuedConnection);
+    });
+}
+
+void Workspace::updateXwaylandScale()
+{
+    // Resolve the scale from the active X11 window's output first, otherwise
+    // fall back to the primary output so scale changes are always propagated
+    // to Xwayland even when no X11 window is currently active.
+    Output *out = nullptr;
+    Window *active = activeWindow();
+    if (active && active->isX11()) {
+        out = active->output();
+    }
+    if (!out) {
+        out = m_primaryOutput;
+    }
+    if (!out) {
+        out = m_outputs.isEmpty() ? nullptr : m_outputs.first();
+    }
+    if (!out) {
+        return;
+    }
+    const qreal newScale = out->scale();
+    if (newScale < 1.0) {
+        return;
+    }
+    if (qFuzzyCompare(newScale, kwinApp()->xwaylandScale())) {
+        return;
+    }
+    kwinApp()->setXwaylandScale(newScale);
+
+    // Scale X11 content by updating the X server's Xft.dpi resource so apps
+    // rasterize fonts and scale layout elements proportionally (96*scale).
+    // Merge into RESOURCE_MANAGER rather than overwrite it.
+    const int dpi = qRound(newScale * 96.0);
+    QProcess xrdb;
+    xrdb.start(QStringLiteral("xrdb"), {QStringLiteral("-merge"), QStringLiteral("-quiet"), QStringLiteral("-")});
+    if (xrdb.waitForStarted(2000)) {
+        xrdb.write(QStringLiteral("Xft.dpi:\t%1\n").arg(dpi).toUtf8());
+        xrdb.closeWriteChannel();
+        xrdb.waitForFinished(2000);
+    }
+
+    // Re-apply each window's native geometry with the new scale, then discard
+    // stale pixmaps so X11 windows get repainted. Without the reapplication
+    // clients keep their old pixel size: they render at the new DPI (announced
+    // through XSETTINGS and Xft.dpi) but their window buffer stays sized for
+    // the old scale, so the content looks clipped.
+
+    const auto clients = clientList();
+    for (X11Window *window : clients) {
+        window->rescaleNativeGeometry();
+        window->discardWindowPixmap();
+    }
 }
 
 void Workspace::constrain(Window *below, Window *above)
@@ -1903,6 +1960,9 @@ void Workspace::updateOutputs(const QVector<Output *> &outputOrder)
         output->ref();
         m_tileManagers[output] = std::make_unique<TileManager>(output);
         Q_EMIT outputAdded(output);
+        connect(
+            output, &Output::scaleChanged, this, &Workspace::updateXwaylandScale,
+            Qt::UniqueConnection);
     }
 
     const auto removed = oldOutputsSet - outputsSet;
@@ -1959,6 +2019,12 @@ void Workspace::updateOutputs(const QVector<Output *> &outputOrder)
     }
 
     Q_EMIT outputsChanged();
+
+    // The initial output scale never produces a scaleChanged signal, so
+    // propagate it once here: without this Xwayland keeps the default
+    // xwaylandScale() of 1.0 and X11 clients render unscaled until the scale
+    // happens to change at runtime.
+    updateXwaylandScale();
 }
 
 void Workspace::slotDesktopAdded(VirtualDesktop *desktop)

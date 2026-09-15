@@ -36,9 +36,11 @@ private Q_SLOTS:
 
 protected:
     std::unique_ptr<SurfacePixmap> createPixmap() override;
+    void preprocess() override;
 
 private:
     Window *m_window;
+    QSize m_bufferSize;
 };
 
 class KWIN_EXPORT SurfacePixmapInternal final : public SurfacePixmap

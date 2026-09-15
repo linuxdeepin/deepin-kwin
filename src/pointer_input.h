@@ -201,6 +201,7 @@ Q_SIGNALS:
 private:
     bool loadThemeCursor_helper(const QByteArray &name, ImageCursorSource *source);
     void updateCursorTheme();
+    void updateScaleConnections();
 
     KXcursorTheme m_cursorTheme;
     float m_scale = 1.0;

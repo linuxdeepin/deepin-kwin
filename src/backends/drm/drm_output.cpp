@@ -165,10 +165,14 @@ bool DrmOutput::setCursor(CursorSource *source)
         }
         return true;
     }
-    bool rendered = false;
+    // Size the hardware cursor plane to the scaled cursor size, clamped to the
+    // hardware capability. Pass the physical size so the cursor is not clipped
+    // by the plane when the output is scaled (e.g. 48px at 2x on a 64px plane).
     const QMatrix4x4 monitorMatrix = logicalToNativeMatrix(rect(), scale(), transform());
-    const QSize cursorSize = m_cursor.source->size();
-    const QRect cursorRect = QRect(m_cursor.position, cursorSize);
+    const QSize cursorSize = m_cursor.source->size() * scale();
+    const QRect cursorRect = QRect(m_cursor.position, m_cursor.source->size());
+    bool rendered = false;
+
     m_gpu->updateCursorSize(cursorSize);
     if (auto beginInfo = layer->beginFrame()) {
         RenderTarget *renderTarget = &beginInfo->renderTarget;

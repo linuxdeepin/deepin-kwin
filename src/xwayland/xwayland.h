@@ -11,6 +11,7 @@
 
 #include <memory>
 
+#include "xsettings.h"
 #include "xwayland_interface.h"
 
 #include <memory>
@@ -86,6 +87,9 @@ private:
     Application *m_app;
     std::unique_ptr<KSelectionOwner> m_selectionOwner;
     std::unique_ptr<DataBridge> m_dataBridge;
+    // Provides freedesktop XSETTINGS (Xft/DPI etc.) to X11 clients so that
+    // GTK and other toolkits scale their content when the Xwayland scale changes.
+    std::unique_ptr<X11XSettings> m_xsettings;
 
     XrandrEventFilter *m_xrandrEventsFilter = nullptr;
     XwaylandLauncher *m_launcher;

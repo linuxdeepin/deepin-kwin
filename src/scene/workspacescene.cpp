@@ -60,14 +60,15 @@
 #include "deleted.h"
 #include "effects.h"
 #include "internalwindow.h"
+#include "scene/backgroundeffectitem.h"
 #include "scene/dndiconitem.h"
 #include "scene/itemrenderer.h"
-#include "scene/backgroundeffectitem.h"
 #include "scene/shadowitem.h"
 #include "scene/surfaceitem.h"
 #include "scene/windowitem.h"
 #include "shadow.h"
 #include "unmanaged.h"
+#include "wayland/datadevice_interface.h"
 #include "wayland/seat_interface.h"
 #include "wayland/surface_interface.h"
 #include "wayland_server.h"
@@ -120,9 +121,27 @@ void WorkspaceScene::createDndIconItem()
     }
     m_dndIcon = std::make_unique<DragAndDropIconItem>(dragIcon, this);
     if (waylandServer()->seat()->isDragPointer()) {
+        // The drag icon surface is not a window, so WaylandWindow never sets its
+        // fractional preferred scale. Without it the compositor advertises the
+        // default 1.0, the client renders the icon buffer at 1x (blurry on a
+        // fractional scale) and re-commits when it applies the scale, which also
+        // accumulates the icon offset. Advertise the scale of the output under
+        // the cursor instead.
+        if (Output *output = workspace()->outputAt(waylandServer()->seat()->pointerPos())) {
+            dragIcon->surface()->setPreferredScale(output->scale());
+        }
+    }
+    if (waylandServer()->seat()->isDragPointer()) {
         m_dndIcon->setPosition(waylandServer()->seat()->pointerPos());
         connect(waylandServer()->seat(), &KWaylandServer::SeatInterface::pointerPosChanged, m_dndIcon.get(), [this]() {
-            m_dndIcon->setPosition(waylandServer()->seat()->pointerPos());
+            const QPointF pos = waylandServer()->seat()->pointerPos();
+            m_dndIcon->setPosition(pos);
+            // Keep in sync if the drag moves onto another output.
+            if (KWaylandServer::DragAndDropIcon *dragIcon = waylandServer()->seat()->dragIcon()) {
+                if (Output *output = workspace()->outputAt(pos)) {
+                    dragIcon->surface()->setPreferredScale(output->scale());
+                }
+            }
         });
     } else if (waylandServer()->seat()->isDragTouch()) {
         m_dndIcon->setPosition(waylandServer()->seat()->firstTouchPointPosition());

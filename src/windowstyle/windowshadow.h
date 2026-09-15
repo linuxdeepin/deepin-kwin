@@ -52,6 +52,7 @@ public:
     void            resetShadowKey();
     QString         getShadowKey();
     QMargins        getPadding();
+    qreal getScale() const;
 
 public Q_SLOTS:
     void onUpdateBorderWidthChanged();
@@ -73,6 +74,7 @@ private:
     QMargins m_padding;
     QString  m_key;
     QString  m_lastKey;
+    qreal m_scale = 1.0;
     Window   *m_window;
 };
 }

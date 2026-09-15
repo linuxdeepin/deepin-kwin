@@ -23,6 +23,14 @@ namespace KWin
 {
 
 /**
+ * Returns the maximum logical size a client-set cursor surface is allowed to
+ * render at, so the final drawn (logical × output scale) size does not exceed
+ * the DRM hardware cursor plane capability (FlemingZ). Falls back to 64 when
+ * no DRM backend is available.
+ */
+int clientCursorSizeLimit();
+
+/**
  * The CursorSource class represents the contents of the Cursor.
  */
 class KWIN_EXPORT CursorSource : public QObject

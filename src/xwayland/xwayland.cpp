@@ -295,6 +295,7 @@ void Xwayland::handleXwaylandFinished()
 
     m_dataBridge.reset();
     m_selectionOwner.reset();
+    m_xsettings.reset();
 
     destroyX11Connection();
 }
@@ -317,6 +318,15 @@ void Xwayland::handleXwaylandReady(const QString &displayName, const QString &xa
     connect(m_selectionOwner.get(), &KSelectionOwner::failedToClaimOwnership,
             this, &Xwayland::handleSelectionFailedToClaimOwnership);
     m_selectionOwner->claim(true);
+
+    // Publish XSETTINGS (Xft/DPI follows the Xwayland scale) so that X11
+    // toolkits that read XSettings scale their content dynamically.
+    m_xsettings = std::make_unique<X11XSettings>(kwinApp()->x11Connection(), kwinApp()->x11RootWindow());
+    m_xsettings->setScale(kwinApp()->xwaylandScale());
+    connect(kwinApp(), &Application::xwaylandScaleChanged,
+            m_xsettings.get(), [this]() {
+                m_xsettings->setScale(kwinApp()->xwaylandScale());
+            });
 
     Cursor *mouseCursor = Cursors::self()->mouse();
     if (mouseCursor) {

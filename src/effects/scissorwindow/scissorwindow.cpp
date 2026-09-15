@@ -167,6 +167,7 @@ void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region,
 
         return;
     } else {
+        const qreal scale = effects->renderTargetScale();
         QPointF cornerRadius;
         const QVariant valueRadius = w->data(WindowRadiusRole);
         if (valueRadius.isValid()) {
@@ -176,7 +177,7 @@ void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region,
             const qreal minRadius{ std::min(xMin, yMin) };
             cornerRadius = QPointF(minRadius, minRadius);
         } else if (w->isScissorForce()) {
-            float r = effectsEx->getOsRadius() * effectsEx->getOsScale();
+            float r = effectsEx->getOsRadius();
             cornerRadius = QPointF(r, r);
         }
         if (cornerRadius.isNull()) {
@@ -186,8 +187,10 @@ void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region,
             SurfaceItem *surfaceItem = static_cast<SurfaceItem *>(window->surfaceItem());
             if (surfaceItem)
                 surfaceItem->setScissorAlpha(true);
-            const QPoint cornerRadius_ = cornerRadius.toPoint();
-            const QString& key = QString("%1+%2").arg(cornerRadius_.x()).arg(cornerRadius_.y());
+            // the radius stored in WindowRadiusRole is logical; build the corner
+            // mask at the render target's device resolution so its edge stays crisp
+            const QPoint cornerRadius_(qRound(cornerRadius.x() * scale), qRound(cornerRadius.y() * scale));
+            const QString &key = QString("%1+%2+%3").arg(cornerRadius_.x()).arg(cornerRadius_.y()).arg(qRound(scale * 10));
             if (!m_texMaskMap.count(key)) {
                 buildTextureMask(key, cornerRadius_);
             }

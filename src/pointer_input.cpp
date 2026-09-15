@@ -1149,6 +1149,16 @@ WaylandCursorImage::WaylandCursorImage(QObject *parent)
 
     connect(pointerCursor, &Cursor::themeChanged, this, &WaylandCursorImage::updateCursorTheme);
     connect(workspace(), &Workspace::outputsChanged, this, &WaylandCursorImage::updateCursorTheme);
+    connect(workspace(), &Workspace::outputsChanged, this, &WaylandCursorImage::updateScaleConnections);
+    updateScaleConnections();
+}
+
+void WaylandCursorImage::updateScaleConnections()
+{
+    const auto outputs = workspace()->outputs();
+    for (auto *output : outputs) {
+        connect(output, &Output::scaleChanged, this, &WaylandCursorImage::updateCursorTheme, Qt::UniqueConnection);
+    }
 }
 
 KXcursorTheme WaylandCursorImage::theme() const

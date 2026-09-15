@@ -47,6 +47,9 @@ public:
     EGLSurface eglSurface() const;
 
 private:
+    void handleScreenChanged(QScreen *screen);
+    void handleScreenScaleChanged();
+    void keepOnScreen();
     void createFBO();
     void map();
     void unmap();
@@ -58,6 +61,7 @@ private:
     quint32 m_windowId;
     bool m_resized = false;
     qreal m_scale = 1;
+    QMetaObject::Connection m_screenScaleConnection;
 };
 
 }

@@ -85,6 +85,14 @@ public:
      */
     clockid_t presentationClock() const;
     QSize cursorSize() const;
+    /**
+     * Returns the maximum cursor size the GPU cursor plane can display.
+     * Consistent with DrmGpu::updateCursorSize()'s upper clamp.
+     */
+    QSize maxCursorSize() const
+    {
+        return m_gpuCursorSize;
+    }
 
     QVector<DrmVirtualOutput *> virtualOutputs() const;
     QVector<DrmOutput *> drmOutputs() const;

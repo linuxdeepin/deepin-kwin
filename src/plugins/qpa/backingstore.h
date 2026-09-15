@@ -30,6 +30,8 @@ public:
     void beginPaint(const QRegion &region) override;
 
 private:
+    void ensureBufferMatchesDevicePixelRatio();
+
     QImage m_buffer;
 };
 

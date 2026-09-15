@@ -1,0 +1,81 @@
+/*
+    KWin - the KDE window manager
+    This file is part of the KDE project.
+
+    SPDX-FileCopyrightText: 2026 Yixue Wang <wangyixue@uniontech.com>
+
+    SPDX-License-Identifier: GPL-2.0-or-later
+*/
+
+#pragma once
+
+#include <QByteArray>
+#include <QObject>
+
+#include <xcb/xcb.h>
+
+namespace KWin
+{
+
+/**
+ * Minimal freedesktop XSETTINGS manager.
+ *
+ * Publishes the settings that follow the Xwayland scale (Xft/DPI and the GDK
+ * ones) through the _XSETTINGS_SETTINGS property, so that X11 clients rescale
+ * their content when the output scale changes.
+ *
+ * The session daemon also publishes XSETTINGS, on its own window, with the DPI
+ * taken from the (scale unaware) com.deepin.xsettings settings. Its blob is
+ * taken as the base and every other setting it carries (themes, colors, DTK
+ * values, ...) is preserved: only the scale dependent values are overwritten
+ * and the blob is republished where both the standard readers (the root
+ * window) and the DDE clients (the window of the selection owner) look for it.
+ */
+class X11XSettings : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit X11XSettings(xcb_connection_t *connection, xcb_window_t root, QObject *parent = nullptr);
+    ~X11XSettings() override;
+
+    void setScale(qreal scale);
+
+private:
+    void claimSelection();
+    void writeSettings();
+    void writeBlob(xcb_window_t window, const QByteArray &data);
+    QByteArray readProperty(xcb_window_t window) const;
+    xcb_window_t currentOwner() const;
+    // Finds a window (other than ours) that publishes a settings blob.
+    xcb_window_t findSettingsWindow() const;
+    // Replaces the value of an integer setting inside a raw settings blob.
+    static bool patchInteger(QByteArray &blob, const char *name, quint32 value, quint32 serial);
+    // Patches the setting, adding it when the blob does not carry it yet.
+    void setInteger(QByteArray &blob, const char *name, quint32 value);
+    // Builds a blob from our own settings, used when the session daemon does
+    // not publish anything.
+    QByteArray buildOwnBlob() const;
+
+    xcb_connection_t *m_connection;
+    xcb_window_t m_root;
+    xcb_window_t m_ownWindow;
+    xcb_atom_t m_selectionAtom;
+    xcb_atom_t m_propertyAtom;
+    quint32 m_serial = 0;
+    // 96 DPI in 1024ths, the unit used by the XSETTINGS Xft/DPI value.
+    int m_dpi = 96 * 1024;
+    int m_integerScale = 1;
+    // Window the settings were read from before taking over the selection.
+    xcb_window_t m_otherWindow = XCB_NONE;
+    // The daemon's blob taken as the base, with the other settings preserved.
+    QByteArray m_base;
+    bool m_adoptedBase = false;
+    // Published values, so the serial only grows when they actually change
+    // (readers must not be asked to re-apply an unchanged scale).
+    bool m_published = false;
+    quint32 m_publishedDpi = 0;
+    int m_publishedScale = 0;
+};
+
+} // namespace KWin

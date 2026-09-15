@@ -94,8 +94,10 @@ QPointF WindowRadius::getWindowRadius()
         radius = m_window->windowStyleObj()->windowRadius().toPoint();
     } else {
         if (m_window->borderRedrawable()) {
-            radius.setX(Workspace::self()->getWindowStyleMgr()->getOsRadius() * Workspace::self()->getWindowStyleMgr()->getOsScale());
-            radius.setY(Workspace::self()->getWindowStyleMgr()->getOsRadius() * Workspace::self()->getWindowStyleMgr()->getOsScale());
+            // the role is a logical (DPI independent) radius; effects that render
+            // in device space scale it with the render target scale themselves
+            radius.setX(Workspace::self()->getWindowStyleMgr()->getOsRadius());
+            radius.setY(Workspace::self()->getWindowStyleMgr()->getOsRadius());
         } else {
             radius = QPoint(0, 0);
         }

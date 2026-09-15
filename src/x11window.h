@@ -150,6 +150,18 @@ public:
     bool manage(xcb_window_t w, bool isMapped);
     void releaseWindow(bool on_shutdown = false);
     void destroyWindow() override;
+    void discardWindowPixmap();
+
+    /**
+     * Reconfigures the native (X server) geometry of the frame, wrapper and
+     * client windows with the current xwayland scale applied. The logical
+     * geometry is left unchanged. Needed after the xwayland scale changed at
+     * runtime: the cached logical geometry cannot detect that the native
+     * geometry went stale, so the X windows would otherwise keep their old
+     * pixel size while clients render at the new scale, resulting in clipped
+     * content.
+     */
+    void rescaleNativeGeometry();
 
     QStringList activities() const override;
     void doSetOnActivities(const QStringList &newActivitiesList) override;
@@ -439,7 +451,6 @@ private:
 
     void updateInputShape();
     void updateServerGeometry();
-    void discardWindowPixmap();
     void updateWindowPixmap();
 
     xcb_timestamp_t readUserTimeMapTimestamp(const KStartupInfoId *asn_id, const KStartupInfoData *asn_data,

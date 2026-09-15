@@ -737,6 +737,7 @@ public Q_SLOTS:
     void updateClientArea();
     void updateWindowStates();
     void slotClientMinimizeChanged(KWin::Window *window);
+    void updateXwaylandScale();
 
 #ifdef BUILD_ON_V25
     void slotActiveColorChanged(QVariant property);

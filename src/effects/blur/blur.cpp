@@ -869,13 +869,15 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
                                      .translated(-deviceBackgroundRect.topLeft());
         QPointF cornerRadius;
         if (valueRadius.isValid()) {
-            cornerRadius = valueRadius.toPointF();
-            const qreal xMin{ std::min(cornerRadius.x(), w->width() / 2.0) };
-            const qreal yMin{ std::min(cornerRadius.y(), w->height() / 2.0) };
+            // the role stores a logical radius; the native box below is in
+            // device pixels, so scale it to match the render target
+            cornerRadius = valueRadius.toPointF() * effects->renderTargetScale();
+            const qreal xMin{std::min(cornerRadius.x(), w->width() / 2.0 * effects->renderTargetScale())};
+            const qreal yMin{std::min(cornerRadius.y(), w->height() / 2.0 * effects->renderTargetScale())};
             const qreal minRadius{ std::min(xMin, yMin) };
             cornerRadius = QPointF(minRadius, minRadius);
         } else if (w->isScissorForce()) {
-            float r = effectsEx->getOsRadius() * effectsEx->getOsScale();
+            float r = effectsEx->getOsRadius() * effects->renderTargetScale();
             cornerRadius = QPointF(r, r);
         }
 

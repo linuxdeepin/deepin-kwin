@@ -15,6 +15,7 @@ add_library(KWinXwaylandServerModule OBJECT
     xwayland.cpp
     xwldrophandler.cpp
     xwaylandlauncher.cpp
+    xsettings.cpp
 )
 set_property(TARGET KWinXwaylandServerModule PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(KWinXwaylandServerModule PUBLIC kwin KWinXwaylandCommon)

@@ -590,7 +590,7 @@ void Chameleon::updateBorderPath()
         QPainterPath path;
 
         if (windowNeedRadius()) {
-            float r = KWin::Workspace::self()->getWindowRadius() * KWin::Workspace::self()->getOsScreenScale();
+            float r = KWin::Workspace::self()->getWindowRadius();
             QPointF window_radius(r, r);
             path.addRoundedRect(client_rect, window_radius.x(), window_radius.y());
         } else {

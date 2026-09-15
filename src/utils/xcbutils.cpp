@@ -617,11 +617,13 @@ bool Shm::init()
 
 uint32_t toXNative(qreal value)
 {
-    //debug helper, check for things getting mangled
-    if (!qFuzzyIsNull(std::fmod(kwinApp()->xwaylandScale() * value, 1))) {
-        qCDebug(KWIN_CORE) << "precision lost! floating value sent to X" << kwinApp()->xwaylandScale() * value;
+    // With fractional xwaylandScale (e.g. 1.25, 1.5), sub-pixel precision loss
+    // is inherent and expected. Round to nearest integer pixel for X11.
+    const qreal scaled = kwinApp()->xwaylandScale() * value;
+    if (!qFuzzyIsNull(std::fmod(scaled, 1))) {
+        qCDebug(KWIN_CORE) << "fractional scale rounding:" << scaled << "->" << std::round(scaled);
     }
-    return static_cast<int32_t>(std::round(kwinApp()->xwaylandScale() * value));
+    return static_cast<int32_t>(std::round(scaled));
 }
 
 QRect toXNative(const QRectF &r)
