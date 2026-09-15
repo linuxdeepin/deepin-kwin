@@ -1,3 +1,9 @@
+kwin (4:5.27.2.330-deepin330-1) unstable; urgency=medium
+
+  * fix: 修复拷贝安全校验期间数据源销毁导致的崩溃
+
+ -- lijunjie <lijunjie@uniontech.com>  Tue, 15 Sep 2026 13:15:41 +0800
+
 kwin (4:5.27.2.329-deepin329-1) unstable; urgency=medium
 
   * fix: XWayland键盘grab结束后鼠标事件无响应
