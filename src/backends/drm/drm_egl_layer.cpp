@@ -51,7 +51,15 @@ void EglGbmLayer::aboutToStartPainting(const QRegion &damagedRegion)
 
 bool EglGbmLayer::endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion)
 {
-    const bool ret = m_surface.endRendering(m_pipeline->renderOrientation(), damagedRegion);
+    // The partial CPU copy into the dumb buffer is only validated for unrotated outputs. With a
+    // rotation the presented buffer may be laid out differently from the damage region that was
+    // mapped, and a partial copy could then leave stale pixels behind; such outputs keep the
+    // full copy they had before.
+    const Output *output = m_pipeline->output();
+    const QRegion nativeDamage = output->transform() == Output::Transform::Normal
+        ? output->logicalToNativeRegion(damagedRegion)
+        : QRegion(QRect(QPoint(0, 0), m_pipeline->bufferSize()));
+    const bool ret = m_surface.endRendering(m_pipeline->renderOrientation(), damagedRegion, nativeDamage);
     if (ret) {
         m_currentDamage = damagedRegion;
     }
