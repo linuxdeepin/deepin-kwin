@@ -1,3 +1,9 @@
+kwin (4:5.27.2.331-deepin331-1) unstable; urgency=medium
+
+  * fix(screencast): 修复截屏流包含鼠标指针的问题与性能优化
+
+ -- lijunjie <lijunjie@uniontech.com>  Thu, 24 Sep 2026 16:10:26 +0800
+
 kwin (4:5.27.2.330-deepin330-1) unstable; urgency=medium
 
   * fix: 修复拷贝安全校验期间数据源销毁导致的崩溃
