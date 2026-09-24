@@ -1,3 +1,16 @@
+kwin (4:6.1.43+flemingz1) unstable; urgency=medium
+
+  * feat: fractional scale support for KWin
+  * fix: Alt+Tab 预览时完全隐藏非选中窗口
+  * fix: restore qCDebug and guard FBO with glIsTexture
+  * fix(xwayland/clipboard): make dataSourceWrite fully async to prevent freeze
+  * fix(scale): cancel pending scale-out on same-class reopen to avoid double window
+  * fix: resolve truncated timespan in DBus paint event signal
+  * fix: 快捷键变更时同步本地缓存
+  * fix(splitscreen): skip minimized windows in split storage update
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Thu, 24 Sep 2026 14:53:26 +0800
+
 kwin (4:6.1.43) unstable; urgency=medium
 
   * chore: remove kwin-dev package
