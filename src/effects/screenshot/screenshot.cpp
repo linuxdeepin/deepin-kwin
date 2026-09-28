@@ -458,34 +458,46 @@ QImage ScreenShotEffect::blitScreenshot(const QRect &geometry, qreal devicePixel
     QImage image;
 
     if (effects->isOpenGLCompositing()) {
-        const QSize nativeSize = geometry.size() * devicePixelRatio;
+        // The size of the image to return: geometry in device pixels for
+        // ScreenShotNativeResolution captures, in logical pixels otherwise.
+        const QSize targetSize = geometry.size() * devicePixelRatio;
+        // The compositor's framebuffer holds the scene at native resolution,
+        // i.e. the logical geometry scaled by renderTargetScale().
+        const QRect nativeRect = effects->mapToRenderTarget(QRectF(geometry)).toRect();
 
-        if (GLFramebuffer::blitSupported() && !GLPlatform::instance()->isGLES()) {
-            image = QImage(nativeSize.width(), nativeSize.height(), QImage::Format_ARGB32);
-            GLTexture texture(GL_RGBA8, nativeSize.width(), nativeSize.height());
+        if (GLFramebuffer::blitSupported()) {
+            // glBlitFramebuffer scales the native rect into the target in one
+            // step, so a logical capture is the full screen downscaled.
+            image = QImage(targetSize, QImage::Format_ARGB32);
+            GLTexture texture(GL_RGBA8, targetSize.width(), targetSize.height());
             GLFramebuffer target(&texture);
-            target.blitFromFramebuffer(effects->mapToRenderTarget(QRectF(geometry)).toRect());
-            // copy content from framebuffer into image
-            texture.bind();
-            glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                          static_cast<GLvoid *>(image.bits()));
-            texture.unbind();
-        } else {
-            const QRect mappedRect = effects->mapToRenderTarget(QRectF(geometry)).toRect();
-            const QSize fboSize = GLFramebuffer::currentFramebuffer()
-                                ? GLFramebuffer::currentFramebuffer()->size()
-                                : nativeSize;
-
-            image = QImage(nativeSize.width(), nativeSize.height(), QImage::Format_ARGB32);
-
-            // glReadPixels reads from current framebuffer (GL coords: Y=0 at bottom)
-            // Convert screen Y (0 at top) to GL Y (0 at bottom): glY = fboHeight - screenY - height
-            GLint glY = fboSize.height() - mappedRect.y() - mappedRect.height();
-
-            glReadPixels(mappedRect.x(), glY, nativeSize.width(), nativeSize.height(), GL_RGBA,
+            target.blitFromFramebuffer(nativeRect);
+            // glGetTexImage is not available on OpenGL ES, so read back from
+            // the blit target framebuffer instead.
+            GLFramebuffer::pushFramebuffer(&target);
+            glReadPixels(0, 0, targetSize.width(), targetSize.height(), GL_RGBA,
                          GL_UNSIGNED_BYTE, static_cast<GLvoid *>(image.bits()));
+            GLFramebuffer::popFramebuffer();
+            convertFromGLImage(image, targetSize.width(), targetSize.height());
+        } else {
+            // glReadPixels cannot scale: read the whole native rect at 1:1 and
+            // downscale to the requested size afterwards.
+            QImage nativeImage(nativeRect.size(), QImage::Format_ARGB32);
+            const QSize fboSize = GLFramebuffer::currentFramebuffer()
+                                      ? GLFramebuffer::currentFramebuffer()->size()
+                                      : nativeRect.size();
+            // GL Y axis points up: convert the screen Y (0 at the top).
+            const int glY = fboSize.height() - nativeRect.y() - nativeRect.height();
+            glReadPixels(nativeRect.x(), glY, nativeRect.width(), nativeRect.height(),
+                         GL_RGBA, GL_UNSIGNED_BYTE,
+                         static_cast<GLvoid *>(nativeImage.bits()));
+            convertFromGLImage(nativeImage, nativeRect.width(), nativeRect.height());
+
+            image = nativeImage.size() == targetSize
+                ? nativeImage
+                : nativeImage.scaled(targetSize, Qt::IgnoreAspectRatio,
+                                     Qt::SmoothTransformation);
         }
-        convertFromGLImage(image, nativeSize.width(), nativeSize.height());
     }
 
     image.setDevicePixelRatio(devicePixelRatio);
