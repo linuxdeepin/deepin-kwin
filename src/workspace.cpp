@@ -462,7 +462,6 @@ void Workspace::slotClientMinimizeChanged(KWin::Window *window)
 void Workspace::initializeX11()
 {
     if (!kwinApp()->x11Connection()) {
-        qCritical() << "the X11 xcb connection is NULL";
         return;
     }
 
