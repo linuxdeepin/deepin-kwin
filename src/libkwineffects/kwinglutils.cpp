@@ -31,8 +31,6 @@
 #include <cmath>
 #include <deque>
 
-#define DEBUG_GLFRAMEBUFFER 1
-
 #ifdef __GNUC__
 #define likely(x) __builtin_expect(!!(x), 1)
 #define unlikely(x) __builtin_expect(!!(x), 0)
@@ -1073,11 +1071,9 @@ static QString formatFramebufferStatus(GLenum status)
 
 void GLFramebuffer::initFBO(GLTexture *colorAttachment)
 {
-#if DEBUG_GLFRAMEBUFFER
     GLenum err = glGetError();
     if (err != GL_NO_ERROR)
-        qCCritical(LIBKWINGLUTILS) << "Error status when entering GLFramebuffer::initFBO: " << formatGLError(err);
-#endif
+        qCDebug(LIBKWINGLUTILS) << "Error status when entering GLFramebuffer::initFBO: " << formatGLError(err);
 
     GLuint prevFbo = 0;
     if (const GLFramebuffer *current = currentFramebuffer()) {
@@ -1086,34 +1082,28 @@ void GLFramebuffer::initFBO(GLTexture *colorAttachment)
 
     glGenFramebuffers(1, &mFramebuffer);
 
-#if DEBUG_GLFRAMEBUFFER
     if ((err = glGetError()) != GL_NO_ERROR) {
-        qCCritical(LIBKWINGLUTILS) << "glGenFramebuffers failed: " << formatGLError(err);
+        qCDebug(LIBKWINGLUTILS) << "glGenFramebuffers failed: " << formatGLError(err);
         return;
     }
-#endif
 
     glBindFramebuffer(GL_FRAMEBUFFER, mFramebuffer);
 
-#if DEBUG_GLFRAMEBUFFER
     if ((err = glGetError()) != GL_NO_ERROR) {
-        qCCritical(LIBKWINGLUTILS) << "glBindFramebuffer failed: " << formatGLError(err);
+        qCDebug(LIBKWINGLUTILS) << "glBindFramebuffer failed: " << formatGLError(err);
         glDeleteFramebuffers(1, &mFramebuffer);
         return;
     }
-#endif
 
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                            colorAttachment->target(), colorAttachment->texture(), 0);
 
-#if DEBUG_GLFRAMEBUFFER
     if ((err = glGetError()) != GL_NO_ERROR) {
-        qCCritical(LIBKWINGLUTILS) << "glFramebufferTexture2D failed: " << formatGLError(err);
+        qCDebug(LIBKWINGLUTILS) << "glFramebufferTexture2D failed: " << formatGLError(err);
         glBindFramebuffer(GL_FRAMEBUFFER, prevFbo);
         glDeleteFramebuffers(1, &mFramebuffer);
         return;
     }
-#endif
 
     const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
 
