@@ -1,3 +1,10 @@
+kwin (4:6.1.43+flemingz2) unstable; urgency=medium
+
+  * fix: size the DRM cursor plane per output
+  * fix: correct logical screen capture on GLES
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Fri, 09 Oct 2026 13:18:40 +0800
+
 kwin (4:6.1.43+flemingz1) unstable; urgency=medium
 
   * feat: fractional scale support for KWin
