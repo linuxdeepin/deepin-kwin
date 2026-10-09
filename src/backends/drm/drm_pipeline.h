@@ -82,6 +82,15 @@ public:
      * what size buffers submitted to this pipeline should have
      */
     QSize bufferSize() const;
+    /**
+     * Size of the hardware cursor plane for this output. It depends on the
+     * output's scale, so it must be stored per output: two outputs with
+     * different scales need cursor planes of different sizes, and a single
+     * per-GPU value would make one of them reference a source rect larger
+     * than its cursor layer's buffer.
+     */
+    QSize cursorSize() const;
+    void updateCursorSize(const QSize &size);
 
     QMap<uint32_t, QVector<uint64_t>> formats() const;
     QMap<uint32_t, QVector<uint64_t>> cursorFormats() const;
@@ -168,6 +177,9 @@ private:
 
     DrmOutput *m_output = nullptr;
     DrmConnector *m_connector = nullptr;
+
+    // size of the hardware cursor plane for this output (depends on its scale)
+    QSize m_cursorSize;
 
     bool m_pageflipPending = false;
     bool m_modesetPresentPending = false;

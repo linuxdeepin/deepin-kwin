@@ -99,8 +99,11 @@ DrmCursorQPainterLayer::DrmCursorQPainterLayer(DrmPipeline *pipeline)
 
 std::optional<OutputLayerBeginFrameInfo> DrmCursorQPainterLayer::beginFrame()
 {
-    if (!m_swapchain) {
-        m_swapchain = std::make_shared<DumbSwapchain>(m_pipeline->gpu(), m_pipeline->gpu()->cursorSize(), DRM_FORMAT_ARGB8888);
+    // The cursor plane size is per output and follows the output scale, so the
+    // swapchain must be recreated when it changes; otherwise the buffer would
+    // keep the old size while the plane's source rect uses the new one.
+    if (!m_swapchain || m_swapchain->size() != m_pipeline->cursorSize()) {
+        m_swapchain = std::make_shared<DumbSwapchain>(m_pipeline->gpu(), m_pipeline->cursorSize(), DRM_FORMAT_ARGB8888);
     }
     QRegion needsRepaint;
     if (!m_swapchain->acquireBuffer(&needsRepaint)) {

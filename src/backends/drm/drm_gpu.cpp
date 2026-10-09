@@ -52,17 +52,16 @@ DrmGpu::DrmGpu(DrmBackend *backend, const QString &devNode, int fd, dev_t device
     uint64_t capability = 0;
 
     if (drmGetCap(fd, DRM_CAP_CURSOR_WIDTH, &capability) == 0) {
-        m_cursorSize.setWidth(capability);
+        m_gpuCursorSize.setWidth(capability);
     } else {
-        m_cursorSize.setWidth(64);
+        m_gpuCursorSize.setWidth(64);
     }
 
     if (drmGetCap(fd, DRM_CAP_CURSOR_HEIGHT, &capability) == 0) {
-        m_cursorSize.setHeight(capability);
+        m_gpuCursorSize.setHeight(capability);
     } else {
-        m_cursorSize.setHeight(64);
+        m_gpuCursorSize.setHeight(64);
     }
-    m_gpuCursorSize = m_cursorSize;
 
     int ret = drmGetCap(fd, DRM_CAP_TIMESTAMP_MONOTONIC, &capability);
     if (ret == 0 && capability == 1) {
@@ -384,15 +383,6 @@ void DrmGpu::removeOutputs()
     for (const auto &output : virtualOutputs) {
         removeVirtualOutput(output);
     }
-}
-
-void DrmGpu::updateCursorSize(const QSize &size)
-{
-    // FlemingZ gpu hardware wouldn't display plane smaller than 18x18
-    // clamp cursor to square, minimum 18x18, not exceeding GPU capability
-    int side = std::max(size.width(), size.height());
-    side = std::clamp(side, 18, std::min(m_gpuCursorSize.width(), m_gpuCursorSize.height()));
-    m_cursorSize = QSize(side, side);
 }
 
 DrmPipeline::Error DrmGpu::checkCrtcAssignment(QVector<DrmConnector *> connectors, const QVector<DrmCrtc *> &crtcs)
@@ -816,11 +806,6 @@ QVector<DrmObject *> DrmGpu::unusedObjects() const
         }
     }
     return ret;
-}
-
-QSize DrmGpu::cursorSize() const
-{
-    return m_cursorSize;
 }
 
 void DrmGpu::releaseBuffers()

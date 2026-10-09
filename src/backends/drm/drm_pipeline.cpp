@@ -11,6 +11,8 @@
 
 #include <errno.h>
 
+#include <algorithm>
+
 #include "core/session.h"
 #include "drm_backend.h"
 #include "drm_buffer.h"
@@ -36,6 +38,9 @@ static const QMap<uint32_t, QVector<uint64_t>> legacyCursorFormats = {{DRM_FORMA
 DrmPipeline::DrmPipeline(DrmConnector *conn)
     : m_connector(conn)
 {
+    // Default to the GPU maximum until the output sets a scaled size, matching
+    // the previous per-GPU default (the DRM cursor capability).
+    m_cursorSize = gpu()->maxCursorSize();
 }
 
 bool DrmPipeline::testScanout()
@@ -238,7 +243,10 @@ void DrmPipeline::prepareAtomicPresentation()
 
     if (m_pending.crtc->cursorPlane()) {
         const auto layer = cursorLayer();
-        m_pending.crtc->cursorPlane()->set(QPoint(0, 0), gpu()->cursorSize(), QRect(layer->position(), gpu()->cursorSize()));
+        // The cursor plane size is per output: use this pipeline's size so the
+        // source rect always matches the cursor layer's buffer (the GPU's
+        // cursor size is only a maximum and is shared by all outputs).
+        m_pending.crtc->cursorPlane()->set(QPoint(0, 0), cursorSize(), QRect(layer->position(), cursorSize()));
         m_pending.crtc->cursorPlane()->setBuffer(layer->isVisible() ? layer->currentBuffer().get() : nullptr);
         m_pending.crtc->cursorPlane()->setPending(DrmPlane::PropertyIndex::CrtcId, layer->isVisible() ? m_pending.crtc->id() : 0);
     }
@@ -488,6 +496,21 @@ QSize DrmPipeline::bufferSize() const
         return modeSize.transposed();
     }
     return modeSize;
+}
+
+QSize DrmPipeline::cursorSize() const
+{
+    return m_cursorSize;
+}
+
+void DrmPipeline::updateCursorSize(const QSize &size)
+{
+    // FlemingZ gpu hardware wouldn't display plane smaller than 18x18
+    // clamp cursor to square, minimum 18x18, not exceeding GPU capability
+    const QSize max = gpu()->maxCursorSize();
+    int side = std::max(size.width(), size.height());
+    side = std::clamp(side, 18, std::min(max.width(), max.height()));
+    m_cursorSize = QSize(side, side);
 }
 
 DrmConnector *DrmPipeline::connector() const

@@ -173,7 +173,7 @@ bool DrmOutput::setCursor(CursorSource *source)
     const QRect cursorRect = QRect(m_cursor.position, m_cursor.source->size());
     bool rendered = false;
 
-    m_gpu->updateCursorSize(cursorSize);
+    m_pipeline->updateCursorSize(cursorSize);
     if (auto beginInfo = layer->beginFrame()) {
         RenderTarget *renderTarget = &beginInfo->renderTarget;
         renderTarget->setDevicePixelRatio(scale());
@@ -196,7 +196,7 @@ bool DrmOutput::setCursor(CursorSource *source)
         return false;
     }
 
-    const QSize layerSize = m_gpu->cursorSize() / scale();
+    const QSize layerSize = m_pipeline->cursorSize() / scale();
     const QRect layerRect = monitorMatrix.mapRect(QRect(m_cursor.position, layerSize));
     layer->setVisible(cursorRect.intersects(rect()));
     if (layer->isVisible()) {
@@ -225,7 +225,7 @@ bool DrmOutput::moveCursor(const QPoint &position)
         return true;
     }
     const QMatrix4x4 monitorMatrix = logicalToNativeMatrix(rect(), scale(), transform());
-    const QSize layerSize = m_gpu->cursorSize() / scale();
+    const QSize layerSize = m_pipeline->cursorSize() / scale();
     const QRect layerRect = monitorMatrix.mapRect(QRect(m_cursor.position, layerSize));
     const auto layer = m_pipeline->cursorLayer();
     const bool wasVisible = layer->isVisible();
