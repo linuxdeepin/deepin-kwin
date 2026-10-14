@@ -102,6 +102,7 @@ protected:
 
 private Q_SLOTS:
     void onConfigChanged();
+    void refreshAtoms();
     void onClientAdded(KWin::Window *client);
     // 针对X11BypassWindowManagerHint类型的窗口需要做一些特殊处理
     void onUnmanagedAdded(KWin::Unmanaged *client);

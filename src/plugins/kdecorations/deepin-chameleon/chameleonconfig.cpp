@@ -23,9 +23,10 @@
 #include "chameleontheme.h"
 #include "chameleonwindowtheme.h"
 
-#include "kwinutils.h"
-#include "workspace.h"
 #include "composite.h"
+#include "kwinutils.h"
+#include "main.h"
+#include "workspace.h"
 
 #include <kwineffects.h>
 
@@ -73,6 +74,14 @@ ChameleonConfig::ChameleonConfig(QObject *parent)
 
     QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, DConfigDecorationReplyPath(), CONFIGMANAGER_MANAGER_INTERFACE,
                                          "valueChanged", this, SLOT(updateTitlebarHeight(QString)));
+    // XWayland 连接就绪后重新创建 deepin 原子并重新广播 _NET_SUPPORTED
+    if (kwinApp()->x11Connection()) {
+        refreshAtoms();
+    } else {
+        connect(kwinApp(), &KWin::Application::x11ConnectionChanged, this, [this] {
+            refreshAtoms();
+        });
+    }
     updateTitlebarHeightPrivate();
 }
 
@@ -133,6 +142,30 @@ bool ChameleonConfig::setTheme(QString theme)
     }
 
     return false;
+}
+
+void ChameleonConfig::refreshAtoms()
+{
+    // 装饰插件在 kwin 启动早期加载，此时 XWayland 的连接可能还未建立，
+    // internAtom 拿不到原子（返回 XCB_NONE）。监听到 X11 连接就绪后重新
+    // 创建原子，并重新把 deepin 原子加入根窗口 _NET_SUPPORTED。
+    auto intern = [this](quint32 &atom, const char *name) {
+        if (atom == XCB_NONE)
+            atom = KWinUtils::internAtom(name, false);
+    };
+    intern(m_atom_deepin_chameleon, _DEEPIN_CHAMELEON);
+    intern(m_atom_deepin_no_titlebar, _DEEPIN_NO_TITLEBAR);
+    intern(m_atom_deepin_force_decorate, _DEEPIN_FORCE_DECORATE);
+    intern(m_atom_deepin_scissor_window, _DEEPIN_SCISSOR_WINDOW);
+    intern(m_atom_kde_net_wm_shadow, _KDE_NET_WM_SHADOW);
+    intern(m_atom_net_wm_window_type, _NET_WM_WINDOW_TYPE);
+
+    if (m_activated) {
+        KWinUtils::instance()->addSupportedProperty(m_atom_deepin_scissor_window, false);
+        KWinUtils::instance()->addSupportedProperty(m_atom_deepin_chameleon, false);
+        KWinUtils::instance()->addSupportedProperty(m_atom_deepin_no_titlebar, false);
+        KWinUtils::instance()->addSupportedProperty(m_atom_deepin_force_decorate);
+    }
 }
 
 void ChameleonConfig::onConfigChanged()
@@ -632,7 +665,7 @@ static qint64 appStartTime(QObject *toplevel)
         } while (false);
 
         // fallback到root窗口属性获取此进程启动时间
-        const QByteArray &time_data = KWinUtils::instance()->readWindowProperty(QX11Info::appRootWindow(),
+        const QByteArray &time_data = KWinUtils::instance()->readWindowProperty(KWinUtils::rootWindow(),
                                                                                 KWinUtils::internAtom(D_KWIN_DEBUG_APP_START_TIME, false),
                                                                                 XCB_ATOM_CARDINAL);
         if (!time_data.isEmpty()) {
@@ -926,7 +959,7 @@ bool ChameleonConfig::setWindowOverrideType(QObject *client, bool enable)
             KWinUtils::instance()->setWindowProperty(client, m_atom_net_wm_window_type, XCB_ATOM_ATOM, 32, data);
 
             if (QX11Info::isPlatformX11())
-                xcb_flush(QX11Info::connection());
+                xcb_flush(KWinUtils::xcbConnection());
             // 标记窗口曾经为override类型，用于重设窗口类型
             client->setProperty("__dde__override_type", true);
 
@@ -938,7 +971,7 @@ bool ChameleonConfig::setWindowOverrideType(QObject *client, bool enable)
         KWinUtils::instance()->setWindowProperty(client, m_atom_net_wm_window_type, XCB_ATOM_ATOM, 32, data);
 
         if (QX11Info::isPlatformX11())
-            xcb_flush(QX11Info::connection());
+            xcb_flush(KWinUtils::xcbConnection());
         // 取消窗口override类型标记
         client->setProperty("__dde__override_type", QVariant());
 

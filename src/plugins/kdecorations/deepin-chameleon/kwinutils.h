@@ -23,6 +23,7 @@
 
 #include <QObject>
 #include <QVariant>
+#include <xcb/xcb.h>
 
 namespace KWin
 {
@@ -62,6 +63,14 @@ public:
     static QObject *findObjectByDecorationClient(QObject *decorationClient);
     static KWinUtils *instance();
     static QObject *findObjectByClassName(const QByteArray &name, const QObjectList &list);
+
+    // Wayland 会话里 QX11Info::isPlatformX11() 为 false（平台名不是 xcb），其
+    // connection()/appRootWindow() 返回无效值，导致 chameleon 的 deepin 原子
+    // （_deepin_no_titlebar 等）拿不到、_NET_SUPPORTED 无法更新。kwin_wayland
+    // 是 XWayland 客户端的窗口管理器，连接与根窗口应取自 kwin 自己持有的
+    // XWayland 连接；kwin_x11 下两者相同。
+    static xcb_connection_t *xcbConnection();
+    static xcb_window_t rootWindow();
 
     static int kwinBuildVersion();
 
