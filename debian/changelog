@@ -1,3 +1,15 @@
+kwin (4:6.1.43+flemingz3) unstable; urgency=medium
+
+  * fix(chameleon): publish deepin atoms to the root
+  * fix(effects): hasDecoration on fractional scale
+  * fix(effects): scale tabbox selected frame once
+  * fix(shadow): align shadow on fractional scale
+  * fix(xdgshell): keep fractional buffer position
+  * fix(xdgshell): treat Wayland strut as logical
+  * fix(xsettings): publish Xft/DPI only on change
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Wed, 14 Oct 2026 14:54:00 +0800
+
 kwin (4:6.1.43+flemingz2) unstable; urgency=medium
 
   * fix: size the DRM cursor plane per output
