@@ -601,7 +601,9 @@ void AltTabThumbnailListEffect::renderSelectedFrame(ScreenPaintData &data)
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
     m_selectedFrame->bind();
-    m_selectedFrame->render(scaled.toRect(), effects->renderTargetScale());
+    // GLTexture::render() scales the rect itself, so pass the logical rect
+    // (passing the already scaled one would apply the render scale twice).
+    m_selectedFrame->render(m_selectedRect, effects->renderTargetScale());
     m_selectedFrame->unbind();
 
     glDisable(GL_BLEND);
