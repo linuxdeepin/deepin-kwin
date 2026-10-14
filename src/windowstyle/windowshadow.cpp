@@ -142,10 +142,10 @@ bool WindowShadow::getShadow()
     int shadow_size = st.shadowRadius + st.windowRadius.x() + st.windowRadius.y();
 
     const QPoint shadow_overlap(qMax(st.windowRadius.x(), 3), qMax(st.windowRadius.y(), 3));
-    m_padding = QMargins(shadow_size - st.shadowOffset.x() - shadow_overlap.x(),
-                         shadow_size - st.shadowOffset.y() - shadow_overlap.y(),
-                         shadow_size - shadow_overlap.x(),
-                         shadow_size - shadow_overlap.y());
+    const QMargins logicalPadding(shadow_size - st.shadowOffset.x() - shadow_overlap.x(),
+                                  shadow_size - st.shadowOffset.y() - shadow_overlap.y(),
+                                  shadow_size - shadow_overlap.x(),
+                                  shadow_size - shadow_overlap.y());
 
     // Window content is rendered at the output's fractional scale, so bake the
     // shadow/border image at the same device resolution (1 texel == 1 physical
@@ -153,6 +153,19 @@ bool WindowShadow::getShadow()
     // by the compositor, leaving the rounded corners soft and the border ring
     // looking larger than the window corners.
     m_scale = m_window->output() ? m_window->output()->scale() : 1.0;
+
+    // Snap the padding to whole device pixels. The renderer rounds the shadow
+    // item's origin to device pixels, so a padding that is a fractional number
+    // of device pixels (e.g. 62 * 1.25 = 77.5) puts the shadow's window hole
+    // half a physical pixel off the window edge - the shadow then does not
+    // coincide with the window border. With an integral device padding the hole
+    // always lands exactly on the window's device-pixel edge; integer scales
+    // are unaffected as the padding is already integral there.
+    const qreal snapScale = m_scale == 0.0 ? 1.0 : m_scale;
+    m_padding = QMarginsF(qRound(logicalPadding.left() * snapScale) / snapScale,
+                          qRound(logicalPadding.top() * snapScale) / snapScale,
+                          qRound(logicalPadding.right() * snapScale) / snapScale,
+                          qRound(logicalPadding.bottom() * snapScale) / snapScale);
 
     m_key = buildShadowCacheKey(st) + QStringLiteral("_s%1").arg(m_scale);
     if (m_key == m_lastKey)
@@ -202,12 +215,15 @@ bool WindowShadow::getShadow()
         }
 
         // contrast pixel
-        QRectF innerRect = QRectF(shadow_size - st.shadowOffset.x() - shadow_overlap.x(),
-                                  shadow_size - st.shadowOffset.y() - shadow_overlap.y(),
-                                  st.shadowOffset.x() + 2 * shadow_overlap.x(),
-                                  st.shadowOffset.y() + 2 * shadow_overlap.y());
-        innerRect = QRectF(innerRect.x() * s, innerRect.y() * s,
-                           innerRect.width() * s, innerRect.height() * s);
+        // The window region of the baked image: the left/top edges come from
+        // the left/top paddings, the right/bottom edges from the right/bottom
+        // paddings measured from the image's far edge. The nine-patch anchors
+        // the left/top tiles to the item's left/top edge and the right/bottom
+        // tiles to its right/bottom edge, so only this formulation keeps every
+        // side of the shadow ending exactly at the window edge.
+        const QRectF innerRect = QRectF(m_padding.left() * s, m_padding.top() * s,
+                                        imageSize - (m_padding.left() + m_padding.right()) * s,
+                                        imageSize - (m_padding.top() + m_padding.bottom()) * s);
 
         QPainter painter(&image);
 
@@ -291,7 +307,7 @@ QString WindowShadow::getShadowKey()
     return m_key;
 }
 
-QMargins WindowShadow::getPadding()
+QMarginsF WindowShadow::getPadding()
 {
     return m_padding;
 }

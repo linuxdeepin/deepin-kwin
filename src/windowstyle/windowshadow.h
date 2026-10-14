@@ -51,7 +51,7 @@ public:
     bool            getShadow();
     void            resetShadowKey();
     QString         getShadowKey();
-    QMargins        getPadding();
+    QMarginsF getPadding();
     qreal getScale() const;
 
 public Q_SLOTS:
@@ -71,7 +71,7 @@ private:
             kwin_popup_shadow_left,
             kwin_popup_shadow_top_left;
 
-    QMargins m_padding;
+    QMarginsF m_padding;
     QString  m_key;
     QString  m_lastKey;
     qreal m_scale = 1.0;

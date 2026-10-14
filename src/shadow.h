@@ -127,11 +127,7 @@ public:
     {
         return m_scale;
     }
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QMargins offset() const
-#else
     QMarginsF offset() const
-#endif
     {
         return m_offset;
     }
@@ -171,11 +167,7 @@ private:
     // shadow elements
     QImage m_shadowElements[ShadowElementsCount];
     // shadow offsets
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QMargins m_offset;
-#else
     QMarginsF m_offset;
-#endif
     // caches
     QSizeF m_cachedSize;
     // scale at which the shadow tiles were baked (1.0 for client provided tiles)
