@@ -9,8 +9,6 @@
 
 #include "xsettings.h"
 
-#include <QTimer>
-
 #include <QtEndian>
 
 #include <cmath>
@@ -121,14 +119,9 @@ X11XSettings::X11XSettings(xcb_connection_t *connection, xcb_window_t root, QObj
         free(const_cast<xcb_get_selection_owner_reply_t *>(ownerReply));
     }
 
-    writeSettings();
-
-    // The session daemon starts after Xwayland, so keep publishing while the
-    // session comes up (and self-heal if the daemon rewrites the settings).
-    QTimer *timer = new QTimer(this);
-    timer->setInterval(5000);
-    connect(timer, &QTimer::timeout, this, &X11XSettings::writeSettings);
-    timer->start();
+    // The settings are published from setScale(), which the Xwayland
+    // integration calls once the Xwayland scale is known. Nothing is written
+    // before that, and afterwards only when the scale dependent values change.
 }
 
 X11XSettings::~X11XSettings()
@@ -146,11 +139,10 @@ void X11XSettings::setScale(qreal scale)
     // both divide it by 1024).
     const int dpi = qRound(scale * 96.0 * 1024.0);
     const int integerScale = qMax(1, int(std::ceil(scale)));
-    if (dpi == m_dpi && integerScale == m_integerScale) {
-        return;
-    }
     m_dpi = dpi;
     m_integerScale = integerScale;
+    // writeSettings() itself skips the write when nothing changed, so the
+    // settings are only published when the scale actually changes.
     writeSettings();
 }
 
@@ -313,26 +305,12 @@ void X11XSettings::writeSettings()
         return;
     }
 
-    // Take the session daemon's blob as the base, verbatim: everything we do
-    // not override (themes, colors, DTK values, ...) has to be preserved and
-    // only the scale dependent values are patched in place.
-    if (!m_adoptedBase) {
-        if (m_otherWindow == XCB_NONE) {
-            const xcb_window_t owner = currentOwner();
-            if (owner != XCB_NONE && owner != m_ownWindow) {
-                m_otherWindow = owner;
-            }
-        }
-        if (m_otherWindow == XCB_NONE) {
-            m_otherWindow = findSettingsWindow();
-        }
-        if (m_otherWindow != XCB_NONE) {
-            const QByteArray blob = readProperty(m_otherWindow);
-            if (blob.size() > 64) {
-                m_base = blob;
-                m_adoptedBase = true;
-            }
-        }
+    // Publish only when one of the scale dependent values actually changes.
+    // Re-writing unchanged settings would make every reader re-apply them (and
+    // repaint), and would also overwrite the settings the session daemon
+    // updates in between.
+    if (m_published && quint32(m_dpi) == m_publishedDpi && m_integerScale == m_publishedScale) {
+        return;
     }
 
     // Never take the selection away from the session daemon: clients resolve
@@ -344,17 +322,33 @@ void X11XSettings::writeSettings()
         claimSelection();
     }
 
-    // Only advance the serial when the scale dependent values change, so that
-    // repeatedly publishing the same settings does not make clients re-apply
-    // (and repaint) an unchanged scale.
-    if (!m_published || quint32(m_dpi) != m_publishedDpi || m_integerScale != m_publishedScale) {
-        ++m_serial;
-        m_published = true;
-        m_publishedDpi = m_dpi;
-        m_publishedScale = m_integerScale;
+    // Resolve the window the session daemon publishes from.
+    if (m_otherWindow == XCB_NONE) {
+        const xcb_window_t owner = currentOwner();
+        if (owner != XCB_NONE && owner != m_ownWindow) {
+            m_otherWindow = owner;
+        }
+    }
+    if (m_otherWindow == XCB_NONE) {
+        m_otherWindow = findSettingsWindow();
     }
 
-    QByteArray data = m_adoptedBase ? m_base : buildOwnBlob();
+    // Start from the blob the session daemon publishes right now, verbatim, so
+    // that every setting we do not override (themes, colors, DTK values, ...)
+    // is preserved exactly as it currently is.
+    QByteArray data;
+    if (m_otherWindow != XCB_NONE && m_otherWindow != m_ownWindow) {
+        data = readProperty(m_otherWindow);
+    }
+    if (data.size() <= 64) {
+        data = buildOwnBlob();
+    }
+
+    ++m_serial;
+    m_published = true;
+    m_publishedDpi = m_dpi;
+    m_publishedScale = m_integerScale;
+
     // Keep the blob serial in sync so readers see that the settings changed.
     if (data.size() >= 8) {
         data.replace(4, 4, toLe32(m_serial));

@@ -68,11 +68,8 @@ private:
     int m_integerScale = 1;
     // Window the settings were read from before taking over the selection.
     xcb_window_t m_otherWindow = XCB_NONE;
-    // The daemon's blob taken as the base, with the other settings preserved.
-    QByteArray m_base;
-    bool m_adoptedBase = false;
-    // Published values, so the serial only grows when they actually change
-    // (readers must not be asked to re-apply an unchanged scale).
+    // Published values, so the settings are only written when they actually
+    // change (readers must not be asked to re-apply an unchanged scale).
     bool m_published = false;
     quint32 m_publishedDpi = 0;
     int m_publishedScale = 0;
