@@ -347,7 +347,13 @@ QRectF XdgSurfaceWindow::frameRectToBufferRect(const QRectF &rect) const
 {
     const qreal left = rect.left() + borderLeft() - m_windowGeometry.left();
     const qreal top = rect.top() + borderTop() - m_windowGeometry.top();
-    return QRectF(QPoint(left, top), surface()->size());
+    // Keep the fractional part of the frame position. QPoint would truncate it
+    // to whole logical pixels, so with fractional-scale drags the buffer ends
+    // up at a different logical position than the frame; the renderer rounds
+    // every Item origin to device pixels independently and the frame-anchored
+    // shadow then lands up to 2 device px away from the window content,
+    // showing as a gap between the window edge and the shadow/border.
+    return QRectF(QPointF(left, top), surface()->size());
 }
 
 void XdgSurfaceWindow::destroyWindow()

@@ -339,7 +339,9 @@ QRectF XdgSurfaceV6Window::frameRectToBufferRect(const QRectF &rect) const
 {
     const qreal left = rect.left() + borderLeft() - m_windowGeometry.left();
     const qreal top = rect.top() + borderTop() - m_windowGeometry.top();
-    return QRectF(QPoint(left, top), surface()->size());
+    // Same as XdgSurfaceWindow::frameRectToBufferRect: keep the fractional
+    // frame position instead of truncating it via QPoint.
+    return QRectF(QPointF(left, top), surface()->size());
 }
 
 void XdgSurfaceV6Window::destroyWindow()
