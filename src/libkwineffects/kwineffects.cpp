@@ -832,7 +832,11 @@ bool EffectWindow::isOnAllDesktops() const
 
 bool EffectWindow::hasDecoration() const
 {
-    return contentsRect() != QRect(0, 0, width(), height());
+    // width()/height() are qreal (logical); under fractional scaling they can be
+    // fractional (e.g. 609.333). Comparing the QRectF contentsRect() against a
+    // QRect built from those values truncated them, so an undecorated window was
+    // wrongly reported as decorated and its top corners were left unrounded.
+    return contentsRect() != QRectF(0, 0, width(), height());
 }
 
 bool EffectWindow::isVisible() const
