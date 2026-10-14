@@ -1060,29 +1060,12 @@ StrutRect XdgToplevelWindow::strutRect(StrutArea area) const
     const bool horizontal = width() >= height();
 
     KWaylandServer::deepinKwinStrut strutArea = strut();
-    // The panel reports its strut in device (physical) pixels while the geometry
-    // used below (output()->geometry(), frameGeometry()) is logical. Convert the
-    // strut to logical units first, otherwise the reserved area is inflated by
-    // the output scale and maximized windows get an area smaller than actually
-    // available (the strut is applied to the shared screen/work area, so X11 and
-    // Wayland clients are affected alike).
-    if (const qreal scale = output()->scale(); scale > 0.0 && !qFuzzyCompare(scale, 1.0)) {
-        const auto toLogical = [scale](int value) {
-            return qRound(value / scale);
-        };
-        strutArea.left = toLogical(strutArea.left);
-        strutArea.right = toLogical(strutArea.right);
-        strutArea.top = toLogical(strutArea.top);
-        strutArea.bottom = toLogical(strutArea.bottom);
-        strutArea.left_start_y = toLogical(strutArea.left_start_y);
-        strutArea.left_end_y = toLogical(strutArea.left_end_y);
-        strutArea.right_start_y = toLogical(strutArea.right_start_y);
-        strutArea.right_end_y = toLogical(strutArea.right_end_y);
-        strutArea.top_start_x = toLogical(strutArea.top_start_x);
-        strutArea.top_end_x = toLogical(strutArea.top_end_x);
-        strutArea.bottom_start_x = toLogical(strutArea.bottom_start_x);
-        strutArea.bottom_end_x = toLogical(strutArea.bottom_end_x);
-    }
+    // Unlike the X11 _NET_WM_STRUT_PARTIAL property (device pixels, see
+    // X11Window::strutRect), Wayland panels report their strut through
+    // com_deepin_kwin_strut in the same logical units as their frameGeometry
+    // (the dock's strut equals its logical height). Do NOT divide by the
+    // output scale here: doing so halves the reserved area on scaled outputs
+    // and maximized/fullscreen-area windows extend underneath the panel.
     if (strutArea.left != 0 || strutArea.right != 0 || strutArea.top != 0 || strutArea.bottom != 0) {
         switch (area) {
         case StrutAreaTop: {
