@@ -1,4 +1,4 @@
-kwin (4:6.1.43+flemingz3) unstable; urgency=medium
+kwin (4:6.1.47+scale) unstable; urgency=medium
 
   * fix(chameleon): publish deepin atoms to the root
   * fix(effects): hasDecoration on fractional scale
