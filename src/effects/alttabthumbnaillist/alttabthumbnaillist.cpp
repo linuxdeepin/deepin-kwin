@@ -84,8 +84,16 @@ void ItemView::updateTexture()
     if (!window() || thumbnailRect().isEmpty())
         return;
 
-    if (!m_windowTexture || m_windowTexture->size() != thumbnailRect().size()) {
-        m_windowTexture = std::make_unique<GLTexture>(GL_RGBA8, thumbnailRect().size());
+    ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
+    const qreal scale = renderer->renderTargetScale();
+
+    // Bake the textures at device resolution; they are stretched to
+    // logical size * renderTargetScale when drawn, so baking them at
+    // logical size would blur them under fractional scaling.
+    const QSize texture_size(std::ceil(thumbnailRect().width() * scale),
+                             std::ceil(thumbnailRect().height() * scale));
+    if (!m_windowTexture || m_windowTexture->size() != texture_size) {
+        m_windowTexture = std::make_unique<GLTexture>(GL_RGBA8, texture_size);
         m_windowTexture->setFilter(GL_LINEAR);
         m_windowTexture->setWrapMode(GL_CLAMP_TO_EDGE);
         m_windowTexture->setYInverted(true);
@@ -99,8 +107,6 @@ void ItemView::updateTexture()
         glClearColor(0.0, 0.0, 0.0, 0.0);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-        const qreal scale = renderer->renderTargetScale();
         QMatrix4x4 projectionMatrix;
         const QRectF geometry = window()->frameGeometry();
         projectionMatrix.ortho(geometry.x() * scale, (geometry.x() + geometry.width()) * scale,
@@ -121,8 +127,11 @@ void ItemView::updateTexture()
 
     // update filled
     const QRect filled_rect(QPoint(0, 0), frameRect().size() + QSize(2, 2));  // consider border
-    if (!m_filledTexture || m_filledTexture->size() != filled_rect.size()) {
-        QPixmap pixmap(filled_rect.size());
+    const QSize filled_size(std::ceil(filled_rect.width() * scale),
+                            std::ceil(filled_rect.height() * scale));
+    if (!m_filledTexture || m_filledTexture->size() != filled_size) {
+        QPixmap pixmap(filled_size);
+        pixmap.setDevicePixelRatio(scale);
         pixmap.fill(Qt::transparent);
         QPainter painter(&pixmap);
         painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
@@ -153,7 +162,12 @@ void ItemView::updateTexture()
                                QSizeF(THUMBNAIL_ICON_SIZE, THUMBNAIL_ICON_SIZE));
         const QIcon icon = window()->isDesktop() ? QIcon::fromTheme(QStringLiteral("deepin-toggle-desktop"))
                                                  : window()->icon();
-        painter.drawPixmap(icon_rect.topLeft(), icon.pixmap(THUMBNAIL_ICON_SIZE, THUMBNAIL_ICON_SIZE));
+        // Request the icon at device resolution, but draw it into icon_rect
+        // with an explicit source rect: the icon engine may return a pixmap
+        // whose size is in device pixels (DPR already baked in), so do not
+        // touch its devicePixelRatio.
+        const QPixmap icon_pixmap = icon.pixmap(QSize(THUMBNAIL_ICON_SIZE, THUMBNAIL_ICON_SIZE) * scale);
+        painter.drawPixmap(icon_rect, icon_pixmap, QRectF(icon_pixmap.rect()));
         // title
         QFont font;
         font.setPixelSize(THUMBNAIL_TEXT_SIZE);
@@ -564,14 +578,21 @@ void AltTabThumbnailListEffect::updateVisibleRect()
 void AltTabThumbnailListEffect::renderSelectedFrame(ScreenPaintData &data)
 {
     // update texture
-    if (!m_selectedFrame || m_selectedFrame->size() != m_selectedRect.size()) {
-        const QRect r(QPoint(0, 0), m_selectedRect.size());
-        QPixmap pixmap(r.size());
+    const qreal scale = effects->renderTargetScale();
+    const QSize frame_size(std::ceil(m_selectedRect.width() * scale),
+                           std::ceil(m_selectedRect.height() * scale));
+    if (!m_selectedFrame || m_selectedFrame->size() != frame_size) {
+        // Bake the frame at device resolution; it is drawn stretched to
+        // m_selectedRect * renderTargetScale, so a logical-size pixmap
+        // would look blurry under fractional scaling.
+        QPixmap pixmap(frame_size);
+        pixmap.setDevicePixelRatio(scale);
         pixmap.fill(Qt::transparent);
         QPainter painter(&pixmap);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
 
+        const QRectF r(QPointF(0, 0), QSizeF(m_selectedRect.size()));
         const float radius = THUMBNAIL_RADIUS + THUMBNAIL_HOVER_MARGIN;
         painter.setBrush(QColor(workspace()->ActiveColor()));
         painter.drawRoundedRect(r, radius, radius);
@@ -656,17 +677,21 @@ void AltTabThumbnailListEffect::renderItemView(ItemView &item, ScreenPaintData &
     }
 
     // build scissor mask
-    if (!m_scissorMask) {
-        QImage img(QSize(THUMBNAIL_RADIUS * 2, THUMBNAIL_RADIUS * 2), QImage::Format_RGBA8888);
+    // Bake the mask at device resolution so the corner arc stays sharp
+    // under fractional scaling; rebuild it when the scale changes.
+    const qreal mask_scale = effects->renderTargetScale();
+    const int mask_radius_px = std::ceil(THUMBNAIL_RADIUS * mask_scale);
+    if (!m_scissorMask || m_scissorMask->size() != QSize(mask_radius_px, mask_radius_px)) {
+        QImage img(QSize(mask_radius_px * 2, mask_radius_px * 2), QImage::Format_RGBA8888);
         img.fill(Qt::transparent);
         QPainter painter(&img);
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(255, 255, 255, 255));
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.drawEllipse(0, 0, THUMBNAIL_RADIUS * 2, THUMBNAIL_RADIUS * 2);
+        painter.drawEllipse(0, 0, mask_radius_px * 2, mask_radius_px * 2);
         painter.end();
 
-        m_scissorMask = std::make_unique<GLTexture>(img.copy(0, 0, THUMBNAIL_RADIUS, THUMBNAIL_RADIUS));
+        m_scissorMask = std::make_unique<GLTexture>(img.copy(0, 0, mask_radius_px, mask_radius_px));
         m_scissorMask->setFilter(GL_LINEAR);
         m_scissorMask->setWrapMode(GL_CLAMP_TO_EDGE);
     }
