@@ -1,3 +1,10 @@
+kwin (4:6.1.48+scale) unstable; urgency=medium
+
+  * fix(effects): bake alt-tab textures at device px
+  * fix(screenshot): render previews at scene scale
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Wed, 21 Oct 2026 14:31:31 +0800
+
 kwin (4:6.1.47+scale) unstable; urgency=medium
 
   * fix(chameleon): publish deepin atoms to the root
