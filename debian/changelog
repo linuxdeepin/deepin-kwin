@@ -1,3 +1,9 @@
+kwin (4:6.1.49+scale) unstable; urgency=medium
+
+  * fix(xwayland): scale X11 by the largest output scale
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Thu, 22 Oct 2026 20:50:38 +0800
+
 kwin (4:6.1.48+scale) unstable; urgency=medium
 
   * fix(effects): bake alt-tab textures at device px
