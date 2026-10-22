@@ -1036,24 +1036,15 @@ void Workspace::setupWindowConnections(Window *window)
 
 void Workspace::updateXwaylandScale()
 {
-    // Resolve the scale from the active X11 window's output first, otherwise
-    // fall back to the primary output so scale changes are always propagated
-    // to Xwayland even when no X11 window is currently active.
-    Output *out = nullptr;
-    Window *active = activeWindow();
-    if (active && active->isX11()) {
-        out = active->output();
+    // Xwayland has a single global scale, so it has to follow the largest one in
+    // use: an X11 window can be shown on any output, and rendering it at a
+    // smaller scale than its output would make it blurry. Only a change of that
+    // maximum is a change for Xwayland; a scale change on an output that does
+    // not hold the maximum leaves the value as it is.
+    qreal newScale = 0.0;
+    for (const Output *output : std::as_const(m_outputs)) {
+        newScale = std::max(newScale, output->scale());
     }
-    if (!out) {
-        out = m_primaryOutput;
-    }
-    if (!out) {
-        out = m_outputs.isEmpty() ? nullptr : m_outputs.first();
-    }
-    if (!out) {
-        return;
-    }
-    const qreal newScale = out->scale();
     if (newScale < 1.0) {
         return;
     }
