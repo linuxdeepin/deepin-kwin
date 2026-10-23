@@ -1,3 +1,10 @@
+kwin (4:6.1.50+scale) unstable; urgency=medium
+
+  * fix(x11): align maximize with the client area
+  * fix(shell): reserve the panel strut as a length
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Fri, 23 Oct 2026 14:30:19 +0800
+
 kwin (4:6.1.49+scale) unstable; urgency=medium
 
   * fix(xwayland): scale X11 by the largest output scale
