@@ -54,7 +54,10 @@ public:
     {
         WindowItem *item = nullptr;
         QRegion region;
-        QRegion opaque;
+        // The opaque claim in the device pixels of the output being painted,
+        // kept fractional so it still describes exactly what an X11 client
+        // paints. The culling intersects it with the integer repaint region.
+        QVector<QRectF> deviceOpaqueRects;
         int mask = 0;
     };
 

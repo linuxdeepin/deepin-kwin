@@ -492,6 +492,17 @@ void BlurEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::
             newOpaque |= rect.adjusted(m_expandSize, m_expandSize, -m_expandSize, -m_expandSize);
         }
         data.opaque = newOpaque;
+        // Shrink the fractional claim the same way, so the part this effect
+        // stops painting is not culled as opaque.
+        QVector<QRectF> shrunkRects;
+        shrunkRects.reserve(data.opaqueRects.size());
+        for (const QRectF &rect : std::as_const(data.opaqueRects)) {
+            const QRectF shrunk = rect.adjusted(m_expandSize, m_expandSize, -m_expandSize, -m_expandSize);
+            if (shrunk.isValid()) {
+                shrunkRects += shrunk;
+            }
+        }
+        data.opaqueRects = shrunkRects;
 
         // we don't have to blur a region we don't see
         m_currentBlur -= newOpaque;

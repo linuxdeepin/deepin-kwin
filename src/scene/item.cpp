@@ -185,6 +185,15 @@ QRegion Item::opaque() const
     return QRegion();
 }
 
+QVector<QRectF> Item::opaqueRects() const
+{
+    QVector<QRectF> rects;
+    for (const QRect &rect : opaque()) {
+        rects += rect;
+    }
+    return rects;
+}
+
 QPointF Item::rootPosition() const
 {
     QPointF ret = position();

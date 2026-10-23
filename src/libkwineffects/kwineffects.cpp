@@ -37,6 +37,7 @@ void WindowPrePaintData::setTranslucent()
     mask |= Effect::PAINT_WINDOW_TRANSLUCENT;
     mask &= ~Effect::PAINT_WINDOW_OPAQUE;
     opaque = QRegion(); // cannot clip, will be transparent
+    opaqueRects.clear();
 }
 
 void WindowPrePaintData::setTransformed()

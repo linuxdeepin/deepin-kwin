@@ -3177,8 +3177,23 @@ public:
     /**
      * Region indicating the opaque content. It can be used to avoid painting
      * windows occluded by the opaque region.
+     *
+     * This is a whole-pixel, lossy view of opaqueRects(). Effects that need to
+     * narrow the claim must do so through opaqueRects(), because a claim that is
+     * rounded to whole pixels cannot describe an X11 window whose logical
+     * geometry is fractional: the scene resolves the claim in the device pixels
+     * of the output being painted, and a rounded one either asserts pixels the
+     * client does not paint or drops pixels it does.
      */
     QRegion opaque;
+    /**
+     * The opaque content in screen coordinates, without rounding.
+     *
+     * This is the claim the scene culls with. An effect that narrows the opaque
+     * area of a window has to update this list as well, otherwise the pixels it
+     * stops painting stay culled and the untouched buffer shows through.
+     */
+    QVector<QRectF> opaqueRects;
     /**
      * Simple helper that sets data to say the window will be painted as non-opaque.
      * Takes also care of changing the regions.

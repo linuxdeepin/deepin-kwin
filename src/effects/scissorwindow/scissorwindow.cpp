@@ -31,6 +31,35 @@ static void ensureResources()
 
 namespace KWin {
 
+// Removes `hole` from every rect in `rects`, splitting a rect when the hole
+// lands inside it. Works in floating point so a fractional claim keeps its
+// precision.
+static QVector<QRectF> cutRects(const QVector<QRectF> &rects, const QRectF &hole)
+{
+    QVector<QRectF> result;
+    result.reserve(rects.size() + 4);
+    for (const QRectF &rect : rects) {
+        if (!rect.intersects(hole)) {
+            result += rect;
+            continue;
+        }
+        const QRectF intersection = rect.intersected(hole);
+        if (intersection.top() > rect.top()) {
+            result += QRectF(rect.left(), rect.top(), rect.width(), intersection.top() - rect.top());
+        }
+        if (intersection.bottom() < rect.bottom()) {
+            result += QRectF(rect.left(), intersection.bottom(), rect.width(), rect.bottom() - intersection.bottom());
+        }
+        if (intersection.left() > rect.left()) {
+            result += QRectF(rect.left(), intersection.top(), intersection.left() - rect.left(), intersection.height());
+        }
+        if (intersection.right() < rect.right()) {
+            result += QRectF(intersection.right(), intersection.top(), rect.right() - intersection.right(), intersection.height());
+        }
+    }
+    return result;
+}
+
 const QColor ScissorWindow::s_contentColor = QColor(255, 255, 255, 255);
 const QPen ScissorWindow::s_outlinePen = QPen(QColor(80, 80, 80, 60), 2);
 
@@ -101,6 +130,19 @@ void ScissorWindow::prePaintWindow(EffectWindow *w, WindowPrePaintData &data,
         QRect corner3(w->frameGeometry().bottomLeft().x() , w->frameGeometry().bottomLeft().y() - radiusY, radiusX, radiusY);
         QRect corner4(w->frameGeometry().bottomRight().x() - radiusX, w->frameGeometry().bottomRight().y()- radiusY, radiusX, radiusY);
         data.opaque = data.opaque - corner1 - corner2 - corner3 - corner4;
+        // The corners are cut from a fractional claim too: rounding the cut to
+        // whole logical pixels leaves device rows along the arc still claimed,
+        // and the untouched buffer shows through there as a black edge.
+        const QRectF frameRect = w->frameGeometry();
+        const QRectF cornerRects[4] = {
+            QRectF(frameRect.topLeft(), QSizeF(radiusX, radiusY)),
+            QRectF(frameRect.topRight().x() - radiusX, frameRect.top(), radiusX, radiusY),
+            QRectF(frameRect.left(), frameRect.bottom() - radiusY, radiusX, radiusY),
+            QRectF(frameRect.right() - radiusX, frameRect.bottom() - radiusY, radiusX, radiusY),
+        };
+        for (const QRectF &corner : cornerRects) {
+            data.opaqueRects = cutRects(data.opaqueRects, corner);
+        }
     }
     effects->prePaintWindow(w, data, time);
 }

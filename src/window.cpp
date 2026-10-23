@@ -238,6 +238,7 @@ void Window::copyToDeleted(Window *c)
     m_clientMachine->setParent(this);
     m_wmClientLeader = c->wmClientLeader();
     opaque_region = c->opaqueRegion();
+    m_opaqueRegionRects = c->m_opaqueRegionRects;
     m_output = c->m_output;
     m_skipCloseAnimation = c->m_skipCloseAnimation;
     m_internalFBO = c->m_internalFBO;
@@ -519,8 +520,15 @@ void Window::getWmOpaqueRegion()
 
     const auto rects = info->opaqueRegion();
     QRegion new_opaque_region;
+    m_opaqueRegionRects.clear();
+    m_opaqueRegionRects.reserve(rects.size());
     for (const auto &r : rects) {
-        new_opaque_region |= Xcb::fromXNative(QRect(r.pos.x, r.pos.y, r.size.width, r.size.height)).toRect();
+        const QRectF rect = Xcb::fromXNative(QRect(r.pos.x, r.pos.y, r.size.width, r.size.height));
+        new_opaque_region |= rect.toRect();
+        // The client reports the region in native pixels, so the logical rect is
+        // fractional; keep it that way so it can be mapped back to exactly the
+        // same device pixels.
+        m_opaqueRegionRects += rect;
     }
     opaque_region = new_opaque_region;
 }
@@ -541,7 +549,9 @@ QVector<QRectF> Window::shapeRegion() const
             const xcb_rectangle_t *rects = xcb_shape_get_rectangles_rectangles(reply.get());
             const int rectCount = xcb_shape_get_rectangles_rectangles_length(reply.get());
             for (int i = 0; i < rectCount; ++i) {
-                QRectF region = Xcb::fromXNative(QRect(rects[i].x, rects[i].y, rects[i].width, rects[i].height)).toAlignedRect();
+                // Do not round here: the shape is reported in native pixels and
+                // must map back to them exactly when the scene scales it.
+                QRectF region = Xcb::fromXNative(QRect(rects[i].x, rects[i].y, rects[i].width, rects[i].height));
                 // make sure the shape is sane (X is async, maybe even XShape is broken)
                 region = region.intersected(QRectF(QPointF(0, 0), bufferGeometry.size()));
 

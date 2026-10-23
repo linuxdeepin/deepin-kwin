@@ -60,6 +60,14 @@ public:
     virtual QRegion opaque() const;
 
     /**
+     * The opaque parts of the item in its own coordinates, without rounding.
+     * X11 clients pick their size in native pixels, so their logical rects are
+     * fractional; reporting them unrounded lets the scene map them back to the
+     * device pixels that are actually painted.
+     */
+    virtual QVector<QRectF> opaqueRects() const;
+
+    /**
      * Returns the visual parent of the item. Note that the visual parent differs from
      * the QObject parent.
      */

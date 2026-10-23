@@ -85,6 +85,141 @@
 namespace KWin
 {
 
+namespace
+{
+
+// An X11 client picks its size in native pixels, so its logical geometry is
+// fractional. The opaque claim is therefore carried as fractional device rects
+// and never rounded on the way: rounding either claims pixels the client leaves
+// untouched or drops pixels it paints. The claim only meets whole pixels at the
+// culling, which intersects it with the integer repaint region.
+QVector<QRectF> opaqueRectsToDevice(const QVector<QRectF> &rects, const Item *item, qreal dpr)
+{
+    // mapToGlobal() returns an empty rect for an empty input, so ask for a unit
+    // rect to get the item's origin.
+    const QPointF offset = item->mapToGlobal(QRectF(0, 0, 1, 1)).topLeft();
+    QVector<QRectF> result;
+    result.reserve(rects.size());
+    for (const QRectF &rect : rects) {
+        const QRectF global = rect.translated(offset);
+        result += QRectF(global.x() * dpr, global.y() * dpr, global.width() * dpr, global.height() * dpr);
+    }
+    return result;
+}
+
+QVector<QRectF> opaqueRegionToDevice(const QRegion &region, const Item *item, qreal dpr)
+{
+    QVector<QRectF> rects;
+    rects.reserve(region.rectCount());
+    for (const QRect &rect : region) {
+        rects += rect;
+    }
+    return opaqueRectsToDevice(rects, item, dpr);
+}
+
+// Scales device rects to logical coordinates without rounding, so the claim
+// survives the round trip through the effects API.
+QVector<QRectF> toLogicalRects(const QVector<QRectF> &rects, qreal dpr)
+{
+    if (qFuzzyCompare(dpr, 1.0)) {
+        return rects;
+    }
+    QVector<QRectF> result;
+    result.reserve(rects.size());
+    for (const QRectF &rect : rects) {
+        result += QRectF(rect.x() / dpr, rect.y() / dpr, rect.width() / dpr, rect.height() / dpr);
+    }
+    return result;
+}
+
+// Scales logical rects back to device pixels without rounding.
+QVector<QRectF> toDeviceRects(const QVector<QRectF> &rects, qreal dpr)
+{
+    if (qFuzzyCompare(dpr, 1.0)) {
+        return rects;
+    }
+    QVector<QRectF> result;
+    result.reserve(rects.size());
+    for (const QRectF &rect : rects) {
+        result += QRectF(rect.x() * dpr, rect.y() * dpr, rect.width() * dpr, rect.height() * dpr);
+    }
+    return result;
+}
+
+// Resolves fractional device rects to the logical pixels they fully cover. A
+// logical pixel is only reported as opaque when the whole of it is claimed, so
+// the result never asserts more than the client paints. Used wherever the claim
+// has to meet whole logical pixels: the effects API and the damage culling.
+QRegion toLogicalRegionInward(const QVector<QRectF> &rects, qreal dpr)
+{
+    QRegion result;
+    for (const QRectF &rect : rects) {
+        const int x1 = qCeil(rect.left() / dpr);
+        const int y1 = qCeil(rect.top() / dpr);
+        const int x2 = qFloor(rect.right() / dpr);
+        const int y2 = qFloor(rect.bottom() / dpr);
+        if (x2 > x1 && y2 > y1) {
+            result |= QRect(x1, y1, x2 - x1, y2 - y1);
+        }
+    }
+    return result;
+}
+
+// Intersects fractional device rects with whole device pixels, claiming a pixel
+// only when its whole area is covered.
+QRegion toDeviceRegionInward(const QVector<QRectF> &rects)
+{
+    QRegion result;
+    for (const QRectF &rect : rects) {
+        const int x1 = qCeil(rect.left());
+        const int y1 = qCeil(rect.top());
+        const int x2 = qFloor(rect.right());
+        const int y2 = qFloor(rect.bottom());
+        if (x2 > x1 && y2 > y1) {
+            result |= QRect(x1, y1, x2 - x1, y2 - y1);
+        }
+    }
+    return result;
+}
+
+// Maps a device pixel region back to logical coordinates, rounding outwards.
+QRegion mapToLogicalRegion(const QRegion &region, qreal dpr)
+{
+    if (qFuzzyCompare(dpr, 1.0)) {
+        return region;
+    }
+    QRegion result;
+    for (const QRect &rect : region) {
+        const int left = qFloor(rect.left() / dpr);
+        const int top = qFloor(rect.top() / dpr);
+        const int right = qCeil((rect.x() + rect.width()) / dpr);
+        const int bottom = qCeil((rect.y() + rect.height()) / dpr);
+        result |= QRect(left, top, right - left, bottom - top);
+    }
+    return result;
+}
+
+// Maps a logical repaint region to device pixels, rounding outwards: painting
+// one pixel too many only costs a little work, while missing one leaves stale
+// content on screen.
+QRegion mapToDeviceRegion(const QRegion &region, qreal dpr)
+{
+    if (qFuzzyCompare(dpr, 1.0)) {
+        return region;
+    }
+    QRegion result;
+    for (const QRect &rect : region) {
+        const int left = qFloor(rect.left() * dpr);
+        const int top = qFloor(rect.top() * dpr);
+        const int right = qCeil((rect.x() + rect.width()) * dpr);
+        const int bottom = qCeil((rect.y() + rect.height()) * dpr);
+        result |= QRect(left, top, right - left, bottom - top);
+    }
+    return result;
+}
+
+} // namespace
+
 //****************************************
 // Scene
 //****************************************
@@ -308,7 +443,7 @@ void WorkspaceScene::preparePaintGenericScreen()
         m_paintContext.phase2Data.append(Phase2Data{
             .item = windowItem,
             .region = infiniteRegion(),
-            .opaque = data.opaque,
+            .deviceOpaqueRects = toDeviceRects(data.opaqueRects, m_renderer->renderTargetScale()),
             .mask = data.mask,
         });
     }
@@ -324,35 +459,53 @@ void WorkspaceScene::preparePaintSimpleScreen()
         data.mask = m_paintContext.mask;
         accumulateRepaints(windowItem, painted_delegate, &data.paint);
 
-        // Clip out the decoration for opaque windows; the decoration is drawn in the second pass.
+        // Clip out the decoration for opaque windows; the decoration is drawn in
+        // the second pass. The claim is computed per output because the outputs
+        // share the scene and may have different scales.
+        const qreal dpr = m_renderer->renderTargetScale();
+        QVector<QRectF> deviceOpaqueRects;
         if (window->opacity() == 1.0) {
             const SurfaceItem *surfaceItem = windowItem->surfaceItem();
             if (Q_LIKELY(surfaceItem)) {
-                data.opaque = surfaceItem->mapToGlobal(surfaceItem->opaque());
+                deviceOpaqueRects = opaqueRectsToDevice(surfaceItem->opaqueRects(), surfaceItem, dpr);
             }
 
             const DecorationItem *decorationItem = windowItem->decorationItem();
             if (decorationItem) {
-                data.opaque |= decorationItem->mapToGlobal(decorationItem->opaque());
+                deviceOpaqueRects += opaqueRegionToDevice(decorationItem->opaque(), decorationItem, dpr);
             }
         }
 
+        // The effects API also carries the claim without rounding, so an effect
+        // that stops painting part of the window can narrow it exactly. The
+        // rects are in logical coordinates, like opaque, but keep the fraction
+        // that a whole-pixel region cannot express.
+        data.opaqueRects = toLogicalRects(deviceOpaqueRects, dpr);
+        data.opaque = toLogicalRegionInward(deviceOpaqueRects, dpr);
         effects->prePaintWindow(window->effectWindow(), data, m_expectedPresentTimestamp);
+
+        // Take the claim back in the space the effects worked in, so no rounding
+        // stands between what they dropped and what the culling uses.
+        deviceOpaqueRects = toDeviceRects(data.opaqueRects, dpr);
+
         m_paintContext.phase2Data.append(Phase2Data{
             .item = windowItem,
             .region = data.paint,
-            .opaque = data.opaque,
+            .deviceOpaqueRects = deviceOpaqueRects,
             .mask = data.mask,
         });
     }
 
-    // Perform an occlusion cull pass, remove surface damage occluded by opaque windows.
+    // The scene damage stays in logical coordinates, so the claim is resolved
+    // here. Resolving it inward can only cause an extra repaint, never a stale
+    // one.
+    const qreal dpr = m_renderer->renderTargetScale();
     QRegion opaque;
     for (int i = m_paintContext.phase2Data.size() - 1; i >= 0; --i) {
         const auto &paintData = m_paintContext.phase2Data.at(i);
         m_paintContext.damage += paintData.region - opaque;
         if (!(paintData.mask & (PAINT_WINDOW_TRANSLUCENT | PAINT_WINDOW_TRANSFORMED))) {
-                opaque += paintData.opaque;
+            opaque += toLogicalRegionInward(paintData.deviceOpaqueRects, dpr);
         }
     }
 
@@ -434,25 +587,33 @@ void WorkspaceScene::paintGenericScreen(int, const ScreenPaintData &)
 // The optimized case without any transformations at all.
 // It can paint only the requested region and can use clipping
 // to reduce painting and improve performance.
-void WorkspaceScene::paintSimpleScreen(int, const QRegion &region)
+void WorkspaceScene::paintSimpleScreen(int, const QRegion &logicalRegion)
 {
-    // This is the occlusion culling pass
+    // The culling runs in device pixels because that is the space the opaque
+    // claims are exact in; the result is mapped back to the logical coordinates
+    // the renderer paints in.
+    const qreal dpr = m_renderer->renderTargetScale();
+    const QRegion region = mapToDeviceRegion(logicalRegion, dpr);
+
+    // This is the occlusion culling pass. `visible` is the part of the repaint
+    // that no window above the current one has covered yet.
     QRegion visible = region;
     for (int i = m_paintContext.phase2Data.size() - 1; i >= 0; --i) {
         Phase2Data *data = &m_paintContext.phase2Data[i];
-        data->region = visible;
+        QRegion deviceRegion = visible;
 
         if (!(data->mask & PAINT_WINDOW_TRANSFORMED)) {
-            data->region &= data->item->mapToGlobal(data->item->boundingRect()).toAlignedRect();
+            deviceRegion &= mapToDeviceRegion(data->item->mapToGlobal(data->item->boundingRect()).toAlignedRect(), dpr);
 
             if (!(data->mask & PAINT_WINDOW_TRANSLUCENT)) {
-                visible -= data->opaque;
+                visible -= toDeviceRegionInward(data->deviceOpaqueRects);
             }
         }
+        data->region = mapToLogicalRegion(deviceRegion, dpr);
     }
 
     if (!visible.isEmpty()) {
-        m_renderer->renderBackground(visible);
+        m_renderer->renderBackground(mapToLogicalRegion(visible, dpr));
     }
 
     for (const Phase2Data &paintData : std::as_const(m_paintContext.phase2Data)) {
@@ -460,7 +621,7 @@ void WorkspaceScene::paintSimpleScreen(int, const QRegion &region)
     }
 
     if (m_dndIcon) {
-        const QRegion repaint = region & m_dndIcon->mapToGlobal(m_dndIcon->boundingRect()).toRect();
+        const QRegion repaint = logicalRegion & m_dndIcon->mapToGlobal(m_dndIcon->boundingRect()).toRect();
         if (!repaint.isEmpty()) {
             m_renderer->renderItem(m_dndIcon.get(), 0, repaint, WindowPaintData(m_renderer->renderTargetProjectionMatrix()));
         }
