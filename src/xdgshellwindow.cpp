@@ -1082,7 +1082,7 @@ StrutRect XdgToplevelWindow::strutRect(StrutArea area) const
         case StrutAreaRight: {
             QRect strutRight = windowRect;
             if (strutArea.right != 0) {
-                strutRight.setLeft(outputRect.right() - strutArea.right);
+                strutRight.setLeft(outputRect.right() + 1 - strutArea.right);
                 strutRight.setWidth(strutArea.right);
                 strutRight.setTop(strutArea.right_start_y);
                 strutRight.setHeight(strutArea.right_end_y - strutArea.right_start_y);
@@ -1094,7 +1094,9 @@ StrutRect XdgToplevelWindow::strutRect(StrutArea area) const
         case StrutAreaBottom: {
             QRect strutBottom = windowRect;
             if (strutArea.bottom != 0) {
-                strutBottom.setTop(outputRect.bottom() - strutArea.bottom);
+                // outputRect.bottom() is inclusive while the strut is a length,
+                // so the reserved area starts one pixel below the difference.
+                strutBottom.setTop(outputRect.bottom() + 1 - strutArea.bottom);
                 strutBottom.setHeight(strutArea.bottom);
                 strutBottom.setLeft(strutArea.bottom_start_x);
                 strutBottom.setWidth(strutArea.bottom_end_x - strutArea.bottom_start_x);
