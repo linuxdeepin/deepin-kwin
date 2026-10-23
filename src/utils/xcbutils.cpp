@@ -646,18 +646,5 @@ QSizeF fromXNative(const QSize &s)
     return QSizeF(fromXNative(s.width()), fromXNative(s.height()));
 }
 
-static qreal nativeFloor(qreal value)
-{
-    return std::floor(value / kwinApp()->xwaylandScale()) * kwinApp()->xwaylandScale();
-}
-
-QRectF nativeFloor(const QRectF &rect)
-{
-    const auto output = workspace()->outputAt(rect.center());
-    const QRectF outputRect = output->mapFromGlobal(rect);
-    return output->mapToGlobal(QRectF(nativeFloor(outputRect.left()), nativeFloor(outputRect.top()),
-                                      nativeFloor(outputRect.width()), nativeFloor(outputRect.height())));
-}
-
 } // namespace Xcb
 } // namespace KWin

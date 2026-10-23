@@ -4708,55 +4708,13 @@ void X11Window::maximize(MaximizeMode mode, bool animated)
         if (protect) {
             dbusRootWindowProtect(true);
         }
-
-        QRectF r(clientArea);
-        r.setTopLeft(rules()->checkPosition(r.topLeft()));
-        r.setSize(constrainFrameSize(r.size(), SizeModeMax));
-        if (r.size() != clientArea.size()) { // to avoid off-by-one errors...
-            if (isElectricBorderMaximizing() && r.width() < clientArea.width()) {
-                r.moveLeft(std::max(clientArea.left(), Cursors::self()->mouse()->pos().x() - r.width() / 2));
-                r.moveRight(std::min(clientArea.right(), r.right()));
-            } else {
-                r.moveCenter(clientArea.center());
-                const bool closeHeight = r.height() > 97 * clientArea.height() / 100;
-                const bool closeWidth = r.width() > 97 * clientArea.width() / 100;
-                const bool overHeight = r.height() > clientArea.height();
-                const bool overWidth = r.width() > clientArea.width();
-                if (closeWidth || closeHeight) {
-                    Qt::Edge titlePos = titlebarPosition();
-                    const QRectF screenArea = workspace()->clientArea(ScreenArea, this, clientArea.center());
-                    if (closeHeight) {
-                        bool tryBottom = titlePos == Qt::BottomEdge;
-                        if ((overHeight && titlePos == Qt::TopEdge) || screenArea.top() == clientArea.top()) {
-                            r.setTop(clientArea.top());
-                        } else {
-                            tryBottom = true;
-                        }
-                        if (tryBottom && (overHeight || screenArea.bottom() == clientArea.bottom())) {
-                            r.setBottom(clientArea.bottom());
-                        }
-                    }
-                    if (closeWidth) {
-                        bool tryLeft = titlePos == Qt::LeftEdge;
-                        if ((overWidth && titlePos == Qt::RightEdge) || screenArea.right() == clientArea.right()) {
-                            r.setRight(clientArea.right());
-                        } else {
-                            tryLeft = true;
-                        }
-                        if (tryLeft && (overWidth || screenArea.left() == clientArea.left())) {
-                            r.setLeft(clientArea.left());
-                        }
-                    }
-                }
-            }
-            r.moveTopLeft(rules()->checkPosition(r.topLeft()));
-        }
-        // The above code tries to center align the window followed by setting top and bottom
-        // it's possible that we're in between two pixels
-        r = Xcb::nativeFloor(r);
-
-        moveResize(r);
-        if (options->electricBorderMaximize() && r.top() == clientArea.top()) {
+        // Maximizing means exactly the client area. The old code constrained and
+        // centered the geometry only to keep the size on whole native pixels,
+        // which at a fractional scale shrinks the window and leaves a gap along
+        // the right and bottom edge. The geometry is snapped to native pixels
+        // where the server geometry is computed.
+        moveResize(clientArea);
+        if (options->electricBorderMaximize()) {
             updateQuickTileMode(QuickTileFlag::Maximize);
         } else {
             updateQuickTileMode(QuickTileFlag::None);
