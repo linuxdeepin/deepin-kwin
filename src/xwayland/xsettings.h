@@ -20,9 +20,10 @@ namespace KWin
 /**
  * Minimal freedesktop XSETTINGS manager.
  *
- * Publishes the settings that follow the Xwayland scale (Xft/DPI and the GDK
- * ones) through the _XSETTINGS_SETTINGS property, so that X11 clients rescale
- * their content when the output scale changes.
+ * Publishes the settings that follow the Xwayland scale (Xft/DPI, the GDK
+ * ones and the per screen Qt/DPI/<screen> values) through the
+ * _XSETTINGS_SETTINGS property, so that X11 clients rescale their content when
+ * the output scale changes.
  *
  * The session daemon also publishes XSETTINGS, on its own window, with the DPI
  * taken from the (scale unaware) com.deepin.xsettings settings. Its blob is
@@ -50,9 +51,14 @@ private:
     // Finds a window (other than ours) that publishes a settings blob.
     xcb_window_t findSettingsWindow() const;
     // Replaces the value of an integer setting inside a raw settings blob.
-    static bool patchInteger(QByteArray &blob, const char *name, quint32 value, quint32 serial);
+    static bool patchInteger(QByteArray &blob, const QByteArray &name, quint32 value, quint32 serial);
     // Patches the setting, adding it when the blob does not carry it yet.
-    void setInteger(QByteArray &blob, const char *name, quint32 value);
+    void setInteger(QByteArray &blob, const QByteArray &name, quint32 value);
+    // Removes a setting from the blob, if it is present.
+    static void removeInteger(QByteArray &blob, const QByteArray &name);
+    // Publishes the per screen DPI the Qt XCB platform plugin looks up under
+    // "Qt/DPI/<screen name>", for every screen X11 clients can be on.
+    void setScreenDpis(QByteArray &blob);
     // Builds a blob from our own settings, used when the session daemon does
     // not publish anything.
     QByteArray buildOwnBlob() const;
@@ -73,6 +79,9 @@ private:
     bool m_published = false;
     quint32 m_publishedDpi = 0;
     int m_publishedScale = 0;
+    // The Qt/DPI/<screen> keys published last time, so that keys for screens
+    // that went away are removed instead of piling up.
+    QByteArrayList m_publishedScreenDpiKeys;
 };
 
 } // namespace KWin
