@@ -85,7 +85,6 @@
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QPainter>
-#include <QProcess>
 #include <QScreen>
 #include <QtConcurrentRun>
 
@@ -382,6 +381,21 @@ void Workspace::init()
     connect(this, &Workspace::unmanagedAdded, m_splitManage.get(), &SplitManage::add);
     connect(this, &Workspace::internalWindowAdded, m_splitManage.get(), &SplitManage::add);
     connect(this, &Workspace::preRemoveInternalWindow, m_splitManage.get(), &SplitManage::removeInternal);
+
+    // Xcursor.size has to follow the cursor theme size as well as the scale.
+    // The mouse cursor does not exist yet at this point (input is created
+    // later), so bind once it becomes available.
+    connect(Cursors::self(), &Cursors::currentCursorChanged, this, [this](Cursor *cursor) {
+        if (!cursor || m_xcursorThemeCursor == cursor) {
+            return;
+        }
+        m_xcursorThemeCursor = cursor;
+        connect(
+            cursor, &Cursor::themeChanged, this, [this]() {
+                updateXcursorSize(kwinApp()->xwaylandScale());
+            },
+            Qt::UniqueConnection);
+    });
 #ifdef BUILD_ON_V25
     m_colorConfigReader = std::make_unique<ConfigReader>(DBUS_APPEARANCE_SERVICE, DBUS_APPEARANCE_OBJ, DBUS_APPEARANCE_INTF, "QtActiveColor");
     connect(m_colorConfigReader.get(), &ConfigReader::sigPropertyChanged, this, &Workspace::slotActiveColorChanged);
@@ -1034,6 +1048,67 @@ void Workspace::setupWindowConnections(Window *window)
     });
 }
 
+// Publishes @p value for @p name in the X resource database, i.e. in the
+// RESOURCE_MANAGER property of the root window, without dropping the entries
+// that are already there.
+//
+// This is what xrdb -merge does, but it cannot be used here: the value has to be
+// in place before the cursors are loaded from it, and a child process can fail
+// or stall while Xwayland is still starting. Writing the property directly also
+// means the value is published as soon as the X connection exists.
+static void setX11Resource(const QByteArray &name, const QByteArray &value)
+{
+    xcb_connection_t *connection = kwinApp()->x11Connection();
+    const xcb_window_t rootWindow = kwinApp()->x11RootWindow();
+    if (!connection || rootWindow == XCB_WINDOW_NONE) {
+        return;
+    }
+
+    const QByteArray atomName = QByteArrayLiteral("RESOURCE_MANAGER");
+    xcb_intern_atom_reply_t *atomReply = xcb_intern_atom_reply(
+        connection, xcb_intern_atom(connection, false, atomName.size(), atomName.constData()), nullptr);
+    if (!atomReply) {
+        return;
+    }
+    const xcb_atom_t atom = atomReply->atom;
+    free(atomReply);
+
+    QByteArray database;
+    xcb_get_property_reply_t *propertyReply = xcb_get_property_reply(
+        connection, xcb_get_property(connection, false, rootWindow, atom, XCB_ATOM_STRING, 0, UINT32_MAX), nullptr);
+    if (propertyReply) {
+        database = QByteArray(static_cast<const char *>(xcb_get_property_value(propertyReply)),
+                              xcb_get_property_value_length(propertyReply));
+        free(propertyReply);
+    }
+
+    // The database is a text file with one "name: value" entry per line, so the
+    // entry can be replaced or appended line wise.
+    QList<QByteArray> lines;
+    if (!database.isEmpty()) {
+        lines = database.split('\n');
+        while (!lines.isEmpty() && lines.last().isEmpty()) {
+            lines.removeLast();
+        }
+    }
+
+    const QByteArray entry = name + ':' + ' ' + value;
+    bool replaced = false;
+    for (QByteArray &line : lines) {
+        if (line.startsWith(name) && line.size() > name.size() && line.at(name.size()) == ':') {
+            line = entry;
+            replaced = true;
+        }
+    }
+    if (!replaced) {
+        lines.append(entry);
+    }
+
+    const QByteArray merged = lines.join('\n') + '\n';
+    xcb_change_property(connection, XCB_PROP_MODE_REPLACE, rootWindow, atom, XCB_ATOM_STRING, 8, merged.size(), merged.constData());
+    xcb_flush(connection);
+}
+
 void Workspace::updateXwaylandScale()
 {
     // Xwayland has a single global scale, so it has to follow the largest one in
@@ -1048,6 +1123,10 @@ void Workspace::updateXwaylandScale()
     if (newScale < 1.0) {
         return;
     }
+    // Xcursor.size has to match the output scale, but it also has to be
+    // published when the scale itself did not change (for example after a
+    // cursor theme change), so keep it ahead of the early return below.
+    updateXcursorSize(newScale);
     if (qFuzzyCompare(newScale, kwinApp()->xwaylandScale())) {
         return;
     }
@@ -1055,15 +1134,7 @@ void Workspace::updateXwaylandScale()
 
     // Scale X11 content by updating the X server's Xft.dpi resource so apps
     // rasterize fonts and scale layout elements proportionally (96*scale).
-    // Merge into RESOURCE_MANAGER rather than overwrite it.
-    const int dpi = qRound(newScale * 96.0);
-    QProcess xrdb;
-    xrdb.start(QStringLiteral("xrdb"), {QStringLiteral("-merge"), QStringLiteral("-quiet"), QStringLiteral("-")});
-    if (xrdb.waitForStarted(2000)) {
-        xrdb.write(QStringLiteral("Xft.dpi:\t%1\n").arg(dpi).toUtf8());
-        xrdb.closeWriteChannel();
-        xrdb.waitForFinished(2000);
-    }
+    setX11Resource(QByteArrayLiteral("Xft.dpi"), QByteArray::number(qRound(newScale * 96.0)));
 
     // Re-apply each window's native geometry with the new scale, then discard
     // stale pixmaps so X11 windows get repainted. Without the reapplication
@@ -1075,6 +1146,30 @@ void Workspace::updateXwaylandScale()
     for (X11Window *window : clients) {
         window->rescaleNativeGeometry();
         window->discardWindowPixmap();
+    }
+}
+
+void Workspace::updateXcursorSize(qreal scale)
+{
+    // The compositor draws an X11 cursor bitmap one device pixel per pixel, so
+    // X11 clients have to be told which sprite size to load: Xcursor.size is in
+    // device pixels, i.e. the logical theme size times the output scale. With a
+    // stale value clients keep handing over a smaller bitmap, which then has to
+    // be upscaled and looks blurred. It also has to follow cursor theme changes,
+    // hence the separate function. The value is always written: the session
+    // manager publishes its own Xcursor.size, which has to be kept in sync.
+    const Cursor *pointerCursor = Cursors::self()->mouse();
+    const int themeSize = pointerCursor ? pointerCursor->themeSize() : Cursor::defaultThemeSize();
+    const int cursorSize = qMax(1, qRound(themeSize * scale));
+
+    setX11Resource(QByteArrayLiteral("Xcursor.size"), QByteArray::number(cursorSize));
+
+    // The cursors kwin hands to X11 clients are loaded from that resource, so
+    // they have to be recreated from the value just published. This is also what
+    // restores the cursor of the root window at startup, where the value cannot
+    // be published before Xwayland is running.
+    if (Cursor *mouseCursor = Cursors::self()->mouse()) {
+        mouseCursor->reloadX11Cursors();
     }
 }
 

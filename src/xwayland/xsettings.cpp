@@ -212,15 +212,21 @@ X11XSettings::~X11XSettings()
     }
 }
 
-void X11XSettings::setScale(qreal scale)
+void X11XSettings::setScale(qreal scale, int cursorThemeSize)
 {
     // The XSETTINGS Xft/DPI value is expressed in 1024ths of a dot per inch
     // (the same convention as Qt's QXcbXSettings and GTK's X11 backend, which
     // both divide it by 1024).
     const int dpi = qRound(scale * 96.0 * 1024.0);
     const int integerScale = qMax(1, int(std::ceil(scale)));
+    // GTK resolves the cursor size from Gtk/CursorThemeSize and hands it to
+    // XcursorSetDefaultSize(), which then wins over the Xcursor.size X resource.
+    // Published unscaled, the key would pin every GTK client to a small cursor
+    // bitmap whatever Xcursor.size says, so it carries the scale here.
+    const int scaledCursorThemeSize = qMax(1, qRound(cursorThemeSize * scale));
     m_dpi = dpi;
     m_integerScale = integerScale;
+    m_scaledCursorThemeSize = scaledCursorThemeSize;
     // writeSettings() itself skips the write when nothing changed, so the
     // settings are only published when the scale actually changes.
     writeSettings();
@@ -452,7 +458,8 @@ void X11XSettings::writeSettings()
     // Re-writing unchanged settings would make every reader re-apply them (and
     // repaint), and would also overwrite the settings the session daemon
     // updates in between.
-    if (m_published && quint32(m_dpi) == m_publishedDpi && m_integerScale == m_publishedScale) {
+    if (m_published && quint32(m_dpi) == m_publishedDpi && m_integerScale == m_publishedScale
+        && m_scaledCursorThemeSize == m_publishedCursorThemeSize) {
         return;
     }
 
@@ -491,14 +498,19 @@ void X11XSettings::writeSettings()
     m_published = true;
     m_publishedDpi = m_dpi;
     m_publishedScale = m_integerScale;
+    m_publishedCursorThemeSize = m_scaledCursorThemeSize;
 
     // Keep the blob serial in sync so readers see that the settings changed.
     if (data.size() >= 8) {
         data.replace(4, 4, toLe32(m_serial));
     }
+    // The scale dependent values are published with the daemon's unscaled
+    // cursor theme size as the base. Reading it back from the blob would double
+    // apply the scale, because the blob we write is also the one we read.
     setInteger(data, QByteArrayLiteral("Xft/DPI"), quint32(m_dpi));
     setInteger(data, QByteArrayLiteral("Gdk/WindowScalingFactor"), quint32(m_integerScale));
     setInteger(data, QByteArrayLiteral("Gdk/UnscaledDPI"), quint32(96 * 1024));
+    setInteger(data, QByteArrayLiteral("Gtk/CursorThemeSize"), quint32(m_scaledCursorThemeSize));
     setScreenDpis(data);
 
     // The root window is where the standard readers look, our own window is

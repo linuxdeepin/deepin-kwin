@@ -97,6 +97,7 @@ class Window;
 class Output;
 class ColorMapper;
 class Compositor;
+class Cursor;
 class Deleted;
 class Group;
 class InternalWindow;
@@ -738,6 +739,7 @@ public Q_SLOTS:
     void updateWindowStates();
     void slotClientMinimizeChanged(KWin::Window *window);
     void updateXwaylandScale();
+    void updateXcursorSize(qreal scale);
 
 #ifdef BUILD_ON_V25
     void slotActiveColorChanged(QVariant property);
@@ -930,6 +932,7 @@ private:
     QString m_outputsHash;
     QVector<Output *> m_outputOrder;
     QPointer<Output> m_primaryOutput;
+    QPointer<Cursor> m_xcursorThemeCursor;
 
     Window *m_activeWindow;
     Window *m_lastActiveWindow;

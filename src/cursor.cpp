@@ -29,6 +29,8 @@
 
 #include <xcb/xcb_cursor.h>
 
+#include <utility>
+
 namespace KWin
 {
 Cursors *Cursors::s_self = nullptr;
@@ -123,6 +125,7 @@ Cursor::Cursor(QObject *parent)
 
 Cursor::~Cursor()
 {
+    freeCachedX11Cursors();
     Cursors::self()->removeCursor(this);
 }
 
@@ -153,9 +156,25 @@ void Cursor::updateTheme(const QString &name, int size)
     if (m_themeName != name || m_themeSize != size) {
         m_themeName = name;
         m_themeSize = size;
-        m_cursors.clear();
+        // The cached cursors were loaded from the previous theme/size, so they
+        // cannot be used any more. Whichever window still refers to one of them
+        // falls back to the cursor it inherits until it sets a new one.
+        freeCachedX11Cursors();
         Q_EMIT themeChanged();
     }
+}
+
+void Cursor::freeCachedX11Cursors()
+{
+    // kwinApp() is gone when the last cursor is destroyed during teardown, the
+    // X connection then takes the cursors with it.
+    Application *app = kwinApp();
+    if (xcb_connection_t *connection = app ? app->x11Connection() : nullptr) {
+        for (xcb_cursor_t cursor : std::as_const(m_cursors)) {
+            xcb_free_cursor(connection, cursor);
+        }
+    }
+    m_cursors.clear();
 }
 
 void Cursor::slotKGlobalSettingsNotifyChange(int type, int arg)
@@ -274,6 +293,17 @@ xcb_cursor_t Cursor::x11Cursor(const QByteArray &name)
 
     xcb_cursor_context_free(ctx);
     return cursor;
+}
+
+void Cursor::reloadX11Cursors()
+{
+    if (!kwinApp()->x11Connection() || kwinApp()->operationMode() != Application::OperationModeXwayland) {
+        return;
+    }
+    // Only the root window uses these cursors in this mode, and it is given a
+    // new one below, so the old ones are not referenced once they are freed.
+    freeCachedX11Cursors();
+    Xcb::defineCursor(kwinApp()->x11RootWindow(), x11Cursor(Qt::ArrowCursor));
 }
 
 void Cursor::doSetPos()

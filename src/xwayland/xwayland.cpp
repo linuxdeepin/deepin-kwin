@@ -64,6 +64,14 @@ namespace KWin
 namespace Xwl
 {
 
+// The cursor theme size the user configured. X11 clients need it scaled to the
+// output, see X11XSettings::setScale().
+static int cursorThemeSize()
+{
+    const Cursor *mouseCursor = Cursors::self()->mouse();
+    return mouseCursor ? mouseCursor->themeSize() : Cursor::defaultThemeSize();
+}
+
 class XrandrEventFilter : public X11EventFilter
 {
 public:
@@ -296,6 +304,9 @@ void Xwayland::handleXwaylandFinished()
     m_dataBridge.reset();
     m_selectionOwner.reset();
     m_xsettings.reset();
+    // The connection to the cursor theme went away with the settings object, so
+    // drop the binding as well: a restarted Xwayland has to bind again.
+    m_xsettingsCursor = nullptr;
 
     destroyX11Connection();
 }
@@ -322,16 +333,26 @@ void Xwayland::handleXwaylandReady(const QString &displayName, const QString &xa
     // Publish XSETTINGS (Xft/DPI follows the Xwayland scale) so that X11
     // toolkits that read XSettings scale their content dynamically.
     m_xsettings = std::make_unique<X11XSettings>(kwinApp()->x11Connection(), kwinApp()->x11RootWindow());
-    m_xsettings->setScale(kwinApp()->xwaylandScale());
+    m_xsettings->setScale(kwinApp()->xwaylandScale(), cursorThemeSize());
     connect(kwinApp(), &Application::xwaylandScaleChanged,
             m_xsettings.get(), [this]() {
-                m_xsettings->setScale(kwinApp()->xwaylandScale());
+                m_xsettings->setScale(kwinApp()->xwaylandScale(), cursorThemeSize());
             });
 
-    Cursor *mouseCursor = Cursors::self()->mouse();
-    if (mouseCursor) {
-        Xcb::defineCursor(kwinApp()->x11RootWindow(), mouseCursor->x11Cursor(Qt::ArrowCursor));
-    }
+    // A cursor theme size change updates Gtk/CursorThemeSize as well as the
+    // Xcursor.size X resource, so bind to whichever mouse cursor exists.
+    connect(Cursors::self(), &Cursors::currentCursorChanged, m_xsettings.get(),
+            [this](Cursor *cursor) {
+                if (!cursor || m_xsettingsCursor == cursor) {
+                    return;
+                }
+                m_xsettingsCursor = cursor;
+                connect(
+                    cursor, &Cursor::themeChanged, m_xsettings.get(), [this]() {
+                        m_xsettings->setScale(kwinApp()->xwaylandScale(), cursorThemeSize());
+                    },
+                    Qt::UniqueConnection);
+            });
 
     m_dataBridge = std::make_unique<DataBridge>();
 
@@ -343,6 +364,11 @@ void Xwayland::handleXwaylandReady(const QString &displayName, const QString &xa
     m_app->setProcessStartupEnvironment(env);
 
     kwinApp()->session()->updateDisplay(displayName);
+
+    // The cursor size could not be published before the X connection existed, so
+    // apply it again now: the cursor of the root window, which X11 clients
+    // inherit unless they set one, is loaded from the Xcursor.size it publishes.
+    workspace()->updateXcursorSize(kwinApp()->xwaylandScale());
 
     connect(workspace(), &Workspace::outputOrderChanged, this, &Xwayland::updatePrimary);
     updatePrimary();

@@ -173,6 +173,15 @@ public:
      * ambiguous cursor names in the non existing cursor name specification
      */
     xcb_cursor_t x11Cursor(const QByteArray &name);
+    /**
+     * Discards the cached X11 cursors and defines the cursor of the X11 root
+     * window again.
+     *
+     * X11 clients that do not set a cursor of their own inherit the cursor of the
+     * root window, and every cached cursor was loaded with the Xcursor.size in
+     * effect at that time, so both have to be recreated when the size changes.
+     */
+    void reloadX11Cursors();
 
     QImage image() const;
     QPoint hotspot() const;
@@ -257,6 +266,10 @@ private Q_SLOTS:
 private:
     void updateTheme(const QString &name, int size);
     void loadThemeFromKConfig();
+    // Frees the cached X11 cursors and drops them from the cache. The cursors
+    // are loaded with the theme size in effect at load time, so a theme or size
+    // change has to recreate them.
+    void freeCachedX11Cursors();
     CursorSource *m_source = nullptr;
     QHash<QByteArray, xcb_cursor_t> m_cursors;
     QPoint m_pos;

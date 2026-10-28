@@ -40,7 +40,7 @@ public:
     explicit X11XSettings(xcb_connection_t *connection, xcb_window_t root, QObject *parent = nullptr);
     ~X11XSettings() override;
 
-    void setScale(qreal scale);
+    void setScale(qreal scale, int cursorThemeSize);
 
 private:
     void claimSelection();
@@ -72,6 +72,8 @@ private:
     // 96 DPI in 1024ths, the unit used by the XSETTINGS Xft/DPI value.
     int m_dpi = 96 * 1024;
     int m_integerScale = 1;
+    // Gtk/CursorThemeSize as published, i.e. the theme size times the scale.
+    int m_scaledCursorThemeSize = 24;
     // Window the settings were read from before taking over the selection.
     xcb_window_t m_otherWindow = XCB_NONE;
     // Published values, so the settings are only written when they actually
@@ -79,6 +81,7 @@ private:
     bool m_published = false;
     quint32 m_publishedDpi = 0;
     int m_publishedScale = 0;
+    int m_publishedCursorThemeSize = 0;
     // The Qt/DPI/<screen> keys published last time, so that keys for screens
     // that went away are removed instead of piling up.
     QByteArrayList m_publishedScreenDpiKeys;
