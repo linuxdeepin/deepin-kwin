@@ -178,18 +178,20 @@ void SurfaceCursorSource::update(KWaylandServer::SurfaceInterface *surface, cons
         m_hotspot = QPoint();
         m_surface = nullptr;
     } else {
-        // TODO Plasma 6: once Xwayland cursor scaling can be done correctly, remove this
-        // scaling is intentionally applied "wrong" here to make the cursor stay a consistent size even with un-scaled Xwayland:
-        // - the device pixel ratio of the image is not multiplied by scaleOverride
-        // - the surface size is scaled up with scaleOverride, to un-do the scaling done elsewhere
+        // 光标位图按设备像素解释：Xwayland 不发送 buffer scale，客户端给的位图就是
+        // 物理像素，所以位图的 devicePixelRatio 要带上 scaleOverride；表面尺寸在
+        // SurfaceInterface 里已除过 scaleOverride，直接取用即为逻辑尺寸。
+        // 这样位图像素与屏幕像素一一对应，不会被再次插值放大（模糊），
+        // 客户端按 DPI 申请的大位图也不会被二次放大。
+        const qreal scaleOverride = surface->client()->scaleOverride();
         auto buffer = qobject_cast<KWaylandServer::ShmClientBuffer *>(surface->buffer());
         if (buffer) {
             m_image = buffer->data().copy();
-            m_image.setDevicePixelRatio(surface->bufferScale());
+            m_image.setDevicePixelRatio(surface->bufferScale() * scaleOverride);
         } else {
             m_image = QImage();
         }
-        m_size = (surface->size() * surface->client()->scaleOverride()).toSize();
+        m_size = surface->size().toSize();
         // 限制客户端光标大小：wl_pointer.set_cursor 允许任意尺寸的 wl_surface，
         // 超大表面会被原样渲染成巨型光标；上限与 DRM 硬件光标平面能力一致，
         // 超出部分等比缩小。
@@ -200,7 +202,9 @@ void SurfaceCursorSource::update(KWaylandServer::SurfaceInterface *surface, cons
             m_size = QSize(qMax(1, qRound(m_size.width() * factor)),
                            qMax(1, qRound(m_size.height() * factor)));
         }
-        m_hotspot = hotspot;
+        // hotspot 由客户端按位图像素给出，换算到逻辑坐标
+        m_hotspot = QPoint(qRound(hotspot.x() / scaleOverride),
+                           qRound(hotspot.y() / scaleOverride));
         m_surface = surface;
     }
     Q_EMIT changed();
