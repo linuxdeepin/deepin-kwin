@@ -383,7 +383,12 @@ DecorationButton::~DecorationButton() = default;
 
 void DecorationButton::update(const QRectF &rect)
 {
-    decoration()->update(rect.isNull() ? geometry().toRect() : rect.toRect());
+    // The damage has to contain everything the button paints, and the buttons
+    // paint on the device pixel grid. Rounding the area to the nearest logical
+    // pixel can leave up to half of one out at fractional scales, which keeps
+    // the previous state of the button - e.g. its hovered background - visible
+    // along the edge that was not repainted.
+    decoration()->update((rect.isNull() ? geometry() : rect).toAlignedRect());
 }
 
 void DecorationButton::update()

@@ -90,14 +90,19 @@ void ChameleonButton::paint(QPainter *painter, const QRect &repaintRegion)
     if (!decoration)
         return;
 
+    // The icon is a square centred on the button. Paint it on whole device
+    // pixels: the button itself is laid out there, and rounding the square to
+    // whole logical pixels would move it by up to half a device pixel - enough
+    // to smear the background the icon carries into the next button.
+    const qreal dpr = painter->device()->devicePixelRatioF();
     const int length = std::max(geometry().width(), geometry().height());
-    QRect rect(0, 0, length, length);
-    {
-        // move to center
-        QRectF rf(rect);
-        rf.moveCenter(geometry().center());
-        rect = rf.toRect();
-    }
+    QRectF icon(0, 0, length, length);
+    icon.moveCenter(geometry().center());
+    const QRect button(qRound(geometry().x() * dpr), qRound(geometry().y() * dpr),
+                       qRound(geometry().width() * dpr), qRound(geometry().height() * dpr));
+    const int side = std::max(button.width(), button.height());
+    QRect rect(0, 0, side, side);
+    rect.moveCenter(button.center());
 
     painter->save();
 
@@ -113,28 +118,42 @@ void ChameleonButton::paint(QPainter *painter, const QRect &repaintRegion)
         state = QIcon::Active;
     }
 
+    // Draw the button sprites one to one in device pixels: scaling them into the
+    // button blends their border into the last pixel.
+    const auto drawIcon = [&](const QIcon &icon) {
+        if (icon.isNull()) {
+            return;
+        }
+        painter->save();
+        painter->setTransform(QTransform::fromScale(1.0 / dpr, 1.0 / dpr), true);
+        QPixmap pm = icon.pixmap(QSize(qRound(rect.width() / dpr), qRound(rect.height() / dpr)), state);
+        pm.setDevicePixelRatio(1.0);
+        painter->drawPixmap(rect, pm, QRect(QPoint(0, 0), rect.size()));
+        painter->restore();
+    };
+
     switch (type()) {
     case KDecoration2::DecorationButtonType::Menu: {
-        c->icon().paint(painter, rect);
+        c->icon().paint(painter, icon.toRect());
         break;
     }
     case KDecoration2::DecorationButtonType::ApplicationMenu: {
-        decoration->menuIcon().paint(painter, rect, Qt::AlignCenter, state);
+        drawIcon(decoration->menuIcon());
         break;
     }
     case KDecoration2::DecorationButtonType::Minimize: {
-        decoration->minimizeIcon().paint(painter, rect, Qt::AlignCenter, state);
+        drawIcon(decoration->minimizeIcon());
         break;
     }
     case KDecoration2::DecorationButtonType::Maximize: {
         if (isChecked())
-            decoration->unmaximizeIcon().paint(painter, rect, Qt::AlignCenter, state);
+            drawIcon(decoration->unmaximizeIcon());
         else
-            decoration->maximizeIcon().paint(painter, rect, Qt::AlignCenter, state);
+            drawIcon(decoration->maximizeIcon());
         break;
     }
     case KDecoration2::DecorationButtonType::Close: {
-        decoration->closeIcon().paint(painter, rect, Qt::AlignCenter, state);
+        drawIcon(decoration->closeIcon());
         break;
     }
     default:
