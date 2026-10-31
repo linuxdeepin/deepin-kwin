@@ -1086,7 +1086,7 @@ public:
     }
     virtual void setFullScreen(bool set, bool user = true);
 
-    QRectF geometryRestore() const;
+    virtual QRectF geometryRestore() const;
     virtual MaximizeMode maximizeMode() const;
     virtual MaximizeMode requestedMaximizeMode() const;
     virtual void maximize(MaximizeMode mode, bool animated = true);
@@ -1483,7 +1483,7 @@ public:
         return m_windowManagementInterface;
     }
 
-    QRectF fullscreenGeometryRestore() const;
+    virtual QRectF fullscreenGeometryRestore() const;
 
     /**
      * Helper function to compute the icon out of an application id defined by @p fileName
@@ -1862,7 +1862,7 @@ protected:
     int borderRight() const;
     int borderTop() const;
     int borderBottom() const;
-    void setGeometryRestore(const QRectF &rect);
+    virtual void setGeometryRestore(const QRectF &rect);
 
     void blockGeometryUpdates(bool block);
     void blockGeometryUpdates();
@@ -2043,7 +2043,7 @@ protected:
 
     QRectF m_virtualKeyboardGeometry;
 
-    void setFullscreenGeometryRestore(const QRectF &geom);
+    virtual void setFullscreenGeometryRestore(const QRectF &geom);
 
     void cleanTabBox();
 

@@ -1144,7 +1144,7 @@ void Workspace::updateXwaylandScale()
 
     const auto clients = clientList();
     for (X11Window *window : clients) {
-        window->rescaleNativeGeometry();
+        window->notifyNativeGeometryChanged();
         window->discardWindowPixmap();
     }
 }
@@ -3353,7 +3353,22 @@ void Workspace::updateClientArea()
         }
 
         for (auto it = m_allClients.constBegin(); it != m_allClients.constEnd(); ++it) {
-            (*it)->checkWorkspacePosition();
+            if (X11Window *x11Window = qobject_cast<X11Window *>(*it)) {
+                // An X11 window only knows pixels and keeps them; its logical
+                // geometry is derived. Refitting it here would re-apply the
+                // geometry in whole logical pixels, i.e. resize the client by a
+                // sub-pixel amount plus, when the compositor scale changed, by the
+                // mapping of the previous scale. Special states still follow the
+                // new client area.
+                if (x11Window->isMaximized() || x11Window->isFullScreen()
+                    || x11Window->quickTileMode() != QuickTileMode(QuickTileFlag::None)) {
+                    (*it)->checkWorkspacePosition();
+                } else {
+                    x11Window->notifyNativeGeometryChanged();
+                }
+            } else {
+                (*it)->checkWorkspacePosition();
+            }
             sendWorkArea(*it);
         }
 

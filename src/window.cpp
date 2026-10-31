@@ -4582,8 +4582,8 @@ void Window::sendToOutput(Output *newOutput)
     moveResize(newGeom);
 
     // move geometry restores to the new output as well
-    m_fullscreenGeometryRestore = moveToArea(m_fullscreenGeometryRestore, oldScreenArea, screenArea);
-    m_maximizeGeometryRestore = moveToArea(m_maximizeGeometryRestore, oldScreenArea, screenArea);
+    setFullscreenGeometryRestore(moveToArea(fullscreenGeometryRestore(), oldScreenArea, screenArea));
+    setGeometryRestore(moveToArea(geometryRestore(), oldScreenArea, screenArea));
 
     auto tso = workspace()->ensureStackingOrder(transients());
     for (auto it = tso.constBegin(), end = tso.constEnd(); it != end; ++it) {
@@ -4648,8 +4648,8 @@ void Window::checkWorkspacePosition(QRectF oldGeometry, const VirtualDesktop *ol
 
     if (isRequestedFullScreen() || requestedMaximizeMode() != MaximizeRestore || quickTileMode() != QuickTileMode(QuickTileFlag::None)) {
         moveResize(ensureSpecialStateGeometry(newGeom), true);
-        m_fullscreenGeometryRestore = moveToArea(m_fullscreenGeometryRestore, oldScreenArea, screenArea);
-        m_maximizeGeometryRestore = moveToArea(m_maximizeGeometryRestore, oldScreenArea, screenArea);
+        setFullscreenGeometryRestore(moveToArea(fullscreenGeometryRestore(), oldScreenArea, screenArea));
+        setGeometryRestore(moveToArea(geometryRestore(), oldScreenArea, screenArea));
         return;
     }
 

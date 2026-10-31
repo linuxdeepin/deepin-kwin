@@ -4335,6 +4335,81 @@ bool X11Window::isMaximizable() const
 /**
  * Reimplemented to inform the client about the new window position.
  */
+void X11Window::notifyNativeGeometryChanged()
+{
+    // An X11 client only knows pixels: its window geometry lives in the X pixel
+    // space, and since the Xwayland screen always is the physical screen, one X
+    // pixel is one device pixel. kwin's logical geometry is a derived value, so a
+    // scale change only re-derives it from the pixel geometry the window already
+    // has - the window keeps its place on the screen, its content stays one to
+    // one, and the configure requests carry the values the window already has, so
+    // the client sees no event at all.
+    if (isShade() || maximizeMode() != MaximizeRestore || isFullScreen()
+        || quickTileMode() != QuickTileMode(QuickTileFlag::None)) {
+        return;
+    }
+    Xcb::WindowGeometry clientReply(static_cast<xcb_window_t>(m_client));
+    Xcb::WindowGeometry frameReply(static_cast<xcb_window_t>(m_frame));
+    if (clientReply.isNull() || frameReply.isNull()) {
+        return;
+    }
+    const QSizeF clientSize = Xcb::fromXNative(QSize(clientReply->width, clientReply->height));
+    const QPointF framePos = Xcb::fromXNative(QRect(frameReply->x, frameReply->y, 1, 1)).topLeft();
+    const QRectF geometry(framePos, clientSizeToFrameSize(clientSize));
+    if (geometry != frameGeometry()) {
+        moveResize(geometry);
+    }
+}
+
+// A stored restore geometry holds the frame position and the client size in X
+// pixels. Restoring it at another compositor scale therefore reproduces the same
+// window: the decoration around the client is logical and must not be part of the
+// stored size, otherwise the client would shrink or grow by the height the
+// decoration gained or lost.
+QRectF X11Window::geometryRestore() const
+{
+    if (m_nativeGeometryRestore.isEmpty()) {
+        return QRectF();
+    }
+    const QPointF framePos = Xcb::fromXNative(QRect(m_nativeGeometryRestore.topLeft(), QSize(1, 1))).topLeft();
+    const QSizeF clientSize(Xcb::fromXNative(m_nativeGeometryRestore.width()),
+                            Xcb::fromXNative(m_nativeGeometryRestore.height()));
+    return QRectF(framePos, clientSizeToFrameSize(clientSize));
+}
+
+void X11Window::setGeometryRestore(const QRectF &rect)
+{
+    if (!rect.isValid()) {
+        m_nativeGeometryRestore = QRect();
+        return;
+    }
+    const QSizeF clientSize = frameRectToClientRect(rect).size();
+    m_nativeGeometryRestore = QRect(Xcb::toXNative(rect.x()), Xcb::toXNative(rect.y()),
+                                    Xcb::toXNative(clientSize.width()), Xcb::toXNative(clientSize.height()));
+}
+
+QRectF X11Window::fullscreenGeometryRestore() const
+{
+    if (m_nativeFullscreenGeometryRestore.isEmpty()) {
+        return QRectF();
+    }
+    const QPointF framePos = Xcb::fromXNative(QRect(m_nativeFullscreenGeometryRestore.topLeft(), QSize(1, 1))).topLeft();
+    const QSizeF clientSize(Xcb::fromXNative(m_nativeFullscreenGeometryRestore.width()),
+                            Xcb::fromXNative(m_nativeFullscreenGeometryRestore.height()));
+    return QRectF(framePos, clientSizeToFrameSize(clientSize));
+}
+
+void X11Window::setFullscreenGeometryRestore(const QRectF &rect)
+{
+    if (!rect.isValid()) {
+        m_nativeFullscreenGeometryRestore = QRect();
+        return;
+    }
+    const QSizeF clientSize = frameRectToClientRect(rect).size();
+    m_nativeFullscreenGeometryRestore = QRect(Xcb::toXNative(rect.x()), Xcb::toXNative(rect.y()),
+                                              Xcb::toXNative(clientSize.width()), Xcb::toXNative(clientSize.height()));
+}
+
 void X11Window::moveResizeInternal(const QRectF &rect, MoveResizeMode mode, bool immediateResize)
 {
     // Ok, the shading geometry stuff. Generally, code doesn't care about shaded geometry,
@@ -4458,20 +4533,6 @@ void X11Window::updateServerGeometry()
         sendSyntheticConfigureNotify();
         // Unconditionally move the input window: it won't affect rendering
         m_decoInputExtent.move(pos().toPoint() + inputPos());
-    }
-}
-
-void X11Window::rescaleNativeGeometry()
-{
-    // Configure the X windows unconditionally: their cached logical geometry
-    // is still valid, so the usual change detection in updateServerGeometry()
-    // cannot notice that the native geometry needs to be recomputed with the
-    // new scale.
-    m_frame.setGeometry(m_bufferGeometry);
-    if (!isShade()) {
-        m_wrapper.setGeometry(QRectF(clientPos(), clientSize()));
-        m_client.setGeometry(QRectF(QPoint(0, 0), clientSize()));
-        sendSyntheticConfigureNotify();
     }
 }
 

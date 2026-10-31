@@ -153,15 +153,17 @@ public:
     void discardWindowPixmap();
 
     /**
-     * Reconfigures the native (X server) geometry of the frame, wrapper and
-     * client windows with the current xwayland scale applied. The logical
-     * geometry is left unchanged. Needed after the xwayland scale changed at
-     * runtime: the cached logical geometry cannot detect that the native
-     * geometry went stale, so the X windows would otherwise keep their old
-     * pixel size while clients render at the new scale, resulting in clipped
-     * content.
+     * Re-derives the logical geometry from the pixel geometry the X11 window has
+     * now. Needed after the xwayland scale changed at runtime: an X11 window keeps
+     * its pixel geometry, only the mapping between native and logical
+     * coordinates changed.
      */
-    void rescaleNativeGeometry();
+    void notifyNativeGeometryChanged();
+
+    QRectF geometryRestore() const override;
+    void setGeometryRestore(const QRectF &rect) override;
+    QRectF fullscreenGeometryRestore() const override;
+    void setFullscreenGeometryRestore(const QRectF &rect) override;
 
     QStringList activities() const override;
     void doSetOnActivities(const QStringList &newActivitiesList) override;
@@ -479,6 +481,10 @@ private:
     Xcb::Window m_client;
     Xcb::Window m_wrapper;
     Xcb::Window m_frame;
+    // Restore geometries of an X11 window are kept in X pixels: the client only
+    // knows those, so a scale change must not move them.
+    QRect m_nativeGeometryRestore;
+    QRect m_nativeFullscreenGeometryRestore;
     int m_activityUpdatesBlocked;
     bool m_blockedActivityUpdatesRequireTransients;
     bool move_resize_has_keyboard_grab;

@@ -8,11 +8,38 @@
 */
 #include "placementtracker.h"
 #include "core/output.h"
+#include "utils/xcbutils.h"
 #include "window.h"
 #include "workspace.h"
+#include "x11window.h"
 
 namespace KWin
 {
+
+namespace
+{
+QRectF storedGeometry(const Window *window, const QRectF &frameGeometry)
+{
+    if (const auto x11Window = qobject_cast<const X11Window *>(window)) {
+        const QSizeF clientSize = x11Window->clientSize();
+        return QRectF(Xcb::toXNative(QRect(frameGeometry.topLeft().toPoint(), QSize(1, 1))).topLeft(),
+                      QSizeF(Xcb::toXNative(clientSize.width()), Xcb::toXNative(clientSize.height())));
+    }
+    return frameGeometry;
+}
+
+QRectF appliedGeometry(const Window *window, const QRectF &geometry)
+{
+    if (qobject_cast<const X11Window *>(window)) {
+        const QPointF framePos = Xcb::fromXNative(QRect(geometry.x(), geometry.y(), 1, 1)).topLeft();
+        const QSizeF clientSize = QSizeF(Xcb::fromXNative(qRound(geometry.width())),
+                                         Xcb::fromXNative(qRound(geometry.height())));
+        const QSizeF decoration = window->frameGeometry().size() - window->clientSize();
+        return QRectF(framePos, clientSize + decoration);
+    }
+    return geometry;
+}
+} // namespace
 
 PlacementTracker::PlacementTracker(Workspace *workspace)
     : m_workspace(workspace)
@@ -23,12 +50,12 @@ PlacementTracker::WindowData PlacementTracker::dataForWindow(Window *window) con
 {
     return WindowData{
         .outputUuid = window->moveResizeOutput()->uuid(),
-        .geometry = window->moveResizeGeometry(),
+        .geometry = storedGeometry(window, window->moveResizeGeometry()),
         .maximize = window->requestedMaximizeMode(),
         .quickTile = window->quickTileMode(),
-        .geometryRestore = window->geometryRestore(),
+        .geometryRestore = storedGeometry(window, window->geometryRestore()),
         .fullscreen = window->isFullScreen(),
-        .fullscreenGeometryRestore = window->fullscreenGeometryRestore(),
+        .fullscreenGeometryRestore = storedGeometry(window, window->fullscreenGeometryRestore()),
         .interactiveMoveResizeCount = window->interactiveMoveResizeCount(),
     };
 }
@@ -107,12 +134,12 @@ void PlacementTracker::restore(const QString &key)
                 window->setQuickTileMode(QuickTileFlag::None, true);
                 window->setMaximize(false, false);
                 if (newData.quickTile || newData.maximize) {
-                    window->moveResize(newData.geometryRestore);
+                    window->moveResize(appliedGeometry(window, newData.geometryRestore));
                     window->setQuickTileMode(newData.quickTile, true);
                     window->setMaximize(newData.maximize & MaximizeMode::MaximizeVertical, newData.maximize & MaximizeMode::MaximizeHorizontal);
                 }
                 if (newData.fullscreen && window->isFullScreenable()) {
-                    window->moveResize(newData.fullscreenGeometryRestore);
+                    window->moveResize(appliedGeometry(window, newData.fullscreenGeometryRestore));
                     window->setFullScreen(newData.fullscreen);
                 }
                 if (newData.quickTile || newData.maximize || newData.fullscreen) {
@@ -124,7 +151,7 @@ void PlacementTracker::restore(const QString &key)
                         window->sendToOutput(*outputIt);
                     }
                 } else {
-                    window->moveResize(newData.geometry);
+                    window->moveResize(appliedGeometry(window, newData.geometry));
                 }
                 m_lastRestoreData[window] = dataForWindow(window);
             }
@@ -145,7 +172,7 @@ void PlacementTracker::saveGeometry(Window *window)
 {
     if (m_inhibitCount == 0) {
         auto &data = m_data[m_currentKey][window];
-        data.geometry = window->moveResizeGeometry();
+        data.geometry = storedGeometry(window, window->moveResizeGeometry());
         data.outputUuid = window->moveResizeOutput()->uuid();
     }
 }
@@ -162,7 +189,7 @@ void PlacementTracker::saveMaximize(Window *window, MaximizeMode mode, bool anim
     if (m_inhibitCount == 0) {
         auto &data = m_data[m_currentKey][window];
         data.maximize = mode;
-        data.geometryRestore = window->geometryRestore();
+        data.geometryRestore = storedGeometry(window, window->geometryRestore());
     }
 }
 
@@ -173,7 +200,7 @@ void PlacementTracker::saveQuickTile()
     if (m_inhibitCount == 0) {
         auto &data = m_data[m_currentKey][window];
         data.quickTile = window->quickTileMode();
-        data.geometryRestore = window->geometryRestore();
+        data.geometryRestore = storedGeometry(window, window->geometryRestore());
     }
 }
 
@@ -184,7 +211,7 @@ void PlacementTracker::saveFullscreen()
     if (m_inhibitCount == 0) {
         auto &data = m_data[m_currentKey][window];
         data.fullscreen = window->isFullScreen();
-        data.fullscreenGeometryRestore = window->fullscreenGeometryRestore();
+        data.fullscreenGeometryRestore = storedGeometry(window, window->fullscreenGeometryRestore());
     }
 }
 
