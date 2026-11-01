@@ -3120,11 +3120,24 @@ void Workspace::desktopResized()
 
     updateClientArea();
 
+    // A window whose geometry was remapped for a scale change stays on the
+    // output it belongs to. A client that cannot shrink enough for its new area
+    // can extend past that output, but it must not be re-attributed to the
+    // neighbour just because its center crossed the border.
+    const auto assignOutput = [this](Window *window) {
+        if (const auto placement = m_scaleChangePlacements.constFind(window); placement != m_scaleChangePlacements.constEnd()) {
+            window->setMoveResizeOutput(placement->output);
+            window->setOutput(placement->output);
+            return;
+        }
+        window->setMoveResizeOutput(outputAt(window->moveResizeGeometry().center()));
+        window->setOutput(outputAt(window->frameGeometry().center()));
+    };
+
     const auto stack = stackingOrder();
     for (Window *window : stack) {
         if (window && !window->isSplitBar()) {
-            window->setMoveResizeOutput(outputAt(window->moveResizeGeometry().center()));
-            window->setOutput(outputAt(window->frameGeometry().center()));
+            assignOutput(window);
         }
     }
 
@@ -3132,8 +3145,7 @@ void Workspace::desktopResized()
         // TODO: Track uninitialized windows in the Workspace too.
         const auto windows = waylandServer()->windows();
         for (Window *window : windows) {
-            window->setMoveResizeOutput(outputAt(window->moveResizeGeometry().center()));
-            window->setOutput(outputAt(window->frameGeometry().center()));
+            assignOutput(window);
         }
     }
 
@@ -3166,6 +3178,20 @@ void Workspace::desktopResized()
 
     m_placementTracker->uninhibit();
     m_placementTracker->restore(getPlacementTrackerHash());
+
+    // The placement tracker may have restored the geometry the window had the
+    // last time this output layout was used. A window that is larger than the
+    // area at this scale must not come back oversized, but a geometry that fits
+    // is where the user put it and is kept.
+    for (auto it = m_scaleChangePlacements.constBegin(); it != m_scaleChangePlacements.constEnd(); ++it) {
+        Window *window = it.key();
+        const QRectF geometry = shrinkGeometryToArea(window, window->moveResizeGeometry(), it->area);
+        if (geometry != window->moveResizeGeometry()) {
+            window->moveResize(geometry, true);
+        }
+    }
+    m_scaleChangePlacements.clear();
+
     if (m_geometry != oldGeometry) {
         Q_EMIT geometryChanged();
     }
@@ -3175,10 +3201,122 @@ void Workspace::saveOldScreenSizes()
 {
     olddisplaysize = m_geometry.size();
     m_oldScreenGeometries.clear();
+    m_oldOutputScales.clear();
 
     for (const Output *output : std::as_const(m_outputs)) {
         m_oldScreenGeometries.insert(output, output->geometry());
+        m_oldOutputScales.insert(output, output->scale());
     }
+}
+
+bool Workspace::hasOutputScaleChanged(const Output *output) const
+{
+    if (!output) {
+        return false;
+    }
+    const auto it = m_oldOutputScales.constFind(output);
+    return it != m_oldOutputScales.constEnd() && !qFuzzyCompare(*it, output->scale());
+}
+
+// Moves and resizes @p geometry so it fits into @p area. A window that is too
+// large is resized to the area, which is what sends a configure event to a
+// Wayland client. When the minimum size of the client prevents the resize, the
+// window is anchored at the origin of the area instead, so at least its top-left
+// corner stays visible.
+QRectF Workspace::fitGeometryToArea(Window *window, const QRectF &geometry, const QRectF &area) const
+{
+    // The area has to hold the frame including the decoration.
+    const QSizeF areaSize(qFloor(area.width()), qFloor(area.height()));
+    QRectF result = geometry;
+
+    if (result.width() > areaSize.width() || result.height() > areaSize.height()) {
+        result.setSize(window->constrainFrameSize(result.size().boundedTo(areaSize)));
+    }
+    if (result.width() <= areaSize.width()) {
+        result.moveLeft(qBound(area.left(), result.left(), area.left() + area.width() - result.width()));
+    } else {
+        result.moveLeft(area.left());
+    }
+    if (result.height() <= areaSize.height()) {
+        result.moveTop(qBound(area.top(), result.top(), area.top() + area.height() - result.height()));
+    } else {
+        result.moveTop(area.top());
+    }
+    return result;
+}
+
+// Only shrinks a geometry that is too large for @p area and anchors it at the
+// origin when its minimum size keeps it too large. The position is otherwise
+// kept: a geometry that fits was chosen at this scale, possibly outside of the
+// screen on purpose.
+QRectF Workspace::shrinkGeometryToArea(Window *window, const QRectF &geometry, const QRectF &area) const
+{
+    const QSizeF areaSize(qFloor(area.width()), qFloor(area.height()));
+    QRectF result = geometry;
+
+    if (result.width() <= areaSize.width() && result.height() <= areaSize.height()) {
+        return result;
+    }
+    result.setSize(window->constrainFrameSize(result.size().boundedTo(areaSize)));
+    if (result.width() > areaSize.width()) {
+        result.moveLeft(area.left());
+    }
+    if (result.height() > areaSize.height()) {
+        result.moveTop(area.top());
+    }
+    return result;
+}
+
+// Keeps a Wayland window on the output it belongs to when the scale of that
+// output changed. A Wayland client lives in logical pixels, so changing the
+// scale changes the logical size of the desktop and a window that used to fit
+// can end up partly or entirely outside of it. The window keeps its offset to
+// the origin of its output and is moved back in; a window that is larger than
+// the area is resized (one configure event). A window that spans outputs keeps
+// the output it belongs to and may only keep covering the outputs it covered
+// before the change.
+void Workspace::constrainWindowOnScaleChange(Window *window)
+{
+    Output *homeOutput = window->output();
+    // Popups and panels are positioned by their own code. Windows with a fixed
+    // position are not moved either.
+    if (!homeOutput || !window->isClient() || window->isPopupWindow() || window->isSpecialWindow() || !window->isMovable()) {
+        window->checkWorkspacePosition();
+        return;
+    }
+    // A scale change is applied to all windows in one updateClientArea() pass;
+    // a re-entrant call must not remap a window that was already handled.
+    if (m_scaleChangePlacements.contains(window)) {
+        return;
+    }
+    const auto oldHomeArea = m_oldScreenGeometries.constFind(homeOutput);
+    if (oldHomeArea == m_oldScreenGeometries.constEnd() || !m_outputs.contains(homeOutput)) {
+        window->checkWorkspacePosition();
+        return;
+    }
+
+    const QRectF oldGeometry = window->moveResizeGeometry();
+    const QRect oldGeometryRect = oldGeometry.toAlignedRect();
+
+    // The outputs the window covered before the change are the outputs it may
+    // keep covering, so it cannot move to an output it was not on.
+    QRectF area;
+    for (const Output *output : std::as_const(m_outputs)) {
+        const QRect oldArea = m_oldScreenGeometries.value(output, output->geometry());
+        if (!oldArea.intersects(oldGeometryRect)) {
+            continue;
+        }
+        area = area.united(clientArea(MaximizeArea, window, output));
+    }
+    if (area.isEmpty()) {
+        area = clientArea(MaximizeArea, window, homeOutput);
+    }
+
+    m_scaleChangePlacements.insert(window, {homeOutput, area});
+
+    const QPointF offset = oldGeometry.topLeft() - QPointF(oldHomeArea->topLeft());
+    const QRectF geometry = fitGeometryToArea(window, QRectF(homeOutput->fractionalGeometry().topLeft() + offset, oldGeometry.size()), area);
+    window->moveResize(geometry, true);
 }
 
 /**
@@ -3367,7 +3505,15 @@ void Workspace::updateClientArea()
                     x11Window->notifyNativeGeometryChanged();
                 }
             } else {
-                (*it)->checkWorkspacePosition();
+                Window *window = *it;
+                const bool specialState = window->isRequestedFullScreen()
+                    || window->requestedMaximizeMode() != MaximizeRestore
+                    || window->quickTileMode() != QuickTileMode(QuickTileFlag::None);
+                if (!specialState && hasOutputScaleChanged(window->output())) {
+                    constrainWindowOnScaleChange(window);
+                } else {
+                    window->checkWorkspacePosition();
+                }
             }
             sendWorkArea(*it);
         }

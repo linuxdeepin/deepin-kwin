@@ -878,6 +878,10 @@ private:
     void updateToolWindows(bool also_hide);
     void fixPositionAfterCrash(xcb_window_t w, const xcb_get_geometry_reply_t *geom);
     void saveOldScreenSizes();
+    bool hasOutputScaleChanged(const Output *output) const;
+    QRectF fitGeometryToArea(Window *window, const QRectF &geometry, const QRectF &area) const;
+    QRectF shrinkGeometryToArea(Window *window, const QRectF &geometry, const QRectF &area) const;
+    void constrainWindowOnScaleChange(Window *window);
     void addToStack(Window *window);
     void replaceInStack(Window *original, Deleted *deleted);
     void removeFromStack(Window *window);
@@ -1000,6 +1004,15 @@ private:
     QRect m_geometry;
 
     QHash<const Output *, QRect> m_oldScreenGeometries;
+    QHash<const Output *, qreal> m_oldOutputScales;
+    // Windows whose geometry was remapped for an output scale change: the output
+    // they keep and the area they have to fit. Only valid during desktopResized().
+    struct ScaleChangePlacement
+    {
+        Output *output = nullptr;
+        QRectF area;
+    };
+    QHash<Window *, ScaleChangePlacement> m_scaleChangePlacements;
     QSize olddisplaysize; // previous sizes od displayWidth()/displayHeight()
     QHash<const VirtualDesktop *, StrutRects> m_oldRestrictedAreas;
     bool m_inUpdateClientArea = false;
