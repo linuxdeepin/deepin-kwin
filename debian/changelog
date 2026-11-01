@@ -1,3 +1,15 @@
+kwin (4:6.1.53+scale) unstable; urgency=medium
+
+  * feat(xwayland): publish Qt/DPI per screen setting
+  * fix(xwayland): draw cursors in device pixels
+  * fix(xwayland): publish the scaled cursor size
+  * fix(scene): keep the opaque claim fractional
+  * fix(decoration): draw buttons on the device grid
+  * fix(xwayland): keep X11 window geometry on scale change
+  * fix(scale): keep Wayland windows on their output
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Mon, 02 Nov 2026 03:20:00 +0800
+
 kwin (4:6.1.50+scale) unstable; urgency=medium
 
   * fix(x11): align maximize with the client area
