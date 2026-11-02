@@ -1,3 +1,10 @@
+kwin (4:6.1.54+scale) unstable; urgency=medium
+
+  * fix(decoration): keep sprites whole on mixed dpi
+  * fix(workspace): keep outputs adjacent on rescale
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Mon, 02 Nov 2026 12:00:00 +0800
+
 kwin (4:6.1.53+scale) unstable; urgency=medium
 
   * feat(xwayland): publish Qt/DPI per screen setting
