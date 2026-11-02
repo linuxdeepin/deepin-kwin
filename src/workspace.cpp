@@ -864,6 +864,82 @@ std::shared_ptr<OutputMode> parseMode(Output *output, const QJsonObject &modeInf
 }
 }
 
+static OutputConfiguration copyOutputConfiguration(const OutputConfiguration &config,
+                                                   const QVector<Output *> &outputs)
+{
+    OutputConfiguration copy;
+    for (Output *output : outputs) {
+        if (const auto changes = config.constChangeSet(output)) {
+            *copy.changeSet(output) = *changes;
+        }
+    }
+    if (Output *primaryOutput = config.primaryOutput()) {
+        copy.setPrimaryOutput(primaryOutput);
+    }
+    return copy;
+}
+
+// A scale change changes the logical size of an output. A client that only
+// sends the new scale (for example the display daemon when the user picks
+// another scale) leaves the other outputs at their old positions, which opens
+// a dead strip between them when the output got smaller or makes them overlap
+// when it got bigger. Keep the outputs that were adjacent to the rescaled one
+// adjacent by moving them with the edge that moved. Outputs with an explicit
+// position in the configuration are left alone.
+static void keepOutputsAdjacentAfterScaleChange(OutputConfiguration &config, const QVector<Output *> &outputs)
+{
+    for (Output *output : outputs) {
+        const auto changes = config.constChangeSet(output);
+        if (!changes || !changes->scale.has_value()) {
+            continue;
+        }
+        if (changes->mode.has_value() || changes->transform.has_value()) {
+            continue;
+        }
+        const qreal oldScale = output->scale();
+        const qreal newScale = *changes->scale;
+        if (qFuzzyCompare(oldScale, newScale)) {
+            continue;
+        }
+        const QRect oldGeometry = output->geometry();
+        const QSizeF newSize = QSizeF(output->pixelSize()) / newScale;
+        const QPointF delta(newSize.width() - oldGeometry.width(),
+                            newSize.height() - oldGeometry.height());
+        if (qFuzzyIsNull(delta.x()) && qFuzzyIsNull(delta.y())) {
+            continue;
+        }
+
+        for (Output *other : outputs) {
+            if (other == output) {
+                continue;
+            }
+            const auto otherChanges = config.constChangeSet(other);
+            if (otherChanges && otherChanges->pos.has_value()) {
+                continue; // the layout was sent explicitly
+            }
+            const QRect otherGeometry = other->geometry();
+            const bool verticalOverlap = otherGeometry.top() <= oldGeometry.bottom()
+                && otherGeometry.bottom() >= oldGeometry.top();
+            const bool horizontalOverlap = otherGeometry.left() <= oldGeometry.right()
+                && otherGeometry.right() >= oldGeometry.left();
+            QPoint newPosition = otherGeometry.topLeft();
+            bool moved = false;
+            if (verticalOverlap && otherGeometry.left() == oldGeometry.right() + 1) {
+                // output to the right: follow the right edge
+                newPosition.setX(qRound(newPosition.x() + delta.x()));
+                moved = true;
+            } else if (horizontalOverlap && otherGeometry.top() == oldGeometry.bottom() + 1) {
+                // output below: follow the bottom edge
+                newPosition.setY(qRound(newPosition.y() + delta.y()));
+                moved = true;
+            }
+            if (moved) {
+                config.changeSet(other)->pos = newPosition;
+            }
+        }
+    }
+}
+
 bool Workspace::applyOutputConfiguration(const OutputConfiguration &config, const QVector<Output *> &outputOrder)
 {
     qCDebug(KWIN_CORE) << "[Workspace]Applying output configuration: outputOrder size: " << outputOrder.size();
@@ -871,13 +947,15 @@ bool Workspace::applyOutputConfiguration(const OutputConfiguration &config, cons
     Q_ASSERT(kwinApp() && kwinApp()->outputBackend());
 
     const auto outputs = kwinApp()->outputBackend()->outputs();
+    OutputConfiguration adjustedConfig = copyOutputConfiguration(config, outputs);
+    keepOutputsAdjacentAfterScaleChange(adjustedConfig, outputs);
     const bool hasStructuralChanges = std::any_of(outputs.begin(), outputs.end(),
-                                                  [&config](Output *output) {
-                                                      const auto cs = config.constChangeSet(output);
+                                                  [&adjustedConfig](Output *output) {
+                                                      const auto cs = adjustedConfig.constChangeSet(output);
                                                       return cs && cs->hasStructuralChanges();
                                                   });
 
-    if (!kwinApp()->outputBackend()->applyOutputChanges(config)) {
+    if (!kwinApp()->outputBackend()->applyOutputChanges(adjustedConfig)) {
         qCWarning(KWIN_CORE) << "[Workspace]Apply output changes failed!";
         return false;
     }
