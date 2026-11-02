@@ -24,6 +24,7 @@
 #include <KDecoration2/DecoratedClient>
 #include <KDecoration2/Decoration>
 #include <QDebug>
+#include <QGuiApplication>
 #include <QHoverEvent>
 #include <QPainter>
 #include <QTimer>
@@ -120,15 +121,24 @@ void ChameleonButton::paint(QPainter *painter, const QRect &repaintRegion)
 
     // Draw the button sprites one to one in device pixels: scaling them into the
     // button blends their border into the last pixel.
+    //
+    // QIcon::pixmap() multiplies the requested size by the application's device
+    // pixel ratio, which is the ratio of the largest screen, not the ratio of
+    // the output the button is rendered for. On a session with screens
+    // of different scales the sprite would therefore be generated at the wrong
+    // size; drawing only the top left part of it also cropped the icon. Request
+    // the size that yields exactly this button's device rect and draw the whole
+    // sprite into it, so the result does not depend on which output is current.
+    const qreal iconRatio = QCoreApplication::testAttribute(Qt::AA_UseHighDpiPixmaps) ? qGuiApp->devicePixelRatio() : 1.0;
     const auto drawIcon = [&](const QIcon &icon) {
         if (icon.isNull()) {
             return;
         }
         painter->save();
         painter->setTransform(QTransform::fromScale(1.0 / dpr, 1.0 / dpr), true);
-        QPixmap pm = icon.pixmap(QSize(qRound(rect.width() / dpr), qRound(rect.height() / dpr)), state);
+        QPixmap pm = icon.pixmap(QSize(qRound(rect.width() / iconRatio), qRound(rect.height() / iconRatio)), state);
         pm.setDevicePixelRatio(1.0);
-        painter->drawPixmap(rect, pm, QRect(QPoint(0, 0), rect.size()));
+        painter->drawPixmap(rect, pm, pm.rect());
         painter->restore();
     };
 
