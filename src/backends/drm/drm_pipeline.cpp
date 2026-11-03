@@ -449,7 +449,7 @@ bool DrmPipeline::setCursor(const QPoint &hotspot)
     m_pending.cursorHotspot = hotspot;
     // explicitly check for the cursor plane and not for AMS, as we might not always have one
     if (m_pending.crtc->cursorPlane()) {
-        result = commitPipelines({this}, CommitMode::Test) == Error::None;
+        result = commitPipelines({this}, CommitMode::TestAllowModeset) == Error::None;
         if (result && m_output) {
             m_output->renderLoop()->scheduleRepaint();
         }
@@ -469,7 +469,7 @@ bool DrmPipeline::moveCursor()
     bool result;
     // explicitly check for the cursor plane and not for AMS, as we might not always have one
     if (m_pending.crtc->cursorPlane()) {
-        result = commitPipelines({this}, CommitMode::Test) == Error::None;
+        result = commitPipelines({this}, CommitMode::TestAllowModeset) == Error::None;
     } else {
         result = moveCursorLegacy();
     }
