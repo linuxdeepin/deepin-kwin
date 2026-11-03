@@ -159,8 +159,16 @@ void TouchEchoEffect::drawCircleGl(float alpha, float cx, float cy, float r)
 {
     static const int num_segments = 80;
     static const float theta = 2 * 3.1415926f / float(num_segments);
-    const float scaledR = r * effectScaleFactor();
-    const float penWidth = 1.0 * effectScaleFactor();
+    // The projection matrix maps the logical render target rect onto the
+    // device-sized viewport, so vertices have to be supplied in device pixels.
+    // Touch positions and radii are logical values, convert both of them or
+    // the circle lands at a fraction of its actual position (and is too small)
+    // on a scaled output.
+    const float targetScale = effects->renderTargetScale();
+    const float scaledR = r * effectScaleFactor() * targetScale;
+    const float penWidth = 1.0 * effectScaleFactor() * targetScale;
+    const float centerX = cx * targetScale;
+    const float centerY = cy * targetScale;
     const float innerOuterR = scaledR;
     const float innerInnerR = std::max(0.0f, scaledR - penWidth);
     const float outerInnerR = scaledR;
@@ -174,11 +182,11 @@ void TouchEchoEffect::drawCircleGl(float alpha, float cx, float cy, float r)
     {
         QVector<float> verts;
         verts.reserve((num_segments + 2) * 2);
-        verts << cx << cy;
+        verts << centerX << centerY;
         for (int i = 0; i <= num_segments; ++i) {
             const float ang = theta * i;
-            const float vx = cx + scaledR * cosf(ang);
-            const float vy = cy + scaledR * sinf(ang);
+            const float vx = centerX + scaledR * cosf(ang);
+            const float vy = centerY + scaledR * sinf(ang);
             verts << vx << vy;
         }
         QColor fill(CircleFillColor);
@@ -194,10 +202,10 @@ void TouchEchoEffect::drawCircleGl(float alpha, float cx, float cy, float r)
         verts.reserve((num_segments + 1) * 4);
         for (int i = 0; i <= num_segments; ++i) {
             const float ang = theta * i;
-            const float ox = cx + innerOuterR * cosf(ang);
-            const float oy = cy + innerOuterR * sinf(ang);
-            const float ix = cx + innerInnerR * cosf(ang);
-            const float iy = cy + innerInnerR * sinf(ang);
+            const float ox = centerX + innerOuterR * cosf(ang);
+            const float oy = centerY + innerOuterR * sinf(ang);
+            const float ix = centerX + innerInnerR * cosf(ang);
+            const float iy = centerY + innerInnerR * sinf(ang);
             verts << ox << oy;
             verts << ix << iy;
         }
@@ -214,10 +222,10 @@ void TouchEchoEffect::drawCircleGl(float alpha, float cx, float cy, float r)
         verts.reserve((num_segments + 1) * 4);
         for (int i = 0; i <= num_segments; ++i) {
             const float ang = theta * i;
-            const float ix = cx + outerInnerR * cosf(ang);
-            const float iy = cy + outerInnerR * sinf(ang);
-            const float ox = cx + outerOuterR * cosf(ang);
-            const float oy = cy + outerOuterR * sinf(ang);
+            const float ix = centerX + outerInnerR * cosf(ang);
+            const float iy = centerY + outerInnerR * sinf(ang);
+            const float ox = centerX + outerOuterR * cosf(ang);
+            const float oy = centerY + outerOuterR * sinf(ang);
             verts << ix << iy;
             verts << ox << oy;
         }
