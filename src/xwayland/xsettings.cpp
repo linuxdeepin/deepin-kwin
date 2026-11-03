@@ -9,12 +9,9 @@
 
 #include "xsettings.h"
 
-#include "utils/xcbutils.h"
-
 #include <QtEndian>
 
 #include <cmath>
-#include <utility>
 
 namespace KWin
 {
@@ -108,8 +105,7 @@ struct SettingLocation
 };
 
 // Walks the blob the same way the readers do and locates the setting with this
-// exact name. An exact name match is required: the name of an output is used
-// both padded and trimmed, so one name is a prefix of the other.
+// exact name.
 SettingLocation findSetting(const QByteArray &blob, const QByteArray &name)
 {
     SettingLocation location;
@@ -350,80 +346,6 @@ void X11XSettings::setInteger(QByteArray &blob, const QByteArray &name, quint32 
     blob.replace(8, 4, toLe32(readU32(blob.constData() + 8, true) + 1));
 }
 
-void X11XSettings::setScreenDpis(QByteArray &blob)
-{
-    // Qt's XCB platform plugin resolves the DPI of a screen under
-    // "Qt/DPI/<screen name>", where the name is QScreen::name(), that is the
-    // RandR output name as reported to X clients. Taking the name from RandR
-    // rather than from the Wayland output keeps the key identical to what Qt
-    // derives, including when the name carries trailing padding.
-    Xcb::RandR::ScreenResources resources(m_root);
-    if (resources.isNull()) {
-        return;
-    }
-    const xcb_randr_crtc_t *crtcs = resources.crtcs();
-    if (!crtcs) {
-        return;
-    }
-
-    QByteArrayList keys;
-    for (int i = 0; i < resources->num_crtcs; ++i) {
-        Xcb::RandR::CrtcInfo crtcInfo(crtcs[i], resources->config_timestamp);
-        const xcb_randr_output_t *outputs = crtcInfo.outputs();
-        if (!outputs) {
-            continue;
-        }
-        for (int j = 0; j < crtcInfo->num_outputs; ++j) {
-            Xcb::RandR::OutputInfo outputInfo(outputs[j], resources->config_timestamp);
-            const auto *info = outputInfo.data();
-            if (!info || info->crtc == XCB_NONE || info->connection != XCB_RANDR_CONNECTION_CONNECTED) {
-                continue;
-            }
-            // Use the raw bytes, exactly like QScreen::name() does: Xwayland
-            // reports the name padded to the maximum length it reserves, and
-            // decodes to a string with the padding included.
-            const QByteArray name(reinterpret_cast<const char *>(xcb_randr_get_output_info_name(info)),
-                                  info->name_len);
-            if (name.isEmpty()) {
-                continue;
-            }
-            setInteger(blob, QByteArrayLiteral("Qt/DPI/") + name, quint32(m_dpi));
-            keys.append(name);
-
-            // Also publish the name up to its first NUL. The session daemon
-            // publishes "Qt/DPI/<short name>" with a DPI that does not follow
-            // the scale, and whether a client matches the padded or the plain
-            // name depends on the Xwayland version. Both must carry the same
-            // value, otherwise the stale one would pin the scale.
-            const int nul = name.indexOf('\0');
-            const QByteArray shortName = nul < 0 ? QByteArray() : name.left(nul);
-            if (!shortName.isEmpty() && shortName != name) {
-                setInteger(blob, QByteArrayLiteral("Qt/DPI/") + shortName, quint32(m_dpi));
-                keys.append(shortName);
-            }
-        }
-    }
-
-    // Drop the keys of screens that are gone, so a disconnected output does
-    // not keep publishing a stale DPI.
-    for (const QByteArray &key : std::as_const(m_publishedScreenDpiKeys)) {
-        if (!keys.contains(key)) {
-            removeInteger(blob, QByteArrayLiteral("Qt/DPI/") + key);
-        }
-    }
-    m_publishedScreenDpiKeys = keys;
-}
-
-void X11XSettings::removeInteger(QByteArray &blob, const QByteArray &name)
-{
-    const SettingLocation location = findSetting(blob, name);
-    if (!location.valid) {
-        return;
-    }
-    blob.remove(location.start, location.end - location.start);
-    blob.replace(8, 4, toLe32(readU32(blob.constData() + 8, true) - 1));
-}
-
 QByteArray X11XSettings::buildOwnBlob() const
 {
     QByteArray data;
@@ -511,7 +433,6 @@ void X11XSettings::writeSettings()
     setInteger(data, QByteArrayLiteral("Gdk/WindowScalingFactor"), quint32(m_integerScale));
     setInteger(data, QByteArrayLiteral("Gdk/UnscaledDPI"), quint32(96 * 1024));
     setInteger(data, QByteArrayLiteral("Gtk/CursorThemeSize"), quint32(m_scaledCursorThemeSize));
-    setScreenDpis(data);
 
     // The root window is where the standard readers look, our own window is
     // where the DDE readers look when we are the owner, and the daemon's
