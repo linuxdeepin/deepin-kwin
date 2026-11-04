@@ -1,3 +1,13 @@
+kwin (4:6.1.55+scale) unstable; urgency=medium
+
+  * fix: allow modeset when testing DRM cursor updates
+  * wayland: Don't send preferred scale and transform if not determined yet
+  * fix(xwayland): stop publishing Qt/DPI per screen
+  * fix(touchecho): draw touch circles in device px
+  * fix: apply Xwayland scale overrides immediately
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Wed, 04 Nov 2026 14:50:28 +0800
+
 kwin (4:6.1.54+scale) unstable; urgency=medium
 
   * fix(decoration): keep sprites whole on mixed dpi
