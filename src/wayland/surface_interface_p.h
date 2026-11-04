@@ -100,6 +100,8 @@ public:
 
     void commitSubSurface();
     QMatrix4x4 buildSurfaceToBufferMatrix();
+    void updateBufferGeometry();
+    void updateScaleOverride();
     void applyState(SurfaceState *next);
 
     bool computeEffectiveMapped() const;
@@ -131,7 +133,6 @@ public:
     bool mapped = false;
     bool hasCacheState = false;
     qreal scaleOverride = 1.;
-    qreal pendingScaleOverride = 1.;
 
     QVector<OutputInterface *> outputs;
     std::optional<qreal> preferredScale;
