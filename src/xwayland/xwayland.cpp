@@ -93,6 +93,10 @@ bool XrandrEventFilter::event(xcb_generic_event_t *event)
 {
     Q_ASSERT((event->response_type & ~0x80) == Xcb::Extensions::self()->randrNotifyEvent());
     m_backend->updatePrimary();
+    // The RandR outputs are what the X11 clients see as screens, and the per
+    // screen XSETTINGS keys are derived from them: an output that appeared or
+    // went away has to be (un)published right away.
+    m_backend->updateXSettings();
     return false;
 }
 
@@ -404,6 +408,16 @@ void Xwayland::refreshEavesdropping()
         input()->uninstallInputEventSpy(m_inputSpy.get());
         m_inputSpy.reset();
     }
+}
+
+void Xwayland::updateXSettings()
+{
+    if (!m_xsettings) {
+        return;
+    }
+    // Also republishes when only the set of outputs changed (the scale derived
+    // values are the same, the per screen keys are not).
+    m_xsettings->setScale(kwinApp()->xwaylandScale(), cursorThemeSize());
 }
 
 void Xwayland::updatePrimary()

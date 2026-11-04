@@ -20,9 +20,15 @@ namespace KWin
 /**
  * Minimal freedesktop XSETTINGS manager.
  *
- * Publishes the settings that follow the Xwayland scale (Xft/DPI and the GDK
- * ones) through the _XSETTINGS_SETTINGS property, so that X11 clients rescale
- * their content when the output scale changes.
+ * Publishes the settings that follow the Xwayland scale (Xft/DPI, the GDK
+ * ones and the per screen Qt/DPI/<screen> values) through the
+ * _XSETTINGS_SETTINGS property, so that X11 clients rescale their content when
+ * the output scale changes.
+ *
+ * Xwayland has a single global scale, so every screen carries the same value:
+ * the per screen keys are published for each output name, and the keys of
+ * outputs that are gone are removed, so that a client cannot read a stale DPI
+ * that disagrees with the global one.
  *
  * The session daemon also publishes XSETTINGS, on its own window, with the DPI
  * taken from the (scale unaware) com.deepin.xsettings settings. Its blob is
@@ -53,6 +59,14 @@ private:
     static bool patchInteger(QByteArray &blob, const QByteArray &name, quint32 value, quint32 serial);
     // Patches the setting, adding it when the blob does not carry it yet.
     void setInteger(QByteArray &blob, const QByteArray &name, quint32 value);
+    // Removes a setting from the blob, if it is present.
+    static void removeInteger(QByteArray &blob, const QByteArray &name);
+    // The Qt XCB platform plugin looks the DPI of a screen up under
+    // "Qt/DPI/<screen name>", for every output X11 clients can be on.
+    QByteArrayList connectedScreenDpiKeys() const;
+    // Publishes the per screen keys with the global DPI, and removes the keys
+    // of outputs that are gone.
+    void publishScreenDpis(QByteArray &blob, const QByteArrayList &keys);
     // Builds a blob from our own settings, used when the session daemon does
     // not publish anything.
     QByteArray buildOwnBlob() const;
@@ -76,6 +90,9 @@ private:
     quint32 m_publishedDpi = 0;
     int m_publishedScale = 0;
     int m_publishedCursorThemeSize = 0;
+    // The per screen keys published last time, so that a change of the set of
+    // outputs publishes the settings again even when the scale did not change.
+    QByteArrayList m_publishedScreenDpiKeys;
 };
 
 } // namespace KWin

@@ -76,6 +76,7 @@ private:
     void installSocketNotifier();
     void uninstallSocketNotifier();
     void updatePrimary();
+    void updateXSettings();
     void refreshEavesdropping();
 
     bool createX11Connection(int xcbConnectionFd);

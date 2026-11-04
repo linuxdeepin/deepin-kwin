@@ -9,8 +9,13 @@
 
 #include "xsettings.h"
 
+#include "utils/xcbutils.h"
+
 #include <QtEndian>
 
+#include <QVector>
+
+#include <algorithm>
 #include <cmath>
 
 namespace KWin
@@ -94,49 +99,49 @@ void appendSetting(QByteArray &buf, quint32 serial, const QByteArray &name, quin
     appendPadding(buf, 4);
 }
 
-// Where a setting lives inside a raw settings blob.
-struct SettingLocation
+// A setting inside a raw settings blob.
+struct Setting
 {
-    bool valid = false;
+    QByteArray name;
     int start = -1;
     int end = -1;
     // Offset of the integer value, only set for integer settings.
     int valueOffset = -1;
 };
 
-// Walks the blob the same way the readers do and locates the setting with this
-// exact name.
-SettingLocation findSetting(const QByteArray &blob, const QByteArray &name)
+// Reads the settings of the blob the same way the readers do, up to the first
+// malformed one.
+QVector<Setting> readSettings(const QByteArray &blob)
 {
-    SettingLocation location;
+    QVector<Setting> settings;
     if (blob.size() < 12 || quint8(blob.at(0)) != LsbFirst) {
-        return location;
+        return settings;
     }
     const quint32 count = readU32(blob.constData() + 8, true);
     int offset = 12;
     for (quint32 i = 0; i < count; ++i) {
         if (offset + 8 > blob.size()) {
-            return location;
+            break;
         }
-        const int start = offset;
+        Setting setting;
+        setting.start = offset;
         const quint8 type = quint8(blob.at(offset));
         offset += 2;
         const quint16 nameLength = readU16(blob.constData() + offset, true);
         offset += 2;
         if (offset + nameLength > blob.size()) {
-            return location;
+            break;
         }
-        const QByteArray settingName = blob.mid(offset, nameLength);
+        setting.name = blob.mid(offset, nameLength);
         offset += nameLength;
         offset = (offset + 3) & ~3;
         if (offset + 4 > blob.size()) {
-            return location;
+            break;
         }
         offset += 4; // serial
-        int valueOffset = -1;
         if (type == TypeString) {
             if (offset + 4 > blob.size()) {
-                return location;
+                break;
             }
             const quint32 valueLength = readU32(blob.constData() + offset, true);
             // The length is read from the blob, so it has to be checked against
@@ -144,30 +149,39 @@ SettingLocation findSetting(const QByteArray &blob, const QByteArray &name)
             // would wrap the offset and turn the walk below into an out of
             // bounds read.
             if (valueLength > quint32(blob.size() - offset - 4)) {
-                return location;
+                break;
             }
             offset += 4 + valueLength;
             offset = (offset + 3) & ~3;
         } else if (type == TypeInteger) {
-            valueOffset = offset;
+            setting.valueOffset = offset;
             offset += 4;
         } else if (type == TypeColor) {
             offset += 8;
         } else {
-            return location;
+            break;
         }
         if (offset > blob.size()) {
-            return location;
+            break;
         }
-        if (settingName == name) {
-            location.valid = true;
-            location.start = start;
-            location.end = offset;
-            location.valueOffset = valueOffset;
-            return location;
+        setting.end = offset;
+        settings.append(setting);
+    }
+    return settings;
+}
+
+// Locates the setting with this exact name. An exact name match is required:
+// the name of an output is used both padded and trimmed, so one name is a
+// prefix of the other.
+Setting findSetting(const QByteArray &blob, const QByteArray &name)
+{
+    const QVector<Setting> settings = readSettings(blob);
+    for (const Setting &setting : settings) {
+        if (setting.name == name) {
+            return setting;
         }
     }
-    return location;
+    return Setting();
 }
 } // namespace
 
@@ -311,8 +325,8 @@ xcb_window_t X11XSettings::findSettingsWindow() const
 
 bool X11XSettings::patchInteger(QByteArray &blob, const QByteArray &name, quint32 value, quint32 serial)
 {
-    const SettingLocation location = findSetting(blob, name);
-    if (!location.valid || location.valueOffset < 0) {
+    const Setting location = findSetting(blob, name);
+    if (location.start < 0 || location.valueOffset < 0) {
         return false;
     }
     // Give the setting our current serial: it must keep growing for readers
@@ -346,6 +360,94 @@ void X11XSettings::setInteger(QByteArray &blob, const QByteArray &name, quint32 
     blob.replace(8, 4, toLe32(readU32(blob.constData() + 8, true) + 1));
 }
 
+void X11XSettings::removeInteger(QByteArray &blob, const QByteArray &name)
+{
+    const Setting location = findSetting(blob, name);
+    if (location.start < 0) {
+        return;
+    }
+    blob.remove(location.start, location.end - location.start);
+    blob.replace(8, 4, toLe32(readU32(blob.constData() + 8, true) - 1));
+}
+
+QByteArrayList X11XSettings::connectedScreenDpiKeys() const
+{
+    // The Qt XCB platform plugin resolves the DPI of a screen under
+    // "Qt/DPI/<screen name>", where the name is QScreen::name(), that is the
+    // RandR output name as reported to X clients. Taking the name from RandR
+    // rather than from the Wayland output keeps the key identical to what Qt
+    // derives.
+    QByteArrayList keys;
+    Xcb::RandR::ScreenResources resources(m_root);
+    if (resources.isNull()) {
+        return keys;
+    }
+    const xcb_randr_crtc_t *crtcs = resources.crtcs();
+    if (!crtcs) {
+        return keys;
+    }
+    for (int i = 0; i < resources->num_crtcs; ++i) {
+        Xcb::RandR::CrtcInfo crtcInfo(crtcs[i], resources->config_timestamp);
+        const xcb_randr_output_t *outputs = crtcInfo.outputs();
+        if (!outputs) {
+            continue;
+        }
+        for (int j = 0; j < crtcInfo->num_outputs; ++j) {
+            Xcb::RandR::OutputInfo outputInfo(outputs[j], resources->config_timestamp);
+            const auto *info = outputInfo.data();
+            if (!info || info->crtc == XCB_NONE || info->connection != XCB_RANDR_CONNECTION_CONNECTED) {
+                continue;
+            }
+            // Use the raw bytes, exactly like QScreen::name() does.
+            const QByteArray name(reinterpret_cast<const char *>(xcb_randr_get_output_info_name(info)),
+                                  info->name_len);
+            if (name.isEmpty()) {
+                continue;
+            }
+            const QByteArray key = QByteArrayLiteral("Qt/DPI/") + name;
+            if (!keys.contains(key)) {
+                keys.append(key);
+            }
+
+            // Also cover the name up to its first NUL. Xwayland used to report
+            // the name padded to the maximum length it reserves and the session
+            // daemon publishes the short name, and which of the two a client
+            // matches depends on the Xwayland version.
+            const int nul = name.indexOf('\0');
+            const QByteArray shortName = nul < 0 ? QByteArray() : name.left(nul);
+            if (!shortName.isEmpty() && shortName != name) {
+                const QByteArray shortKey = QByteArrayLiteral("Qt/DPI/") + shortName;
+                if (!keys.contains(shortKey)) {
+                    keys.append(shortKey);
+                }
+            }
+        }
+    }
+    // The order of the outputs is not stable, and only the set matters.
+    std::sort(keys.begin(), keys.end());
+    return keys;
+}
+
+void X11XSettings::publishScreenDpis(QByteArray &blob, const QByteArrayList &keys)
+{
+    // Drop every per screen key we do not publish ourselves. The session daemon
+    // publishes keys of its own, with the DPI of the scale unaware settings: an
+    // output that is gone would keep a stale value behind, and a key of a live
+    // output that we do not overwrite would pin that screen to a DPI that
+    // disagrees with the global one.
+    const QVector<Setting> settings = readSettings(blob);
+    for (const Setting &setting : settings) {
+        if (setting.name.startsWith(QByteArrayLiteral("Qt/DPI/")) && !keys.contains(setting.name)) {
+            removeInteger(blob, setting.name);
+        }
+    }
+    // Xwayland has a single global scale, so every screen carries the same
+    // value: publish it under every output name.
+    for (const QByteArray &key : keys) {
+        setInteger(blob, key, quint32(m_dpi));
+    }
+}
+
 QByteArray X11XSettings::buildOwnBlob() const
 {
     QByteArray data;
@@ -376,12 +478,18 @@ void X11XSettings::writeSettings()
         return;
     }
 
+    // The set of outputs, and with it the set of per screen keys, can change
+    // while the scale stays the same (an output is plugged in or removed), so
+    // it is part of the "did anything change" check.
+    const QByteArrayList screenKeys = connectedScreenDpiKeys();
+
     // Publish only when one of the scale dependent values actually changes.
     // Re-writing unchanged settings would make every reader re-apply them (and
     // repaint), and would also overwrite the settings the session daemon
     // updates in between.
     if (m_published && quint32(m_dpi) == m_publishedDpi && m_integerScale == m_publishedScale
-        && m_scaledCursorThemeSize == m_publishedCursorThemeSize) {
+        && m_scaledCursorThemeSize == m_publishedCursorThemeSize
+        && screenKeys == m_publishedScreenDpiKeys) {
         return;
     }
 
@@ -421,6 +529,7 @@ void X11XSettings::writeSettings()
     m_publishedDpi = m_dpi;
     m_publishedScale = m_integerScale;
     m_publishedCursorThemeSize = m_scaledCursorThemeSize;
+    m_publishedScreenDpiKeys = screenKeys;
 
     // Keep the blob serial in sync so readers see that the settings changed.
     if (data.size() >= 8) {
@@ -433,6 +542,7 @@ void X11XSettings::writeSettings()
     setInteger(data, QByteArrayLiteral("Gdk/WindowScalingFactor"), quint32(m_integerScale));
     setInteger(data, QByteArrayLiteral("Gdk/UnscaledDPI"), quint32(96 * 1024));
     setInteger(data, QByteArrayLiteral("Gtk/CursorThemeSize"), quint32(m_scaledCursorThemeSize));
+    publishScreenDpis(data, screenKeys);
 
     // The root window is where the standard readers look, our own window is
     // where the DDE readers look when we are the owner, and the daemon's
