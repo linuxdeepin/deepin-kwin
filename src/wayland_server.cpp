@@ -30,6 +30,8 @@
 #include "wayland/datacontroldevicemanager_v1_interface.h"
 #include "wayland/datadevicemanager_interface.h"
 #include "wayland/datasource_interface.h"
+#include "wayland/ddeseat_interface.h"
+#include "wayland/ddeshell_interface.h"
 #include "wayland/display.h"
 #include "wayland/dpms_interface.h"
 #include "wayland/drmlease_v1_interface.h"
@@ -45,10 +47,10 @@
 #include "wayland/lockscreen_overlay_v1_interface.h"
 #include "wayland/output_interface.h"
 #include "wayland/output_order_v1_interface.h"
-#include "wayland/outputdevice_v2_interface.h"
-#include "wayland/outputmanagement_v2_interface.h"
 #include "wayland/outputdevice_v1_interface.h"
+#include "wayland/outputdevice_v2_interface.h"
 #include "wayland/outputmanagement_v1_interface.h"
+#include "wayland/outputmanagement_v2_interface.h"
 #include "wayland/plasmashell_interface.h"
 #include "wayland/plasmavirtualdesktop_interface.h"
 #include "wayland/plasmawindowmanagement_interface.h"
@@ -60,6 +62,7 @@
 #include "wayland/server_decoration_interface.h"
 #include "wayland/server_decoration_palette_interface.h"
 #include "wayland/shadow_interface.h"
+#include "wayland/strut_interface.h"
 #include "wayland/subcompositor_interface.h"
 #include "wayland/tablet_v2_interface.h"
 #include "wayland/tearingcontrol_v1_interface.h"
@@ -71,19 +74,17 @@
 #include "wayland/xdgshell_interface.h"
 #include "wayland/xwaylandkeyboardgrab_v1_interface.h"
 #include "wayland/xwaylandshell_v1_interface.h"
-#include "wayland/ddeshell_interface.h"
-#include "wayland/ddeseat_interface.h"
-#include <wayland/ddesecurity_interface.h>
-#include <wayland/dderestrict_interface.h>
-#include <wayland/ddekvm_interface.h>
-#include "wayland/strut_interface.h"
 #include "workspace.h"
 #include "x11window.h"
 #include "xdgactivationv1.h"
 #include "xdgshellintegration.h"
-#include "xdgshellwindow.h"
 #include "xdgshellv6integration.h"
 #include "xdgshellv6window.h"
+#include "xdgshellwindow.h"
+#include "xwaylandcoordinatemapper.h"
+#include <wayland/ddekvm_interface.h>
+#include <wayland/dderestrict_interface.h>
+#include <wayland/ddesecurity_interface.h>
 
 // Qt
 #include <QCryptographicHash>
@@ -515,6 +516,7 @@ bool WaylandServer::init(InitializationFlags flags)
 
     new ViewporterInterface(m_display, m_display);
     new FractionalScaleManagerV1Interface(m_display, m_display);
+    createXwaylandCoordinateMapper(m_display);
     m_display->createShm();
     m_seat = new SeatInterface(m_display, m_display);
     new PointerGesturesV1Interface(m_display, m_display);

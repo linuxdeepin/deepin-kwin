@@ -13,6 +13,11 @@ target_link_libraries(WaylandProtocols_xml Qt${QT_MAJOR_VERSION}::Core Wayland::
 target_link_libraries(kwin WaylandProtocols_xml)
 
 ecm_add_qtwayland_server_protocol_kde(WaylandProtocols_xml
+    PROTOCOL ${PLASMA_WAYLAND_PROTOCOLS_DIR}/dde-xwayland-coordinate-v1.xml
+    BASENAME dde-xwayland-coordinate-v1
+)
+
+ecm_add_qtwayland_server_protocol_kde(WaylandProtocols_xml
     PROTOCOL ${Wayland_DATADIR}/wayland.xml
     BASENAME wayland
 )
