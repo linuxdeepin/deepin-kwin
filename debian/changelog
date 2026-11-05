@@ -1,3 +1,10 @@
+kwin (4:6.1.56+scale) unstable; urgency=medium
+
+  * fix(xwayland): publish Qt/DPI for every screen
+  * fix(xwayland): write Xft.dpi in the xrdb format
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Thu, 05 Nov 2026 16:40:22 +0800
+
 kwin (4:6.1.55+scale) unstable; urgency=medium
 
   * fix: allow modeset when testing DRM cursor updates
