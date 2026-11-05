@@ -373,6 +373,9 @@ void Xwayland::handleXwaylandReady(const QString &displayName, const QString &xa
     // apply it again now: the cursor of the root window, which X11 clients
     // inherit unless they set one, is loaded from the Xcursor.size it publishes.
     workspace()->updateXcursorSize(kwinApp()->xwaylandScale());
+    // Same for the DPI: apps started from now on have to find Xft.dpi in the
+    // resource database, even if the scale does not change again.
+    workspace()->updateXwaylandDpi();
 
     connect(workspace(), &Workspace::outputOrderChanged, this, &Xwayland::updatePrimary);
     updatePrimary();

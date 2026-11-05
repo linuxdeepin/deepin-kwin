@@ -1160,8 +1160,11 @@ static void setX11Resource(const QByteArray &name, const QByteArray &value)
         free(propertyReply);
     }
 
-    // The database is a text file with one "name: value" entry per line, so the
-    // entry can be replaced or appended line wise.
+    // The database is a text file with one "name:\tvalue" entry per line, as
+    // xrdb writes it. The tab matters: Qt's xcb backend only recognizes an
+    // entry whose name is followed by ":\\t" (it matches "Xft.dpi:\t"), so a
+    // space here would hide Xft.dpi from every Qt application that does not
+    // get the value from XSETTINGS.
     QList<QByteArray> lines;
     if (!database.isEmpty()) {
         lines = database.split('\n');
@@ -1170,7 +1173,7 @@ static void setX11Resource(const QByteArray &name, const QByteArray &value)
         }
     }
 
-    const QByteArray entry = name + ':' + ' ' + value;
+    const QByteArray entry = name + ':' + '\t' + value;
     bool replaced = false;
     for (QByteArray &line : lines) {
         if (line.startsWith(name) && line.size() > name.size() && line.at(name.size()) == ':') {
@@ -1212,7 +1215,7 @@ void Workspace::updateXwaylandScale()
 
     // Scale X11 content by updating the X server's Xft.dpi resource so apps
     // rasterize fonts and scale layout elements proportionally (96*scale).
-    setX11Resource(QByteArrayLiteral("Xft.dpi"), QByteArray::number(qRound(newScale * 96.0)));
+    updateXwaylandDpi();
 
     // Re-apply each window's native geometry with the new scale, then discard
     // stale pixmaps so X11 windows get repainted. Without the reapplication
@@ -1225,6 +1228,17 @@ void Workspace::updateXwaylandScale()
         window->notifyNativeGeometryChanged();
         window->discardWindowPixmap();
     }
+}
+
+void Workspace::updateXwaylandDpi()
+{
+    // kwin publishes the Xft.dpi resource in the standard "name:\tvalue" form
+    // that xrdb writes, because Qt's xcb backend parses exactly "Xft.dpi:\t"
+    // and silently falls back to the (96 dpi) X screen otherwise. The value
+    // cannot be written before Xwayland runs, so it is also applied as soon as
+    // the X connection exists.
+    setX11Resource(QByteArrayLiteral("Xft.dpi"),
+                   QByteArray::number(qRound(kwinApp()->xwaylandScale() * 96.0)));
 }
 
 void Workspace::updateXcursorSize(qreal scale)
