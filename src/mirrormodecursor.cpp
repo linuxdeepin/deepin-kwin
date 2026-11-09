@@ -20,6 +20,8 @@
 
 #include <xcb/xcb.h>
 
+#include <QtMath>
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>

@@ -9,7 +9,7 @@ set(decorationButtonTest_SRCS
     decorationbuttontest.cpp
     )
 add_executable(decorationButtonTest ${decorationButtonTest_SRCS})
-target_link_libraries(decorationButtonTest kdecorations2 kdecorations2private Qt::Test)
+target_link_libraries(decorationButtonTest kdecorations2 kdecorations2private Qt${QT_MAJOR_VERSION}::Test)
 add_test(NAME kdecoration2-decorationButtonTest COMMAND decorationButtonTest)
 ecm_mark_as_test(decorationButtonTest)
 
@@ -22,7 +22,7 @@ set(decorationTest_SRCS
     decorationtest.cpp
     )
 add_executable(decorationTest ${decorationTest_SRCS})
-target_link_libraries(decorationTest kdecorations2 kdecorations2private Qt::Test)
+target_link_libraries(decorationTest kdecorations2 kdecorations2private Qt${QT_MAJOR_VERSION}::Test)
 add_test(NAME kdecoration2-decorationTest COMMAND decorationTest)
 ecm_mark_as_test(decorationTest)
 
@@ -30,6 +30,6 @@ set(decorationShadowTest_SRCS
     shadowtest.cpp
     )
 add_executable(decorationShadowTest ${decorationShadowTest_SRCS})
-target_link_libraries(decorationShadowTest kdecorations2 Qt::Test)
+target_link_libraries(decorationShadowTest kdecorations2 Qt${QT_MAJOR_VERSION}::Test)
 add_test(NAME kdecoration2-decorationShadowTest COMMAND decorationShadowTest)
 ecm_mark_as_test(decorationShadowTest)
