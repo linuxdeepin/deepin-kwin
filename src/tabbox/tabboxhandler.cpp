@@ -795,8 +795,10 @@ bool TabBoxHandler::eventFilter(QObject *watched, QEvent *e)
 
 void TabBoxHandler::setViewRect(const QRect &rect)
 {
+#ifndef KWIN_UNIT_TEST
     if (SwitcherItem *item = d->switcherItem())
         item->setViewRect(rect);
+#endif
     d->m_viewRect = rect;
 }
 
