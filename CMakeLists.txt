@@ -20,7 +20,7 @@ else()
 endif()
 message(STATUS "Build On v25: \"${BUILD_ON_V25}\"")
 
-option(BUILD_TESTING "Build the testing tree" OFF)
+option(BUILD_TESTING "Build the testing tree" ON)
 
 if (BUILD_ON_V25)
   set(QT_MAJOR_VERSION "6")

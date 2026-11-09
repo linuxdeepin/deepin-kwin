@@ -42,7 +42,10 @@ target_link_libraries(cursorhotspottest Qt${QT_MAJOR_VERSION}::Widgets)
 include_directories(${CMAKE_CURRENT_BINARY_DIR})
 
 if (QT_MAJOR_VERSION EQUAL "5")
-    find_package(Qt${QT_MAJOR_VERSION}WaylandClient ${QT_MIN_VERSION} CONFIG REQUIRED NO_MODULE COMPONENTS Private)
+    find_package(Qt${QT_MAJOR_VERSION}WaylandClient ${QT_MIN_VERSION} CONFIG NO_MODULE COMPONENTS Private)
+endif()
+
+if (QT_MAJOR_VERSION EQUAL "5" AND TARGET Qt5::WaylandClientPrivate)
     add_executable(xdgactivationtest-qt5 xdgactivationtest-qt5.cpp)
     target_link_libraries(xdgactivationtest-qt5 Qt${QT_MAJOR_VERSION}::Widgets Qt${QT_MAJOR_VERSION}::WaylandClient Qt${QT_MAJOR_VERSION}::WaylandClientPrivate Wayland::Client)
     ecm_add_qtwayland_client_protocol(xdgactivationtest-qt5
