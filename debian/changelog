@@ -1,3 +1,9 @@
+kwin (4:6.1.58+scale) unstable; urgency=medium
+
+  * feat: add dde_xwayland_coordinate_v1 mapper
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Tue, 10 Nov 2026 20:25:13 +0800
+
 kwin (4:6.1.56+scale) unstable; urgency=medium
 
   * fix(xwayland): publish Qt/DPI for every screen
