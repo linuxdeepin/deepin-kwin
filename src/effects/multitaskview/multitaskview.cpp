@@ -1790,6 +1790,20 @@ void MultitaskViewEffect::onWindowDeleted(EffectWindow *w)
     // returns below, otherwise cleanup() will unref a dangling EffectWindow.
     m_windowVisibleRefs.remove(w);
 
+    if (m_hoverWin == w) {
+        m_hoverWin = nullptr;
+    }
+    if (m_hoverWinBtn == w) {
+        m_hoverWinBtn = nullptr;
+        m_winBtnArea.clear();
+    }
+    if (m_windowMove == w) {
+        m_windowMove = nullptr;
+        m_wasWindowMove = false;
+    }
+    m_flyingWinList.removeAll(w);
+    removeWinAndRelayout(w);
+
     if (w->isDock()) {
         m_dock = nullptr;
         m_dockRect.setSize(QSize(0, 0));
@@ -1809,7 +1823,6 @@ void MultitaskViewEffect::onWindowDeleted(EffectWindow *w)
         m_screenRecorderMenu = nullptr;
         return;
     } else {
-        removeWinAndRelayout(w);
         m_isShieldEvent = false;
         m_closingWindow = false;
     }
@@ -3862,28 +3875,19 @@ void MultitaskViewEffect::desktopAboutToRemoved(int d, int num)
 void MultitaskViewEffect::removeWinAndRelayout(EffectWindow *w)
 {
     QMutexLocker locker(&m_mutex);
-    if (w->desktops().isEmpty()) {
-        for (int wi = 0; wi < m_workspaceWinMgr.size(); wi++) {
-            m_workspaceWinMgr[wi]->removeWin(w->screen(), w);
-        }
-        for (int i = 0; i < m_motionManagers.size(); i++) {
-            m_motionManagers[i]->removeWin(w->screen(), w);
-            WindowMotionManager *wmm;
-            if (m_motionManagers[i]->getMotion(i + 1, w->screen(), wmm)) {
-                calculateWindowTransformations(wmm->orderManagedWindows(), *wmm, i + 1, w->screen(), true);
-            }
-        }
+    // A window can still be managed on a previous desktop or output.
+    for (MultiViewWinManager *manager : m_workspaceWinMgr) {
+        manager->removeDeletedWindow(w);
+    }
 
-    } else {
-        int desktop = effects->currentDesktop();
-        MultiViewWinManager *wmobj = getWinManagerObject(desktop - 1);
-        MultiViewWinManager *wkmobj = getWorkspaceWinManagerObject(desktop - 1);
-        if (wmobj && wkmobj) {
-            wkmobj->removeWin(w->screen(), w);
-            wmobj->removeWin(w->screen(), w);
-            WindowMotionManager *wmm;
-            if (wmobj->getMotion(desktop, w->screen(), wmm)) {
-                calculateWindowTransformations(wmm->orderManagedWindows(), *wmm, desktop, w->screen(), true);
+    const auto screens = effects->screens();
+    for (int i = 0; i < m_motionManagers.size(); ++i) {
+        MultiViewWinManager *manager = m_motionManagers[i];
+        const auto affectedScreens = manager->removeDeletedWindow(w);
+        for (EffectScreen *screen : affectedScreens) {
+            WindowMotionManager *motion;
+            if (screens.contains(screen) && manager->getMotion(i + 1, screen, motion)) {
+                calculateWindowTransformations(motion->orderManagedWindows(), *motion, i + 1, screen, true);
             }
         }
     }

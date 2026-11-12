@@ -289,6 +289,19 @@ public:
             m_winManager[screen].unmanage(w);
         }
     }
+
+    QList<EffectScreen *> removeDeletedWindow(EffectWindow *window) {
+        QList<EffectScreen *> affectedScreens;
+        for (auto it = m_winManager.begin(); it != m_winManager.end(); ++it) {
+            if (it.value().isManaging(window)) {
+                it.value().unmanage(window);
+                affectedScreens.append(it.key());
+            }
+        }
+        removeWinFill(window);
+        return affectedScreens;
+    }
+
     void clearMotion() {
         QHash<EffectScreen *, WindowMotionManager>::iterator it;
         for (it = m_winManager.begin(); it != m_winManager.end();) {
@@ -414,9 +427,7 @@ public:
     }
 
     void removeWinFill(EffectWindow *w) {
-        delete m_windowFill[w];
-        m_windowFill[w] = nullptr;
-        m_windowFill.remove(w);
+        delete m_windowFill.take(w);
     }
 
 private:
