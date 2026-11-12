@@ -96,6 +96,11 @@ void AbstractEglBackend::cleanup()
     cleanupGL();
     doneCurrent();
     eglDestroyContext(m_display, m_context);
+    if (hasDetectedGraphicsReset()) {
+        // GL destructors skip deletion after a reset. Release the cached share
+        // context so EGL can free shared objects when the share group is gone.
+        destroyGlobalShareContext();
+    }
     eglReleaseThread();
 }
 
@@ -242,6 +247,10 @@ bool AbstractEglBackend::hasClientExtension(const QByteArray &ext) const
 
 bool AbstractEglBackend::makeCurrent()
 {
+    if (hasDetectedGraphicsReset()) {
+        return false;
+    }
+
     if (QOpenGLContext *context = QOpenGLContext::currentContext()) {
         // Workaround to tell Qt that no QOpenGLContext is current
         context->doneCurrent();
@@ -252,7 +261,7 @@ bool AbstractEglBackend::makeCurrent()
 
 void AbstractEglBackend::doneCurrent()
 {
-    eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_context);
+    eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, hasDetectedGraphicsReset() ? EGL_NO_CONTEXT : m_context);
 }
 
 bool AbstractEglBackend::isOpenGLES() const

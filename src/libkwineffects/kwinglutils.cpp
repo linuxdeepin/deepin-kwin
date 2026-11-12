@@ -33,6 +33,7 @@
 #include <QVector4D>
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <deque>
 
@@ -51,11 +52,16 @@ namespace KWin
 // Variables
 // List of all supported GL extensions
 static QList<QByteArray> glExtensions;
-static OpenGLPlatformInterface s_platformInterface = NoOpenGLPlatformInterface;
+static std::atomic<OpenGLPlatformInterface> s_platformInterface{NoOpenGLPlatformInterface};
+
+void invalidateGLContext()
+{
+    s_platformInterface.store(NoOpenGLPlatformInterface, std::memory_order_relaxed);
+}
 
 bool hasGLContext()
 {
-    switch (s_platformInterface) {
+    switch (s_platformInterface.load(std::memory_order_relaxed)) {
     case EglPlatformInterface:
         return eglGetCurrentContext() != EGL_NO_CONTEXT;
 #if HAVE_EPOXY_GLX
@@ -150,7 +156,7 @@ static void initDebugOutput()
 
 void initGL(const std::function<resolveFuncPtr(const char *)> &resolveFunction)
 {
-    s_platformInterface = GLPlatform::instance()->platformInterface();
+    s_platformInterface.store(GLPlatform::instance()->platformInterface(), std::memory_order_relaxed);
 
     // Get list of supported OpenGL extensions
     if (hasGLVersion(3, 0)) {

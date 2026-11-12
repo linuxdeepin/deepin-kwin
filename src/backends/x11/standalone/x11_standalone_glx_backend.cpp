@@ -843,6 +843,10 @@ void GlxBackend::vblank(std::chrono::nanoseconds timestamp)
 
 bool GlxBackend::makeCurrent()
 {
+    if (hasDetectedGraphicsReset()) {
+        return false;
+    }
+
     if (QOpenGLContext *context = QOpenGLContext::currentContext()) {
         // Workaround to tell Qt that no QOpenGLContext is current
         context->doneCurrent();

@@ -9,6 +9,7 @@
 */
 #include "openglbackend.h"
 #include <kwineffects.h>
+#include <kwinglutils.h>
 #include <kwinglutils_funcs.h>
 
 #include "utils/common.h"
@@ -67,6 +68,13 @@ bool OpenGLBackend::checkGraphicsReset()
     if (Q_LIKELY(status == GL_NO_ERROR)) {
         return false;
     }
+
+    // This backend stays lost until it is destroyed. Compositor restart
+    // creates a new backend with m_graphicsResetDetected initialized to false.
+    m_graphicsResetDetected = true;
+    // The driver may still report a current context after a graphics reset.
+    // Keep resource destructors from dispatching GL commands during teardown.
+    invalidateGLContext();
 
     switch (status) {
     case GL_GUILTY_CONTEXT_RESET:
