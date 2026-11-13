@@ -14,6 +14,7 @@
 
 #include "composite.h"
 #include "core/output.h"
+#include "main.h"
 #include "wayland/dderestrict_interface.h"
 #include "wayland_server.h"
 
@@ -116,11 +117,9 @@ ScreenShotEffect::ScreenShotEffect()
     connect(effects, &EffectsHandler::screenAdded, this, &ScreenShotEffect::handleScreenAdded);
     connect(effects, &EffectsHandler::screenRemoved, this, &ScreenShotEffect::handleScreenRemoved);
     connect(effects, &EffectsHandler::windowClosed, this, &ScreenShotEffect::handleWindowClosed);
-    if (waylandServer()) {
-        connect(Compositor::self(), &Compositor::captureFrameReady, this, [this](Output *output) {
-            takeScreenShots(effectsEx->findScreen(output));
-        });
-    }
+    connect(Compositor::self(), &Compositor::captureFrameReady, this, [this](Output *output) {
+        takeScreenShots(effectsEx->findScreen(output));
+    });
 }
 
 ScreenShotEffect::~ScreenShotEffect()
@@ -271,7 +270,7 @@ void ScreenShotEffect::paintScreen(int mask, const QRegion &region, ScreenPaintD
             ScreenShotWindowSizedData screenshot = m_windowScreenSizedShots.takeLast();
             takeScreenShot(&screenshot);
         }
-        if (!waylandServer()) {
+        if (!waylandServer() && !Compositor::self()->hasX11Capture()) {
             takeScreenShots(data.screen());
         }
     }
@@ -314,7 +313,7 @@ void ScreenShotEffect::takeScreenShot(ScreenShotWindowSizedData *screenshot)
 {
     EffectWindow *window = screenshot->window;
 
-    if (isGlobalProhibitScreenshot() || isProhibitScreenshot(window->windowId())) {
+    if (!Compositor::self()->isX11CaptureCurrent() || isGlobalProhibitScreenshot() || isProhibitScreenshot(window->windowId())) {
         screenshot->promise.reportResult(getProhibitShotImage());
         screenshot->promise.reportFinished();
         return;
@@ -384,6 +383,10 @@ void ScreenShotEffect::takeScreenShot(ScreenShotWindowSizedData *screenshot)
             grabPointerImage(img, geometry.x(), geometry.y());
         }
 
+        // XServer policy may change while this one-shot GPU readback is in progress.
+        if (!Compositor::self()->isX11CaptureCurrent()) {
+            img.fill(QColor(0xD4, 0xD4, 0xD4));
+        }
         screenshot->promise.reportResult(img);
         screenshot->promise.reportFinished();
     } else {
@@ -474,7 +477,7 @@ QImage ScreenShotEffect::blitScreenshot(const QRect &geometry, qreal devicePixel
 
         std::shared_ptr<GLTexture> captureTexture;
         std::unique_ptr<GLFramebuffer> captureFramebuffer;
-        if (waylandServer()) {
+        if (waylandServer() || Compositor::self()->hasX11Capture()) {
             captureTexture = Compositor::self()->captureFrameForOutput(effectsEx->getCurrentPaintingScreen());
             if (!captureTexture) {
                 return image;
@@ -517,6 +520,9 @@ QImage ScreenShotEffect::blitScreenshot(const QRect &geometry, qreal devicePixel
         convertFromGLImage(image, nativeSize.width(), nativeSize.height());
     }
 
+    if (!Compositor::self()->isX11CaptureCurrent()) {
+        image.fill(QColor(0xD4, 0xD4, 0xD4));
+    }
     image.setDevicePixelRatio(devicePixelRatio);
     return image;
 }
@@ -584,7 +590,7 @@ void ScreenShotEffect::handleWindowClosed(EffectWindow *window)
 
 void ScreenShotEffect::maskProtectedWindows(QImage &image, const QRect &captureGeometry)
 {
-    if (waylandServer()) {
+    if (waylandServer() || Compositor::self()->hasX11Capture()) {
         return;
     }
 
@@ -650,6 +656,9 @@ void ScreenShotEffect::maskProtectedWindows(QImage &image, const QRect &captureG
 
 bool ScreenShotEffect::isGlobalProhibitScreenshot()
 {
+    if (Compositor::self()->hasX11Capture()) {
+        return Compositor::self()->isX11CaptureProtected(kwinApp()->x11RootWindow());
+    }
     if (waylandServer()) {
         auto *ddeRestrict = waylandServer()->ddeRestrict();
         return !ddeRestrict || ddeRestrict->prohibitScreencast();
@@ -670,7 +679,7 @@ bool ScreenShotEffect::isGlobalProhibitScreenshot()
 
 bool ScreenShotEffect::isProhibitScreenshot(qulonglong winid)
 {
-    if (waylandServer()) {
+    if (waylandServer() || Compositor::self()->hasX11Capture()) {
         return effects->prohibitScreenshot(winid);
     }
 

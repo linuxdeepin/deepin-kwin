@@ -1855,6 +1855,10 @@ bool EffectsHandlerImpl::isScreenLocked() const
 
 bool EffectsHandlerImpl::prohibitScreenshot(qulonglong winid) const
 {
+    if (!waylandServer() && Compositor::self() && Compositor::self()->hasX11Capture()) {
+        return winid ? Compositor::self()->isX11CaptureProtected(winid)
+                     : (Compositor::self()->isX11CaptureProtected(kwinApp()->x11RootWindow()) || workspace()->hasAnyProhibitWindow());
+    }
     if (!waylandServer() || !workspace()) {
         return false;
     }

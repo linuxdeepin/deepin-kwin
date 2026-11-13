@@ -24,6 +24,8 @@ constexpr int THUMBNAIL_VIEW_HEIGHT = 198;
 constexpr int THUMBNAIL_VIEW_SIDE_MARGIN = 10;
 constexpr int PREVIEW_TOP_MARGIN = 30;
 
+bool shouldMaskAltTabWindow(EffectWindow *window);
+
 inline int scale(int value)
 {
     return qRound(effectsEx->getOsScale() * value);

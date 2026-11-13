@@ -4,7 +4,7 @@
 #include "thumbnailstrip.h"
 
 #include "effects.h"
-#include "scene/itemrenderer.h"
+#include "scene/itemrenderer_opengl.h"
 #include "scene/windowitem.h"
 #include "workspace.h"
 
@@ -520,6 +520,9 @@ void ThumbnailStrip::refresh(Item &item)
         item.decorationDirty = false;
     }
 
+    if (shouldMaskAltTabWindow(item.window)) {
+        return;
+    }
     if (!item.dirty && item.content && item.content->size() == item.thumbnail.size()) {
         return;
     }
@@ -696,17 +699,25 @@ void ThumbnailStrip::drawItem(ScreenPaintData &data, Item &item)
     const QRect frame = onScreen(item.frame).adjusted(-1, -1, 1, 1).translated(0, m_offset);
     const QRect thumbnail = onScreen(item.thumbnail).translated(0, m_offset);
     drawTexture(data, item.decoration.get(), frame, m_clip.get());
-    if (!item.content || !thumbnail.isValid()) {
+    if (!thumbnail.isValid() || !item.window || item.window->width() <= 0 || item.window->height() <= 0) {
+        return;
+    }
+
+    std::shared_ptr<GLTexture> mask;
+    GLTexture *content = item.content.get();
+    if (shouldMaskAltTabWindow(item.window)) {
+        if (auto *renderer = dynamic_cast<ItemRendererOpenGL *>(static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer())) {
+            mask = renderer->prohibitLockTexture(thumbnail.size());
+        }
+        content = mask.get();
+    }
+    if (!content) {
         return;
     }
 
     ensureScissorMask();
-    if (!item.window || item.window->width() <= 0 || item.window->height() <= 0) {
-        return;
-    }
-
     if (!m_scissor || !m_scissor->isValid() || !m_scissorMask) {
-        drawTexture(data, item.content.get(), thumbnail, nullptr);
+        drawTexture(data, content, thumbnail, nullptr);
         return;
     }
 
@@ -722,9 +733,9 @@ void ThumbnailStrip::drawItem(ScreenPaintData &data, Item &item)
     glActiveTexture(GL_TEXTURE1);
     m_scissorMask->bind();
     glActiveTexture(GL_TEXTURE0);
-    item.content->bind();
-    item.content->render(thumbnail, effects->renderTargetScale());
-    item.content->unbind();
+    content->bind();
+    content->render(thumbnail, effects->renderTargetScale());
+    content->unbind();
     glActiveTexture(GL_TEXTURE1);
     m_scissorMask->unbind();
     glActiveTexture(GL_TEXTURE0);

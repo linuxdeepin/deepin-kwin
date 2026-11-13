@@ -46,6 +46,7 @@
 #include "wayland/surface_interface.h"
 #include "wayland_server.h"
 #include "workspace.h"
+#include "x11capture.h"
 #include "x11syncmanager.h"
 #include "x11window.h"
 #include "xrenderbackend.h"
@@ -567,6 +568,14 @@ void Compositor::startupWithWorkspace()
             workspaceLayer->setGeometry(workspace()->geometry());
         });
         addSuperLayer(workspaceLayer);
+        if (isOpenGLCompositing()) {
+            static_cast<OpenGLBackend *>(m_backend.get())->makeCurrent();
+            m_x11Capture = std::make_unique<X11Capture>();
+            if (!m_x11Capture->isEnabled()) {
+                qCWarning(KWIN_CORE) << "X11 capture protection initialization failed. DEEPIN-CAPTURE and a GLX pixmap-capable backend are required.";
+                m_x11Capture.reset();
+            }
+        }
     } else {
         QPoint pos(0, 0);
         for (Output *output : outputs) {
@@ -808,6 +817,7 @@ void Compositor::stop()
         removeSuperLayer(*it);
     }
 
+    m_x11Capture.reset();
     m_captureFrames.clear();
     m_cursorLayers.clear();
     m_prohibitActive = false;
@@ -1041,8 +1051,9 @@ void Compositor::composite(RenderLoop *renderLoop)
     superLayer->setOutputLayer(primaryLayer);
 
     auto ddeRestrict = waylandServer() ? waylandServer()->ddeRestrict() : nullptr;
-    const bool prohibitActive = waylandServer()
-        && ((ddeRestrict && ddeRestrict->prohibitScreencast()) || workspace()->hasAnyProhibitWindow());
+    const bool prohibitActive = (waylandServer() || hasX11Capture())
+        && ((ddeRestrict && ddeRestrict->prohibitScreencast())
+            || (hasX11Capture() && m_x11Capture->hasProtection()) || workspace()->hasAnyProhibitWindow());
     if (m_prohibitActive != prohibitActive) {
         m_prohibitActive = prohibitActive;
         invalidateCaptureFrames();
@@ -1083,7 +1094,13 @@ void Compositor::composite(RenderLoop *renderLoop)
                 && output->transform() == Output::Transform::Normal
                 && output->scale() == 1.0;
             const QRegion copyDamage = surfaceDamage;
-            const QRegion bufferDamage = surfaceDamage.united(repaint).intersected(superLayer->rect());
+            captureDamage = prepareCaptureFrame(output, copyDamage);
+            QRegion bufferDamage = surfaceDamage.united(repaint);
+            if (hasX11Capture() && !m_prohibitActive) {
+                // The first capture may need pixels the display back buffer has not retained.
+                bufferDamage += captureDamage;
+            }
+            bufferDamage &= superLayer->rect();
             primaryLayer->aboutToStartPainting(bufferDamage);
 
             // TODO: fixme
@@ -1091,7 +1108,6 @@ void Compositor::composite(RenderLoop *renderLoop)
                 surfaceDamage = bufferDamage;
             }
 
-            captureDamage = prepareCaptureFrame(output, copyDamage);
             paintPass(superLayer, &renderTarget, bufferDamage);
             primaryLayer->endFrame(bufferDamage, dlPartialDamage ? copyDamage : surfaceDamage);
         }
@@ -1104,7 +1120,7 @@ void Compositor::composite(RenderLoop *renderLoop)
         auto it = m_captureFrames.find(output);
         if (it != m_captureFrames.end()) {
             CaptureFrame &frame = it.value();
-            if (m_prohibitActive && frame.generation != m_captureGeneration) {
+            if ((m_prohibitActive || hasX11Capture()) && frame.generation != m_captureGeneration) {
                 RenderTarget target(frame.framebuffer.get());
                 const quint64 previousGeneration = effects->captureFrameGeneration();
                 const auto restoreGeneration = qScopeGuard([previousGeneration] {
@@ -1115,6 +1131,9 @@ void Compositor::composite(RenderLoop *renderLoop)
                 frame.generation = m_captureGeneration;
             }
             if (captureFrameForOutput(output)) {
+                if (hasX11Capture()) {
+                    m_x11Capture->publish(frame.framebuffer.get(), m_prohibitActive);
+                }
                 Q_EMIT captureFrameReady(output, captureDamage);
             }
         }
@@ -1201,6 +1220,21 @@ void Compositor::paintPass(RenderLayer *layer, RenderTarget *target, const QRegi
     }
 }
 
+bool Compositor::hasX11Capture() const
+{
+    return bool(m_x11Capture);
+}
+
+bool Compositor::isX11CaptureCurrent() const
+{
+    return !hasX11Capture() || m_x11Capture->isCurrent();
+}
+
+bool Compositor::isX11CaptureProtected(xcb_window_t window) const
+{
+    return hasX11Capture() && m_x11Capture->isProtected(window);
+}
+
 void Compositor::addCaptureClient(Output *output)
 {
     m_captureCounts[output] += 1;
@@ -1216,9 +1250,12 @@ void Compositor::removeCaptureClient(Output *output)
 
 std::shared_ptr<GLTexture> Compositor::captureFrameForOutput(Output *output) const
 {
+    if (!output && hasX11Capture() && !workspace()->outputs().isEmpty()) {
+        output = workspace()->outputs().constFirst();
+    }
     const auto it = m_captureFrames.constFind(output);
-    if (!waylandServer() || !output || it == m_captureFrames.constEnd() || it->generation != m_captureGeneration
-        || !it->texture || it->texture->size() != output->pixelSize()) {
+    if ((!waylandServer() && !hasX11Capture()) || !output || it == m_captureFrames.constEnd() || it->generation != m_captureGeneration
+        || !it->texture || it->texture->size() != (hasX11Capture() ? workspace()->geometry().size() : output->pixelSize())) {
         return nullptr;
     }
     return it->texture;
@@ -1234,9 +1271,10 @@ void Compositor::paintCaptureCursor(Output *output, RenderTarget *target)
 
 bool Compositor::needsCaptureFrame(Output *output) const
 {
-    return waylandServer()
-        && (m_captureCounts.value(output, 0) > 0 || (m_prohibitActive && m_backend->needsCaptureFrame())
-            || (effects && static_cast<EffectsHandlerImpl *>(effects)->isEffectActived(QStringLiteral("screenshot"))));
+    const bool screenshot = effects && static_cast<EffectsHandlerImpl *>(effects)->isEffectActived(QStringLiteral("screenshot"));
+    return (hasX11Capture() && (m_captureCounts.value(output, 0) > 0 || m_x11Capture->needsFrame(m_prohibitActive) || screenshot || (workspace()->getDebugPixmapState() & 1)))
+        || (waylandServer() && (m_captureCounts.value(output, 0) > 0
+                              || (m_prohibitActive && m_backend->needsCaptureFrame()) || screenshot));
 }
 
 void Compositor::invalidateCaptureFrames()
@@ -1250,14 +1288,14 @@ void Compositor::invalidateCaptureFrames()
 QRegion Compositor::prepareCaptureFrame(Output *output, const QRegion &region)
 {
     auto *server = waylandServer();
-    if (!server || !isOpenGLCompositing() || !needsCaptureFrame(output)) {
+    if ((!server && !hasX11Capture()) || !isOpenGLCompositing() || !needsCaptureFrame(output)) {
         m_captureFrames.remove(output);
         return {};
     }
 
     CaptureFrame &frame = m_captureFrames[output];
-    const QRect geometry = output->geometry();
-    const QSize size = output->pixelSize();
+    const QRect geometry = hasX11Capture() ? workspace()->geometry() : output->geometry();
+    const QSize size = hasX11Capture() ? geometry.size() : output->pixelSize();
     if (!frame.texture || frame.texture->size() != size) {
         frame.generation = 0;
         frame.texture = std::make_shared<GLTexture>(GL_RGBA8, size);
@@ -1269,13 +1307,14 @@ QRegion Compositor::prepareCaptureFrame(Output *output, const QRegion &region)
     }
 
     const QRegion paintRegion = frame.generation != m_captureGeneration
-        ? QRegion(geometry) : region.translated(geometry.topLeft()).intersected(geometry);
+        ? QRegion(geometry) : (hasX11Capture() ? region : region.translated(geometry.topLeft())).intersected(geometry);
     if (!m_prohibitActive || paintRegion.isEmpty()) {
         return paintRegion;
     }
 
-    auto *ddeRestrict = server->ddeRestrict();
-    const bool globalProhibit = ddeRestrict && ddeRestrict->prohibitScreencast();
+    auto *ddeRestrict = server ? server->ddeRestrict() : nullptr;
+    const bool globalProhibit = (ddeRestrict && ddeRestrict->prohibitScreencast())
+        || isX11CaptureProtected(kwinApp()->x11RootWindow());
     // A full security refresh must not retain pixels from an ordinary capture.
     if (frame.generation != m_captureGeneration) {
         GLFramebuffer::pushFramebuffer(frame.framebuffer.get());

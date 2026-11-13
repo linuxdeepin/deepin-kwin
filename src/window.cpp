@@ -1548,7 +1548,7 @@ void Window::minimize(bool avoid_animation)
     }
 
     // TODO: merge signal with s_minimized
-    Q_EMIT clientMinimized(this, !(avoid_animation || (kwinApp()->operationMode() == Application::OperationModeX11 && isProhibitScreenshotWindow())));
+    Q_EMIT clientMinimized(this, !avoid_animation);
     Q_EMIT minimizedChanged();
 }
 
@@ -1566,7 +1566,7 @@ void Window::unminimize(bool avoid_animation)
     doMinimize();
 
     updateWindowRules(Rules::Minimize);
-    Q_EMIT clientUnminimized(this, !(avoid_animation || (kwinApp()->operationMode() == Application::OperationModeX11 && isProhibitScreenshotWindow())));
+    Q_EMIT clientUnminimized(this, !avoid_animation);
     Q_EMIT minimizedChanged();
 }
 
@@ -5272,7 +5272,7 @@ void Window::destroyPlaceHolder()
 bool Window::isProhibitScreenshotWindow()
 {
     if (!waylandServer()) {
-        return false;
+        return Compositor::self() && Compositor::self()->isX11CaptureProtected(window());
     }
     auto dde_restrict = waylandServer()->ddeRestrict();
     if (!dde_restrict)

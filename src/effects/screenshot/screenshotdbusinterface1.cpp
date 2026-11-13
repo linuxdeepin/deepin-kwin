@@ -20,6 +20,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusReply>
 #include <QDir>
+#include <QPainter>
 #include <QTemporaryFile>
 #include <QtConcurrent>
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
@@ -27,16 +28,9 @@
 #else
 #include <private/qtx11extras_p.h>
 #endif
-#include <QDBusInterface>
-#include <QDBusReply>
-#include <QDBusConnectionInterface>
-#include <QPainter>
 
 #include <unistd.h>
 
-#define ProhibitScreenshotDBusService "com.deepin.prohibitscreenshot"
-#define ProhibitScreenshotDBusPath "/com/deepin/prohibitscreenshot"
-#define ProhibitScreenshotDBusInterface "deepin.prohibitscreenshot.interface"
 #define KWIN_BLACK_PIXMAP "kwin_screenshot_prohibit.jpg"
 namespace KWin
 {
@@ -531,21 +525,9 @@ ScreenShotDBusInterface1::~ScreenShotDBusInterface1()
     QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/Screenshot"));
 }
 
-
-void processSaveImage(QDBusMessage *mess,const QImage &img,ScreenShotEffect *effect)
-{
-     QDBusConnection::sessionBus().send(mess->createReply(saveTempImage(img)));
-    // QtConcurrent::run(
-    //             [](QDBusMessage *mess,const QImage &img,ScreenShotEffect *effect){
-    //             return QDBusConnection::sessionBus().send(mess->createReply(saveTempImage(img)));
-    // },mess,img,effect);
-}
-
 void ScreenShotDBusInterface1::sendReplyImage(const QImage &img)
 {
-    QDBusMessage pMessage = message();
-    processSaveImage(&pMessage,img,m_effect);
-    qDebug() << "------ ScreenShotEffect::sendReplyImage done";
+    QDBusConnection::sessionBus().send(message().createReply(saveTempImage(img)));
 }
 
 bool ScreenShotDBusInterface1::checkCall() const
@@ -664,9 +646,9 @@ void ScreenShotDBusInterface1::screenshotForWindowExtend(QDBusUnixFileDescriptor
         return;
     }
 
-     if (isProhibitScreenshot(winid)) {
-        sendReplyImage(getProhibitShotImage(QSize(window->width(), window->height())));
-        close(fileDescriptor);
+    if (isProhibitScreenshot(winid)) {
+        ScreenShotSinkPipe1 sink(this, fileDescriptor);
+        sink.flush(getProhibitShotImage(QSize(window->width(), window->height())));
         return;
     }
 

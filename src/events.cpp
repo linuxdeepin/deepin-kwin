@@ -38,6 +38,7 @@
 
 #include <QApplication>
 #include <QDBusInterface>
+#include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDebug>
 #include <QHoverEvent>
@@ -177,6 +178,14 @@ bool Workspace::workspaceEvent(xcb_generic_event_t *e)
     const uint8_t eventType = e->response_type & ~0x80;
 
     const xcb_window_t eventWindow = findEventWindow(e);
+    // Unmapped X windows can be remapped. Release protection when their X resource is destroyed.
+    if (kwinApp()->operationMode() == Application::OperationModeX11
+        && eventType == XCB_DESTROY_NOTIFY && !(e->response_type & 0x80)
+        && !findClient(Predicate::WindowMatch, eventWindow)) {
+        QDBusMessage message = QDBusMessage::createSignal("/KWin", "org.kde.KWin", "DestroyWindowChanged");
+        message << int(eventWindow);
+        QDBusConnection::sessionBus().send(message);
+    }
     if (eventWindow != XCB_WINDOW_NONE) {
         if (X11Window *window = findClient(Predicate::WindowMatch, eventWindow)) {
             if (window->windowEvent(e)) {

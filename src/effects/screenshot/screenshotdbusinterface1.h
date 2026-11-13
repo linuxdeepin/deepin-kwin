@@ -194,7 +194,6 @@ private:
     std::unique_ptr<ScreenShotSource1> m_source;
     QString m_blackPixmapPath;
     QString prohibitImagePath(int nWidth, int nHeight);
-    QImage m_prohibitShotImage;
 };
 
 } // namespace KWin

@@ -33,6 +33,7 @@ class RenderTarget;
 class WorkspaceScene;
 class Window;
 class X11Window;
+class X11Capture;
 class X11SyncManager;
 
 class KWIN_EXPORT Compositor : public QObject
@@ -98,6 +99,9 @@ public:
         return m_benchWindowNum > 0;
     }
 
+    bool hasX11Capture() const;
+    bool isX11CaptureCurrent() const;
+    bool isX11CaptureProtected(xcb_window_t window) const;
     void addCaptureClient(Output *output);
     void removeCaptureClient(Output *output);
     std::shared_ptr<GLTexture> captureFrameForOutput(Output *output) const;
@@ -266,6 +270,8 @@ private:
     QHash<RenderLoop *, RenderLayer *> m_superlayers;
     QHash<RenderLoop *, RenderLayer *> m_cursorLayers;
     QHash<Output *, int> m_captureCounts;
+    friend class X11Capture;
+    std::unique_ptr<X11Capture> m_x11Capture;
     QHash<Output *, CaptureFrame> m_captureFrames;
     quint64 m_captureGeneration = 1;
     bool m_prohibitActive = false;

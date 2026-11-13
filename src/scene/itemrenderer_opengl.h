@@ -54,10 +54,10 @@ public:
     void renderItem(Item *item, int mask, const QRegion &region, const WindowPaintData &data) override;
 
     ImageItem *createImageItem(Scene *scene, Item *parent = nullptr) override;
+    std::shared_ptr<GLTexture> prohibitLockTexture(const QSize &size);
     void renderProhibitMask(const QSize &size, const QMatrix4x4 &projection);
 
 private:
-    std::shared_ptr<GLTexture> prohibitLockTexture(const QSize &size);
     QVector4D modulate(float opacity, float brightness) const;
     void setBlendEnabled(bool enabled);
     void createRenderNode(Item *item, RenderContext *context);

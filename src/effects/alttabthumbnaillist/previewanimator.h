@@ -87,6 +87,7 @@ private:
     struct ClosingSnapshot
     {
         ~ClosingSnapshot();
+        bool canPaint() const;
         void capture(EffectWindow *target);
         void clear();
         void captureActiveShadowIfReady();

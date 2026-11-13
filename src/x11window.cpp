@@ -34,7 +34,6 @@
 #include "virtualdesktops.h"
 #include "wayland_server.h"
 #include "workspace.h"
-#include "utils/prohibitmask.h"
 #include "eventlog.h"
 #include <KDecoration2/DecoratedClient>
 #include <KDecoration2/Decoration>
@@ -358,7 +357,9 @@ void X11Window::releaseWindow(bool on_shutdown)
         Q_EMIT clientFinishUserMovedResized(this);
     }
     Q_EMIT windowClosed(this, del);
-    broadcastDbusDestroySignal(window());
+    if (kwinApp()->operationMode() != Application::OperationModeX11) {
+        broadcastDbusDestroySignal(window());
+    }
     workspace()->rulebook()->discardUsed(this, true); // Remove ForceTemporarily rules
     StackingUpdatesBlocker blocker(workspace());
     if (isInteractiveMoveResize()) {
@@ -1613,17 +1614,7 @@ void X11Window::doMinimize()
     updateVisibility();
     if (old_preview || hiddenPreview()) {
         if (isMinimized()) {
-            // 对于受保护窗口，立刻设置Iconic会导致受保护区域先于窗口消失，从而内容泄露。延迟设置它
-            if (kwinApp()->operationMode() == Application::OperationModeX11 && isProhibitScreenshotWindow()) {
-                QTimer::singleShot(500, this, [this]() {
-                    if (!isMinimized()) {
-                        return;
-                    }
-                    exportMappingState(XCB_ICCCM_WM_STATE_ICONIC);
-                });
-            } else {
-                exportMappingState(XCB_ICCCM_WM_STATE_ICONIC);
-            }
+            exportMappingState(XCB_ICCCM_WM_STATE_ICONIC);
         } else {
             exportMappingState(XCB_ICCCM_WM_STATE_NORMAL);
         }
@@ -4518,11 +4509,6 @@ void X11Window::maximize(MaximizeMode mode, bool animated)
         return;
     }
 
-    const bool protect = kwinApp()->operationMode() == Application::OperationModeX11 && isProhibitScreenshotWindow();
-    if (protect) {
-        animated = false;
-    }
-
     QRectF clientArea;
     if (isElectricBorderMaximizing()) {
         clientArea = workspace()->clientArea(MaximizeArea, this, Cursors::self()->mouse()->pos());
@@ -4604,10 +4590,6 @@ void X11Window::maximize(MaximizeMode mode, bool animated)
             // Modifying geometry of a tiled window
             updateQuickTileMode(QuickTileFlag::None); // Exit quick tile mode without restoring geometry
         }
-    }
-
-    if (protect) {
-        dbusRootWindowProtect(true);
     }
 
     switch (max_mode) {
@@ -4697,10 +4679,6 @@ void X11Window::maximize(MaximizeMode mode, bool animated)
     }
     default:
         break;
-    }
-
-    if (protect) {
-        dbusRootWindowProtect(false);
     }
 
     blockGeometryUpdates(false);
@@ -4828,19 +4806,10 @@ bool X11Window::doStartInteractiveMoveResize()
     QDBusConnection::sessionBus().send(message);
 
     if (kwinApp()->operationMode() == Application::OperationModeX11) {
-        if (isProhibitScreenshotWindow()) {
-            m_moveResizeProtecting = true;
-            dbusRootWindowProtect(true);
-        }
-
         bool has_grab = false;
         kwinApp()->updateXTime();
 
         if (workspace()->touchToMovingClientStatus()) {
-            if (m_moveResizeProtecting) {
-                m_moveResizeProtecting = false;
-                dbusRootWindowProtect(false);
-            }
             return true;
         }
         const xcb_grab_pointer_cookie_t cookie = xcb_grab_pointer_unchecked(kwinApp()->x11Connection(), false, frameId(),
@@ -4854,10 +4823,6 @@ bool X11Window::doStartInteractiveMoveResize()
             has_grab = move_resize_has_keyboard_grab = true;
         }
         if (!has_grab) { // at least one grab is necessary in order to be able to finish move/resize
-            if (m_moveResizeProtecting) {
-                m_moveResizeProtecting = false;
-                dbusRootWindowProtect(false);
-            }
             return false;
         }
     }
@@ -4878,11 +4843,6 @@ void X11Window::leaveInteractiveMoveResize()
         xcb_ungrab_pointer(kwinApp()->x11Connection(), xTime());
     }
     Window::leaveInteractiveMoveResize();
-
-    if (m_moveResizeProtecting) {
-        m_moveResizeProtecting = false;
-        dbusRootWindowProtect(false);
-    }
 }
 
 void X11Window::setSyncRequestState(bool pending, bool interactiveResize)
@@ -5102,7 +5062,7 @@ void X11Window::updateWindowPixmap()
 
 bool X11Window::isProhibitScreenshotWindow()
 {
-    if (waylandServer()) {
+    if (waylandServer() || (Compositor::self() && Compositor::self()->hasX11Capture())) {
         return Window::isProhibitScreenshotWindow();
     }
     return m_isProhibitScreenshotWindow;

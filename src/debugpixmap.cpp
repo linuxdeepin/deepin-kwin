@@ -7,6 +7,7 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 #include "debugpixmap.h"
+#include "composite.h"
 #include "window.h"
 #include "x11window.h"
 #include "unmanaged.h"
@@ -24,12 +25,25 @@
 namespace KWin
 {
 
+static void protectDebugImage(QImage &image, Window *window)
+{
+    auto *compositor = Compositor::self();
+    if (compositor && compositor->hasX11Capture()
+        && (!compositor->isX11CaptureCurrent()
+            || compositor->isX11CaptureProtected(kwinApp()->x11RootWindow())
+            || !window || window->isProhibitScreenshotWindow())) {
+        image.fill(QColor(0xD4, 0xD4, 0xD4));
+    }
+}
+
 void DebugPixmap::saveImageFromTexture(xcb_window_t winid, Window *w)
 {
     if (auto item = w->surfaceItem()) {
         if (SurfacePixmap *surfacePixmap = item->pixmap()) {
             if (GLTexture *texture = static_cast<OpenGLSurfaceTexture *>(surfacePixmap->texture())->texture()) {
-                texture->toImage().save(QString("/tmp/%1-fromTexture.png").arg(winid), "PNG", 100);
+                QImage image = texture->toImage();
+                protectDebugImage(image, w);
+                image.save(QString("/tmp/%1-fromTexture.png").arg(winid), "PNG", 100);
             }
         }
     }
@@ -66,6 +80,7 @@ void DebugPixmap::saveImageFromPixmap(xcb_window_t winid, Window *w)
                 err = NULL;
                 return;
             }
+            protectDebugImage(img, w);
             img.save(QString("/tmp/%1-fromPixmap.png").arg(winid), "PNG", 100);
             free(m_gi_reply);
         }
@@ -116,6 +131,11 @@ void DebugPixmap::saveImageFromXorg(xcb_window_t winid)
         err = NULL;
         return;
     }
+    Window *window = workspace()->findClient(Predicate::WindowMatch, winid);
+    if (!window) {
+        window = workspace()->findUnmanaged(winid);
+    }
+    protectDebugImage(img, window);
     img.save(QString("/tmp/%1-fromXorg.png").arg(winid), "PNG", 100);
     free(m_gi_reply);
     xcb_disconnect(connection);
@@ -125,8 +145,19 @@ void DebugPixmap::saveCompositePixmap()
 {
     QRect geometry = workspace()->geometry();
     QImage image = QImage(geometry.width(), geometry.height(), QImage::Format_RGBA8888);
-    glReadPixels(geometry.x(), geometry.y(), geometry.width(), geometry.height(), GL_RGBA,
-                         GL_UNSIGNED_BYTE, static_cast<GLvoid *>(image.bits()));
+    auto *compositor = Compositor::self();
+    if (compositor && compositor->hasX11Capture()) {
+        auto texture = compositor->captureFrameForOutput(nullptr);
+        if (texture) {
+            image = texture->toImage();
+        }
+        if (!texture || !compositor->isX11CaptureCurrent()) {
+            image.fill(QColor(0xD4, 0xD4, 0xD4));
+        }
+    } else {
+        glReadPixels(geometry.x(), geometry.y(), geometry.width(), geometry.height(), GL_RGBA,
+                     GL_UNSIGNED_BYTE, static_cast<GLvoid *>(image.bits()));
+    }
     image.save("/tmp/composite_screen.png", "PNG", 100);
 }
 

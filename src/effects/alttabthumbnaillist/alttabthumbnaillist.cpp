@@ -20,6 +20,15 @@ static void ensureResources()
 namespace KWin
 {
 
+bool shouldMaskAltTabWindow(EffectWindow *window)
+{
+    if (!EffectsHandler::captureFrameGeneration()) {
+        return false;
+    }
+    Window *client = window ? static_cast<EffectWindowImpl *>(window)->window() : nullptr;
+    return !client || client->isProhibitScreenshotWindow();
+}
+
 AltTabThumbnailListEffect::AltTabThumbnailListEffect()
     : m_thumbnailStrip(std::make_unique<ThumbnailStrip>())
     , m_previewAnimator(std::make_unique<PreviewAnimator>())

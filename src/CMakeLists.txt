@@ -55,6 +55,7 @@ target_sources(kwin PRIVATE
     colors/colordevice.cpp
     colors/colormanager.cpp
     composite.cpp
+    x11capture.cpp
     core/colorlut.cpp
     core/colorpipelinestage.cpp
     core/colortransformation.cpp

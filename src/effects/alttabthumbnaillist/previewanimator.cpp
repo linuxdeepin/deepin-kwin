@@ -442,7 +442,7 @@ bool PreviewAnimator::paint(EffectWindow *window, int mask, QRegion region, Wind
     };
     const bool drawOriginal = m_gather.running && track->gather.isValid();
     const bool previewHidden = track->from.opacity == 0 && track->to.opacity == 0;
-    const bool previewInSnapshot = m_state == State::Closing && m_snapshot.window == window && m_snapshot.texture;
+    const bool previewInSnapshot = m_state == State::Closing && m_snapshot.window == window && m_snapshot.canPaint();
     if (previewHidden || previewInSnapshot) {
         if (drawOriginal) {
             paintAt(gatheringWindow(*track), data);
@@ -521,7 +521,7 @@ PreviewAnimator::VisualState PreviewAnimator::sample(const WindowTrack &track, q
 
 void PreviewAnimator::paintClosingSnapshot(ScreenPaintData &data)
 {
-    if (m_state != State::Closing || !m_snapshot.window || !m_snapshot.texture) {
+    if (m_state != State::Closing || !m_snapshot.canPaint()) {
         return;
     }
 
@@ -577,6 +577,12 @@ PreviewAnimator::ClosingSnapshot::~ClosingSnapshot()
         shader.reset();
         effects->doneOpenGLContextCurrent();
     }
+}
+
+bool PreviewAnimator::ClosingSnapshot::canPaint() const
+{
+    // Protected capture must animate the live masked window at its scene layer.
+    return window && texture && !shouldMaskAltTabWindow(window);
 }
 
 void PreviewAnimator::ClosingSnapshot::capture(EffectWindow *target)

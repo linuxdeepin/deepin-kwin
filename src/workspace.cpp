@@ -70,7 +70,6 @@
 #include "composite.h"
 #include "windowstyle/windowstylemanager.h"
 #include "utils/dconfig_reader.h"
-#include "utils/prohibitmask.h"
 #include "debugpixmap.h"
 #include "ddedock_interface.h"
 
@@ -1538,13 +1537,6 @@ void Workspace::slotReconfigure()
 
 void Workspace::slotCurrentDesktopChanged(uint oldDesktop, uint newDesktop)
 {
-    const bool protect = kwinApp()->operationMode() == Application::OperationModeX11
-        && hasAnyProhibitWindow()
-        && !(effects && static_cast<EffectsHandlerImpl *>(effects)->isEffectActived(QStringLiteral("multitaskview")));
-    if (protect) {
-        dbusRootWindowProtect(true);
-    }
-
     closeActivePopup();
     ++block_focus;
     StackingUpdatesBlocker blocker(this);
@@ -1556,10 +1548,6 @@ void Workspace::slotCurrentDesktopChanged(uint oldDesktop, uint newDesktop)
     kwinApp()->config()->group("Workspace").writeEntry("CurrentDesktop", newDesktop);
     kwinApp()->config()->sync();
     Q_EMIT currentDesktopChanged(oldDesktop, m_moveResizeWindow);
-
-    if (protect) {
-        dbusRootWindowProtect(false);
-    }
 }
 
 // 判断系统是否存在受保护窗口（无论是否最小化/在其他桌面/效果是否激活）。
@@ -1570,7 +1558,7 @@ bool Workspace::hasAnyProhibitWindow()
             return true;
         }
     }
-    if (!waylandServer()) {
+    if (!waylandServer() && !(Compositor::self() && Compositor::self()->hasX11Capture())) {
         return false;
     }
     // Closing windows remain visible during their animation.
@@ -4790,6 +4778,9 @@ void Workspace::saveDebugPixmap(xcb_window_t winid)
     }
 
     setDebugPixmaState(0xff);
+    if (effects && Compositor::self() && Compositor::self()->hasX11Capture()) {
+        effects->addRepaintFull();
+    }
 }
 
 } // namespace
