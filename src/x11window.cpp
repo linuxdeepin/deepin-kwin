@@ -3858,6 +3858,47 @@ QSizeF X11Window::constrainClientSize(const QSizeF &size, SizeMode mode) const
     return QSizeF(w, h);
 }
 
+void X11Window::setScaleChangeLayoutGeneration(quint64 generation)
+{
+    m_scaleChangeLayoutGeneration = generation;
+}
+
+quint64 X11Window::scaleChangeLayoutGeneration() const
+{
+    return m_scaleChangeLayoutGeneration;
+}
+
+// An X11 window on Xwayland can be larger than its output's logical placement
+// area after a scale change (the client re-scales itself, and the logical size
+// is derived from native pixels / global scale). Snapping it to the placement
+// rects would move it to the neighbour; anchor it to its own output instead.
+bool X11Window::keepOnOutputIfTooLarge()
+{
+    const quint64 generation = workspace()->layoutGeneration();
+    if (generation == 0 || m_scaleChangeLayoutGeneration != generation) {
+        return false;
+    }
+    // Consume the marker for the first client event after the scale change;
+    // later resizes keep the normal placement behaviour.
+    m_scaleChangeLayoutGeneration = 0;
+
+    if (kwinApp()->operationMode() != Application::OperationModeXwayland || isSpecialWindow()
+        || isMaximized() || isFullScreen() || isShade()
+        || quickTileMode() != QuickTileMode(QuickTileFlag::None)) {
+        return false;
+    }
+    const Output *output = moveResizeOutput();
+    if (!output) {
+        return false;
+    }
+    const QRectF area = workspace()->clientArea(PlacementArea, this, output);
+    if (!area.isValid() || area.contains(moveResizeGeometry())) {
+        return false;
+    }
+    keepInArea(area, true);
+    return true;
+}
+
 /**
  * Gets the client's normal WM hints and reconfigures itself respectively.
  */
@@ -3897,7 +3938,7 @@ void X11Window::getWmNormalHints()
                     keepInArea(area);
                 }
                 QList<QRectF> rects = workspace()->clientPlacementRects(this);
-                if (rectsAreaCovers(rects, origClientGeometry)) {
+                if (rectsAreaCovers(rects, origClientGeometry) && !keepOnOutputIfTooLarge()) {
                     keepInRectsArea(rects);
                 }
             }
@@ -4110,7 +4151,7 @@ void X11Window::configureRequest(int value_mask, qreal rx, qreal ry, qreal rw, q
             && rectsAreaCovers(placementRects, origClientGeometry)) {
             if (keepAbove())
                 keepInArea(workspace()->clientArea(FullArea, this));
-            else
+            else if (!keepOnOutputIfTooLarge())
                 keepInRectsArea(placementRects);
         }
 
@@ -4152,7 +4193,7 @@ void X11Window::configureRequest(int value_mask, qreal rx, qreal ry, qreal rw, q
                     keepInArea(area);
                 }
                 QList<QRectF> placementRects = workspace()->clientPlacementRects(this);
-                if (rectsAreaCovers(placementRects, origClientGeometry)) {
+                if (rectsAreaCovers(placementRects, origClientGeometry) && !keepOnOutputIfTooLarge()) {
                     keepInRectsArea(placementRects);
                 }
             }
@@ -4412,6 +4453,10 @@ void X11Window::setFullscreenGeometryRestore(const QRectF &rect)
 
 void X11Window::moveResizeInternal(const QRectF &rect, MoveResizeMode mode, bool immediateResize)
 {
+    if (isInteractiveMoveResize()) {
+        // A user-driven move/resize ends the reaction to the scale change.
+        m_scaleChangeLayoutGeneration = 0;
+    }
     // Ok, the shading geometry stuff. Generally, code doesn't care about shaded geometry,
     // simply because there are too many places dealing with geometry. Those places
     // ignore shaded state and use normal geometry, which they usually should get

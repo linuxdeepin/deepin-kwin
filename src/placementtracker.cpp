@@ -90,7 +90,7 @@ void PlacementTracker::remove(Window *window)
     }
 }
 
-void PlacementTracker::restore(const QString &key)
+void PlacementTracker::restore(const QString &key, bool restoreX11Windows)
 {
     if (key == m_currentKey) {
         return;
@@ -101,6 +101,14 @@ void PlacementTracker::restore(const QString &key)
 
     inhibit();
     for (const auto window : std::as_const(m_savedWindows)) {
+        // An X11 client only knows pixels; a change that leaves the native pixel
+        // layout untouched (a compositor scale change, or outputs moved around)
+        // must not paste back a geometry remembered for another layout, which is
+        // typically the one where the window was still on the primary output.
+        if (!restoreX11Windows && qobject_cast<X11Window *>(window)) {
+            dataMap[window] = dataForWindow(window);
+            continue;
+        }
         const auto it = dataMap.find(window);
         if (it != dataMap.end()) {
             const WindowData &newData = it.value();

@@ -105,6 +105,9 @@ public:
     }
     xcb_window_t frameId() const override;
 
+    void setScaleChangeLayoutGeneration(quint64 generation);
+    quint64 scaleChangeLayoutGeneration() const;
+
     QRectF inputGeometry() const override;
 
     QPointF framePosToClientPos(const QPointF &point) const override;
@@ -413,6 +416,7 @@ private:
     void updateAllowedActions(bool force = false);
     QRect fullscreenMonitorsArea(NETFullscreenMonitors topology) const;
     void getWmNormalHints();
+    bool keepOnOutputIfTooLarge();
     void getMotifHints();
     void getIcons();
     void fetchName();
@@ -481,6 +485,9 @@ private:
     Xcb::Window m_client;
     Xcb::Window m_wrapper;
     Xcb::Window m_frame;
+    // Layout generation in which this window was last handled by the scale
+    // change path; consumed by keepOnOutputIfTooLarge().
+    quint64 m_scaleChangeLayoutGeneration = 0;
     // Restore geometries of an X11 window are kept in X pixels: the client only
     // knows those, so a scale change must not move them.
     QRect m_nativeGeometryRestore;

@@ -31,7 +31,7 @@ public:
     void add(Window *window);
     void remove(Window *window);
 
-    void restore(const QString &key);
+    void restore(const QString &key, bool restoreX11Windows);
     void init(const QString &key);
 
     void inhibit();

@@ -427,6 +427,10 @@ private:
     // Unsorted
 
 public:
+    // Generation of the current output layout; incremented when the layout
+    // hash changes. Windows remember the generation they were handled at.
+    quint64 layoutGeneration() const;
+
     // True when performing Workspace::updateClientArea().
     // The calls below are valid only in that case.
     bool inUpdateClientArea() const;
@@ -880,6 +884,9 @@ private:
     void fixPositionAfterCrash(xcb_window_t w, const xcb_get_geometry_reply_t *geom);
     void saveOldScreenSizes();
     bool hasOutputScaleChanged(const Output *output) const;
+    bool anyOutputScaleChanged() const;
+    bool isNativeLayoutUnchanged() const;
+    bool keepX11WindowOnOutput(X11Window *window);
     QRectF fitGeometryToArea(Window *window, const QRectF &geometry, const QRectF &area) const;
     QRectF shrinkGeometryToArea(Window *window, const QRectF &geometry, const QRectF &area) const;
     void constrainWindowOnScaleChange(Window *window);
@@ -1006,6 +1013,9 @@ private:
 
     QHash<const Output *, QRect> m_oldScreenGeometries;
     QHash<const Output *, qreal> m_oldOutputScales;
+    QString m_currentLayoutHash;
+    quint64 m_layoutGeneration = 0;
+    QHash<const Output *, QSize> m_oldOutputPixelSizes;
     // Windows whose geometry was remapped for an output scale change: the output
     // they keep and the area they have to fit. Only valid during desktopResized().
     struct ScaleChangePlacement
