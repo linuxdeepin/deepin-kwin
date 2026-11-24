@@ -79,6 +79,21 @@ public:
     }
 
     /**
+     * @brief Returns the index of a view.
+     * @param view View to locate.
+     * @return The view index, or -1 when the view is not in the set.
+     */
+    int index(const ScreenView *view) const
+    {
+        for (int i = 0; i < count(); ++i) {
+            if (m_views[size_t(i)].get() == view) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
      * @brief Tests whether the set holds no views.
      * @return True when empty.
      */
@@ -88,12 +103,40 @@ public:
     }
 
     /**
+     * @brief Returns the full rectangle of every screen in global coordinates.
+     * @return Screen rectangles in view order.
+     */
+    QVector<QRectF> screenRects() const
+    {
+        QVector<QRectF> out;
+        for (const std::unique_ptr<ScreenView> &owned : m_views) {
+            out.append(owned->model.layout().fullRect.translated(owned->model.origin()));
+        }
+        return out;
+    }
+
+    /**
      * @brief Returns the number of views.
      * @return View count.
      */
     int count() const
     {
         return int(m_views.size());
+    }
+
+    /**
+     * @brief Returns the view owning the unfinished pointer stroke.
+     * @return The pressed view, or nullptr when no view is pressed.
+     */
+    ScreenView *pressedView() const
+    {
+        for (const std::unique_ptr<ScreenView> &owned : m_views) {
+            if (owned->model.dragActive() || owned->model.barDragModel().isActive()
+                || owned->scene->hasPressedControl()) {
+                return owned.get();
+            }
+        }
+        return nullptr;
     }
 
     /**

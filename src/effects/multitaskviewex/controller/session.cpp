@@ -13,6 +13,7 @@
 #include "model/barpredicates.h"
 #include "model/keynav.h"
 #include "model/locksurface.h"
+#include "model/pointerrouting.h"
 #include "model/screenlayout.h"
 #include "model/slideplan.h"
 #include "model/wallpaperdata.h"
@@ -297,6 +298,13 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
                     }
                 }
             }
+        } else if (const int screen = dropScreenTarget(m_views.screenRects(), m_views.index(&view),
+                                                       pos + view.model.origin());
+                   screen >= 0) {
+            if (EffectScreen *droppedOn = m_views.at(screen)->model.screen()) {
+                effects->windowToScreen(view.model.draggedWindow(), droppedOn);
+                movedAway = true;
+            }
         }
         if (movedAway && view.model.draggedWindow()) {
             view.model.dropWindow(view.model.draggedWindow());
@@ -391,16 +399,6 @@ ScreenView *MultitaskViewExEffect::viewAtGlobal(const QPointF &globalPos) const
 {
     EffectScreen *screen = effects->screenAt(globalPos.toPoint());
     return screen ? m_views.find(screen) : nullptr;
-}
-
-ScreenView *MultitaskViewExEffect::viewWithActivePress() const
-{
-    for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
-        if (owned->model.dragActive() || owned->model.barDragModel().isActive() || owned->scene->hasPressedControl()) {
-            return owned.get();
-        }
-    }
-    return nullptr;
 }
 
 bool MultitaskViewExEffect::inDockArea(const QPointF &pos) const

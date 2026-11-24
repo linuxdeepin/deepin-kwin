@@ -15,6 +15,8 @@ set(multitaskviewex_SOURCES
     controller/windownavigator.cpp
     controller/windowroles.cpp
     model/scenemodel.cpp
+    model/pointerrouting.cpp
+    view/pointerrouter.cpp
     view/glscene.cpp
     view/barlayer.cpp
     view/outgoinglayer.cpp

@@ -74,6 +74,8 @@ add_test(NAME multitaskviewex_tst_session COMMAND tst_session -platform offscree
 add_executable(tst_multiscreen
     tst_multiscreen.cpp
     ${MTO_SRC}/model/scenemodel.cpp
+    ${MTO_SRC}/model/pointerrouting.cpp
+    ${MTO_SRC}/view/pointerrouter.cpp
     ${MTO_SRC}/view/glscene.cpp
     ${MTO_SRC}/view/barlayer.cpp
     ${MTO_SRC}/view/outgoinglayer.cpp

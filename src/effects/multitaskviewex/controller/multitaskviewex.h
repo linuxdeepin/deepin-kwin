@@ -165,7 +165,6 @@ private:
     void applyViewGeometry(ScreenView &view);
     QVector<ScreenView *> paintTargetViews(const QRectF &renderTargetRect) const;
     ScreenView *viewAtGlobal(const QPointF &globalPos) const;
-    ScreenView *viewWithActivePress() const;
     bool inDockArea(const QPointF &pos) const;
     void paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data) override;
     void windowInputMouseEvent(QEvent *event) override;

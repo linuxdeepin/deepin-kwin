@@ -17,6 +17,7 @@
 #include "view/glpaintrenderer.h"
 #include "view/imageprovider.h"
 #include "view/layers.h"
+#include "view/pointerrouter.h"
 #include "view/textutils.h"
 #include "view/windowcellcontrol.h"
 #include "view/windowpainttransform.h"
@@ -714,7 +715,20 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
     }
     const QPointF globalPos = static_cast<QMouseEvent *>(event)->pos();
     ScreenView *view = viewAtGlobal(globalPos);
+    PointerRouter router(m_views);
     if (!view) {
+        // A stroke stays owned by the screen it started on, so it has to survive the pointer
+        // leaving every screen instead of being dropped here.
+        switch (event->type()) {
+        case QEvent::MouseMove:
+            router.move(globalPos);
+            break;
+        case QEvent::MouseButtonRelease:
+            router.release(globalPos);
+            break;
+        default:
+            break;
+        }
         event->accept();
         return;
     }
@@ -735,7 +749,7 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
     }
     if (pointerBelongsToDock(view->model.dockAreas(), pos)) {
         if (event->type() == QEvent::MouseMove) {
-            if (ScreenView *pressView = viewWithActivePress()) {
+            if (ScreenView *pressView = m_views.pressedView()) {
                 const QPointF pressPos = globalPos - pressView->model.origin();
                 pressView->scene->dispatchMove(pressPos);
             }
@@ -747,7 +761,7 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
             m_dockPressButton = button;
             m_dockPressView = view;
         } else if (event->type() == QEvent::MouseButtonRelease) {
-            if (ScreenView *pressView = viewWithActivePress()) {
+            if (ScreenView *pressView = m_views.pressedView()) {
                 const QPointF pressPos = globalPos - pressView->model.origin();
                 if (pressView->model.dragActive()) {
                     pressView->scene->dispatchRelease(pressPos);
@@ -767,11 +781,11 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
         m_dockPressButton = Qt::NoButton;
         m_dockPressView = nullptr;
         finishBarDrag();
-        view->scene->dispatchPress(pos);
+        router.press(globalPos);
         event->accept();
         break;
     case QEvent::MouseMove: {
-        view->scene->dispatchMove(pos);
+        router.move(globalPos);
         const int cell = view->scene->windowCells()->cellAt(pos);
         if (cell != view->model.hoverCell()) {
             view->model.setHoverCell(cell);
@@ -781,7 +795,7 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
         break;
     }
     case QEvent::MouseButtonRelease:
-        view->scene->dispatchRelease(pos);
+        router.release(globalPos);
         event->accept();
         break;
     case QEvent::Wheel: {

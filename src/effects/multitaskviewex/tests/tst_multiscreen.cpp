@@ -5,8 +5,10 @@
 */
 
 #include "data/workspacebarmetrics.h"
+#include "model/pointerrouting.h"
 #include "model/screenlayout.h"
 #include "scene_state.h"
+#include "view/pointerrouter.h"
 #include "view/screenview.h"
 #include "view/screenviewset.h"
 
@@ -147,6 +149,7 @@ EffectWindow *firstOrLastOf(const ScreenView &view, bool last)
     return view.model.windows().isEmpty() ? nullptr : (last ? view.model.windows().last() : view.model.windows().first());
 }
 
+
 }
 
 class TestMultiScreen : public QObject
@@ -159,6 +162,9 @@ private Q_SLOTS:
     void keyboardNavigationIsPerScreen();
     void paintTargetsCoverRenderTargetIntersection();
     void sessionEnterExitIteratesAllViews();
+    void pointerScreenPinsTheActivePress();
+    void dropScreenTargetOnlyReportsAnotherScreen();
+    void dragToAnotherScreenKeepsRoutingToTheSourceScene();
 };
 
 void TestMultiScreen::addingScreenLeavesExistingViewsUntouched()
@@ -354,6 +360,85 @@ void TestMultiScreen::sessionEnterExitIteratesAllViews()
     QVERIFY(set.at(0)->scene->exitFinished());
     QVERIFY(set.at(1)->scene->exitFinished());
     QVERIFY(exitFinished());
+}
+
+void TestMultiScreen::pointerScreenPinsTheActivePress()
+{
+    const QVector<QRectF> rects{QRectF(0, 0, 1920, 1080), QRectF(1920, 0, 1920, 1080)};
+
+    QCOMPARE(pointerScreen(rects, -1, QPointF(2500, 300)), 1);
+    QCOMPARE(pointerScreen(rects, -1, QPointF(300, 300)), 0);
+    QCOMPARE(pointerScreen(rects, -1, QPointF(-40, 300)), -1);
+    QCOMPARE(pointerScreen(QVector<QRectF>(), -1, QPointF(10, 10)), -1);
+
+    QCOMPARE(pointerScreen(rects, 0, QPointF(2500, 300)), 0);
+    QCOMPARE(pointerScreen(rects, 1, QPointF(300, 300)), 1);
+    QCOMPARE(pointerScreen(rects, 0, QPointF(-40, 300)), 0);
+    QCOMPARE(pointerScreen(rects, 0, QPointF(9999, 9999)), 0);
+    QCOMPARE(pointerScreen(rects, 7, QPointF(2500, 300)), 1);
+}
+
+void TestMultiScreen::dropScreenTargetOnlyReportsAnotherScreen()
+{
+    const QVector<QRectF> rects{QRectF(0, 0, 1920, 1080), QRectF(1920, 0, 1920, 1080)};
+
+    QCOMPARE(dropScreenTarget(rects, 0, QPointF(2500, 300)), 1);
+    QCOMPARE(dropScreenTarget(rects, 1, QPointF(300, 300)), 0);
+    QCOMPARE(dropScreenTarget(rects, 0, QPointF(300, 300)), -1);
+    QCOMPARE(dropScreenTarget(rects, 1, QPointF(2500, 300)), -1);
+    QCOMPARE(dropScreenTarget(rects, 0, QPointF(-40, 300)), -1);
+    QCOMPARE(dropScreenTarget(QVector<QRectF>(), 0, QPointF(2500, 300)), -1);
+}
+
+void TestMultiScreen::dragToAnotherScreenKeepsRoutingToTheSourceScene()
+{
+    ScreenViewSet set;
+    ScreenView *a = set.ensure(screenKey(0xA000));
+    ScreenView *b = set.ensure(screenKey(0xB000));
+    a->model.syncScreen(QPointF(0, 0), QSizeF(1920, 1080),
+                        QRectF(0, 0, 1920, 1080), QRectF(0, 0, 1920, 1080), {});
+    b->model.syncScreen(QPointF(1920, 0), QSizeF(1920, 1080),
+                        QRectF(1920, 0, 1920, 1080), QRectF(1920, 0, 1920, 1080), {});
+    a->scene->setEntered(true);
+    b->scene->setEntered(true);
+    const QVector<QRectF> cells{QRectF(100, 400, 800, 300)};
+    a->model.syncCellItems(cells, 300.0);
+    a->scene->setGridScrollTarget(0.0);
+    a->scene->advance(600);
+
+    QSignalSpy startedSpy(a->scene->windowCells(), &WindowCellControl::cellDragStarted);
+    QSignalSpy movedSpy(a->scene->windowCells(), &WindowCellControl::cellDragMoved);
+    QSignalSpy finishedSpy(a->scene->windowCells(), &WindowCellControl::cellDragFinished);
+    QSignalSpy blankOnA(a->scene.get(), &GLScene::blankClicked);
+    QSignalSpy blankOnB(b->scene.get(), &GLScene::blankClicked);
+
+    const QPointF press = cells[0].center();
+    const QPointF over = QPointF(2520, 500);
+
+    PointerRouter router(set);
+    router.press(press);
+    router.move(over);
+
+    QCOMPARE(startedSpy.count(), 1);
+    QCOMPARE(movedSpy.count(), 1);
+    QCOMPARE(movedSpy.at(0).at(0).toPointF(), over - a->model.origin());
+    QVERIFY(!b->scene->hasPressedControl());
+    QVERIFY(!b->model.dragActive());
+    QCOMPARE(blankOnB.count(), 0);
+
+    router.release(over);
+
+    QCOMPARE(finishedSpy.count(), 1);
+    QCOMPARE(finishedSpy.at(0).at(0).toPointF(), over - a->model.origin());
+    QCOMPARE(blankOnA.count(), 0);
+    QCOMPARE(blankOnB.count(), 0);
+
+    QCOMPARE(set.index(a), 0);
+    QCOMPARE(set.index(b), 1);
+    QCOMPARE(set.index(nullptr), -1);
+    const QVector<QRectF> rects = set.screenRects();
+    QCOMPARE(dropScreenTarget(rects, set.index(a), over), 1);
+    QCOMPARE(dropScreenTarget(rects, set.index(b), over), -1);
 }
 
 QTEST_MAIN(TestMultiScreen)
