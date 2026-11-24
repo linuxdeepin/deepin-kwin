@@ -1,3 +1,12 @@
+kwin (4:6.1.60+scale) unstable; urgency=medium
+
+  * feat: Wayland 窗口 id 使用第 30 位作为标记位，客户端可直接区分 X11 与 Wayland 窗口
+  * Wayland 窗口 id 布局：第 30 位标记，第 16 到 29 位客户端编号，第 0 到 15 位 surface 编号
+  * createClientId() 将客户端编号限制在 1 到 0x3FFF，避免编号与标记位冲突
+  * clientmanagement 协议的 window_id 改用 uint32_t，与协议定义保持一致
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Tue, 24 Nov 2026 10:52:27 +0800
+
 kwin (4:6.1.59+scale) unstable; urgency=medium
 
   * fix(x11): keep windows on output on scale changes
