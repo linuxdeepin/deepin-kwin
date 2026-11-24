@@ -294,6 +294,28 @@ public:
 
     quint32 createWindowId(KWaylandServer::SurfaceInterface *surface);
 
+    /**
+     * 标记位：由 KWin 生成的 Wayland 窗口 id 第 30 位固定为 1。
+     *
+     * X11 的窗口 id 用 32 位存储，但只有低 29 位有效（bit 0 到 bit 28），
+     * 高 3 位（bit 29、30、31）保留为 0：xorg-server 的
+     * RESOURCE_AND_CLIENT_COUNT 定义为 29，客户端基址是客户端序号左移
+     * CLIENTOFFSET 位，资源号只占低 CLIENTOFFSET 位，因此 XID 最大为
+     * 0x1FFFFFFF。所以可以用第 30 位区分窗口来自 X11 还是 Wayland，
+     * 第 31 位保持为 0，保证 id 始终是正数。
+     */
+    static constexpr quint32 WaylandWindowIdFlag = 0x40000000u;
+
+    // 客户端编号的上限。id 的第 16 到 29 位存放客户端编号，第 30 位是标记位，
+    // 因此客户端编号可以使用 14 位，createClientId() 不会分配超过该值的编号。
+    // 生成的最大 id 为 0x7FFFFFFF，仍然是 int32_t 的正数。
+    static constexpr quint16 MaxClientId = 0x3FFF;
+
+    static bool isWaylandWindowId(quint32 id)
+    {
+        return id != 0 && (id & WaylandWindowIdFlag) != 0;
+    }
+
 Q_SIGNALS:
     void windowAdded(KWin::Window *);
     void windowRemoved(KWin::Window *);

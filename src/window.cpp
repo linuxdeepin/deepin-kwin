@@ -1189,7 +1189,8 @@ void Window::setDesktop(int desktop)
     setDesktops(desktops);
 
     QDBusMessage message = QDBusMessage::createSignal("/KWin", "org.kde.KWin", "ClientToDesktopStateChanged");
-    message << int(this->window()) << int(desktop);
+    // D-Bus 参数类型保持 int，传入的是窗口 id 的 32 位位模式。
+    message << static_cast<int32_t>(this->window()) << int(desktop);
     QDBusConnection::sessionBus().send(message);
 }
 
@@ -5164,10 +5165,11 @@ void Window::setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview)
         Q_EMIT triggerSplitPreview(this);
 }
 
-void Window::broadcastDbusDestroySignal(int pid)
+void Window::broadcastDbusDestroySignal(uint32_t pid)
 {
     QDBusMessage message = QDBusMessage::createSignal("/KWin", "org.kde.KWin", "DestroyWindowChanged");
-    message << pid;
+    // D-Bus 参数类型保持 int，传入的是窗口 id 的 32 位位模式。
+    message << static_cast<int32_t>(pid);
     QDBusConnection::sessionBus().send(message);
 }
 
@@ -5224,7 +5226,7 @@ bool Window::isProhibitScreenshotWindow()
         return false;
 
     auto protectedWindowIdLists = dde_restrict->protectedWindowIdLists();
-    if (protectedWindowIdLists.contains(window())) {
+    if (protectedWindowIdLists.contains(static_cast<int32_t>(window()))) {
         return true;
     }
     return false;

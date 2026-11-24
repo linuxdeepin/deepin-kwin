@@ -1521,7 +1521,7 @@ public:
     void createPlaceHolder();
     void destroyPlaceHolder();
 
-    void broadcastDbusDestroySignal(int pid);
+    void broadcastDbusDestroySignal(uint32_t pid);
 
     WindowRadius *windowRadiusObj() const;
     void updateWindowRadius(bool isForceUpdate = false);

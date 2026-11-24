@@ -509,7 +509,8 @@ void Workspace::updateWindowStates()
 void Workspace::slotClientMinimizeChanged(KWin::Window *window)
 {
     QDBusMessage message = QDBusMessage::createSignal("/KWin", "org.kde.KWin", "ClientMinimizeChanged");
-    message << int(window->window()) << bool(window->isMinimized());
+    // D-Bus 参数类型保持 int，传入的是窗口 id 的 32 位位模式。
+    message << static_cast<int32_t>(window->window()) << bool(window->isMinimized());
     QDBusConnection::sessionBus().send(message);
 }
 

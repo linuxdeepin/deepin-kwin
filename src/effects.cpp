@@ -1851,7 +1851,9 @@ bool EffectsHandlerImpl::prohibitScreenshot(qulonglong winid) const
     auto protectedWindowIdLists = dde_restrict->protectedWindowIdLists();
     if (winid) {
         for (int i = 0; i < protectedWindowIdLists.length(); i++) {
-            if (static_cast<qulonglong>(protectedWindowIdLists[i]) == winid)
+            // 窗口 id 的最高位是 Wayland 标记位，统一按 32 位无符号比较，
+            // 避免 int32_t 负数转 qulonglong 时被符号扩展。
+            if (static_cast<quint32>(winid) == static_cast<quint32>(protectedWindowIdLists[i]))
                 return true;
         }
         return false;

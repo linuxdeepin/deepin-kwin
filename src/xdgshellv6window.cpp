@@ -358,7 +358,7 @@ void XdgSurfaceV6Window::destroyWindow()
     auto dde_restrict = waylandServer()->ddeRestrict();
     if (dde_restrict) {
          auto protectedWindowIdLists = dde_restrict->protectedWindowIdLists();
-        if (protectedWindowIdLists.contains(window())) {
+        if (protectedWindowIdLists.contains(static_cast<int32_t>(window()))) {
             broadcastDbusDestroySignal(window());
         }
     }
