@@ -11,6 +11,7 @@
 #include "controller/wallpapermanager.h"
 #include "controller/windowroles.h"
 #include "model/elevationstate.h"
+#include "model/sessionlifecycle.h"
 #include "view/glscene.h"
 #include "view/screenview.h"
 #include "view/screenviewset.h"
@@ -270,7 +271,7 @@ private:
     bool m_running = false;
     bool m_hasKeyboardGrab = false;
     bool m_trimPending = false;
-    bool m_teardownPending = false;
+    SessionLifecycle m_session;
     bool m_consumeBackgroundPass = false;
     bool m_exitRequested = false;
     bool m_multitaskStatePublished = false;

@@ -318,6 +318,9 @@ void MultitaskViewExEffect::setRunning(bool run)
     }
     publishMultitaskState(run);
     if (run) {
+        // The views belong to this session from here on, so a release the previous session deferred
+        // must not run against them.
+        m_session.sessionStarted();
         m_captureWindows.clear();
         m_captureInputSuspended = false;
         syncViews();
@@ -352,7 +355,7 @@ void MultitaskViewExEffect::setRunning(bool run)
         }
         effects->setActiveFullScreenEffect(nullptr);
         effects->stopMouseInterception(this);
-        m_teardownPending = true;
+        m_session.requestTeardown();
         syncViews();
     }
     Q_EMIT stateChanged();
@@ -517,8 +520,7 @@ private:
 
 void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
 {
-    if (m_teardownPending) {
-        m_teardownPending = false;
+    if (m_session.takeTeardown(m_running)) {
         restoreWindowRoles();
         teardownSession();
     }

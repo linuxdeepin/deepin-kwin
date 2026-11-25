@@ -139,3 +139,11 @@ target_include_directories(tst_scene PRIVATE ${MTO_SRC})
 target_link_libraries(tst_scene PRIVATE Qt${QT_MAJOR_VERSION}::Core Qt${QT_MAJOR_VERSION}::Gui Qt${QT_MAJOR_VERSION}::Svg Qt${QT_MAJOR_VERSION}::Concurrent Qt${QT_MAJOR_VERSION}::Test PkgConfig::EPOXY kwinglutils)
 set_target_properties(tst_scene PROPERTIES AUTOMOC ON)
 add_test(NAME multitaskviewex_tst_scene COMMAND tst_scene -platform offscreen)
+
+add_executable(tst_sessionlifecycle
+    tst_sessionlifecycle.cpp
+)
+target_include_directories(tst_sessionlifecycle PRIVATE ${MTO_SRC})
+target_link_libraries(tst_sessionlifecycle PRIVATE Qt${QT_MAJOR_VERSION}::Core Qt${QT_MAJOR_VERSION}::Test)
+set_target_properties(tst_sessionlifecycle PROPERTIES AUTOMOC ON)
+add_test(NAME multitaskviewex_tst_sessionlifecycle COMMAND tst_sessionlifecycle)
