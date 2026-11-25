@@ -26,6 +26,7 @@
 #include "workspacemanager.h"
 
 #include "effects.h"
+#include "utils/prohibitmask.h"
 #include "virtualdesktops.h"
 #include "window.h"
 #include "workspace.h"
@@ -35,6 +36,7 @@
 
 #include <QDBusConnection>
 #include <QDBusInterface>
+#include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusReply>
@@ -191,6 +193,7 @@ void MultitaskViewExEffect::requestExit()
         return;
     }
     m_exitRequested = true;
+    publishMultitaskState(false);
     m_dockPressButton = Qt::NoButton;
     m_dockPressView = nullptr;
     elevateForExit();
@@ -215,6 +218,7 @@ void MultitaskViewExEffect::toggle()
         reconcileCaptureWindows();
     } else {
         m_exitRequested = true;
+        publishMultitaskState(false);
         elevateForExit();
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
             owned->scene->setEntered(false);
@@ -263,6 +267,33 @@ void MultitaskViewExEffect::stop()
     setRunning(false);
 }
 
+void MultitaskViewExEffect::publishMultitaskState(bool active)
+{
+    if (m_multitaskStatePublished == active) {
+        return;
+    }
+    m_multitaskStatePublished = active;
+
+    // The contract the classic multitaskview effect has always published: session-bus observers
+    // (dde-dock, dde-shell) rely on it to know whether the overview currently owns the screen.
+    QDBusMessage message = QDBusMessage::createSignal(QStringLiteral("/KWin"),
+                                                      QStringLiteral("org.kde.KWin"),
+                                                      QStringLiteral("MultitaskStateChanged"));
+    message << active;
+    QDBusConnection::sessionBus().send(message);
+
+    // The view covers every window, so the global X11 root-window protection has to follow it
+    // exactly like the classic effect does; otherwise displayjack keeps the root protected, or
+    // releases it, at the wrong moment.
+    if (active) {
+        if (workspace() && workspace()->hasAnyProhibitWindow()) {
+            dbusRootWindowProtect(true);
+        }
+    } else if (workspace() && protectionOpenedByKWin()) {
+        dbusRootWindowProtect(false);
+    }
+}
+
 void MultitaskViewExEffect::setRunning(bool run)
 {
     clearElevatedWindow();
@@ -285,6 +316,7 @@ void MultitaskViewExEffect::setRunning(bool run)
     } else {
         m_frameClock.stop();
     }
+    publishMultitaskState(run);
     if (run) {
         m_captureWindows.clear();
         m_captureInputSuspended = false;

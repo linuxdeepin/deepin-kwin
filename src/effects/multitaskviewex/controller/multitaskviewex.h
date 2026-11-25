@@ -154,6 +154,7 @@ Q_SIGNALS:
 private:
     WorkspaceModel *workspaces() const;
     void setRunning(bool run);
+    void publishMultitaskState(bool active);
     void requestExit();
     void elevateForExit();
     void clearElevatedWindow();
@@ -272,6 +273,7 @@ private:
     bool m_teardownPending = false;
     bool m_consumeBackgroundPass = false;
     bool m_exitRequested = false;
+    bool m_multitaskStatePublished = false;
     bool m_inSlideTransition = false;
     EffectWindow *m_selectedWindow = nullptr;
     ExitElevationState m_elevation;
