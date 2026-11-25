@@ -282,6 +282,9 @@ private:
     QList<ElectricBorder> m_borderActivate;
 
     QTimer m_hoverSwitchTimer;
+    // Repaint clock: the request in prePaintScreen can only sustain a frame that is already in
+    // flight, so an idle desktop would leave the view frozen once the enter animation settles.
+    QTimer m_frameClock;
     int m_hoverSwitchSlot = -1;
     QElapsedTimer m_addDesktopCooldown;
 };

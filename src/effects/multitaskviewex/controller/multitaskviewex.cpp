@@ -155,6 +155,14 @@ MultitaskViewExEffect::MultitaskViewExEffect()
     QTimer::singleShot(0, this, [this]() {
         warmWallpapers();
     });
+
+    // One repaint request per frame, driven from the event loop: the compositor is otherwise only
+    // woken by damage, and the overview produces none of its own.
+    m_frameClock.setTimerType(Qt::PreciseTimer);
+    m_frameClock.setInterval(1000 / 60);
+    connect(&m_frameClock, &QTimer::timeout, this, [this]() {
+        effects->addRepaintFull();
+    });
 }
 
 MultitaskViewExEffect::~MultitaskViewExEffect()
@@ -270,6 +278,13 @@ void MultitaskViewExEffect::setRunning(bool run)
         return;
     }
     m_running = run;
+    // Start the repaint clock here rather than in prePaintScreen: on an idle desktop no frame is
+    // being painted at all, so a request made from inside the paint pass would never be reached.
+    if (run) {
+        m_frameClock.start();
+    } else {
+        m_frameClock.stop();
+    }
     if (run) {
         m_captureWindows.clear();
         m_captureInputSuspended = false;
@@ -343,14 +358,12 @@ void MultitaskViewExEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono
             }
         }
     }
-    // The next frame is requested here, not in postPaintScreen: asking for a repaint while the
-    // screen is already being painted is what keeps an animation running at the refresh rate.
-    for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
-        if (owned->scene->needsFrame() || owned->model.barDragModel().isActive()) {
-            effects->addRepaintFull();
-            break;
-        }
-    }
+    // The view paints the whole screen itself, so every content change has to widen the frame to
+    // the full screen: the damaged region of a client now holds a scaled thumbnail somewhere else,
+    // and repainting only that region leaves every thumbnail stale. Asking here keeps the frames
+    // coming once one is in flight; m_frameClock covers the idle case, where nothing calls
+    // prePaintScreen at all.
+    effects->addRepaintFull();
     data.mask |= Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
     data.mask |= Effect::PAINT_SCREEN_BACKGROUND_FIRST;
     const auto &views = m_views.all();
