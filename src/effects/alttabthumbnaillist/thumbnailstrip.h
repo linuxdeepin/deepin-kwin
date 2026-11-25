@@ -46,12 +46,7 @@ public:
     EffectWindow *hit(const QPoint &point) const;
     /** @brief 返回缩略图条当前占用的屏幕区域，用于局部重绘。 */
     QRect repaintArea() const;
-    /**
-     * @brief 绘制缩略图条，并将昂贵的离屏捕获限制在单帧预算内。
-     *
-     * 选中项优先刷新，后台项只在首次缺少缓存时按预算逐帧生成；已存在的
-     * 后台缓存即使收到 damage 也继续绘制旧内容，避免普通窗口持续重绘拖慢切换器。
-     */
+    /** @brief 刷新有变化的可见缩略图，并绘制缩略图条。 */
     void paint(ScreenPaintData &data);
 
 private:
@@ -60,7 +55,7 @@ private:
     {
         void release();
         void ensureContent();
-        void capture(std::chrono::steady_clock::time_point now);
+        void capture();
         void rebuildDecoration();
 
         QPointer<EffectWindow> window;
@@ -68,8 +63,6 @@ private:
         QRect thumbnail;
         bool dirty = true;
         bool decorationDirty = false;
-        bool needsCapture = true; // 首次显示、缓存释放或尺寸变化；后台项也要刷新。
-        std::chrono::steady_clock::time_point lastCapture;
         std::unique_ptr<GLFramebuffer> fbo;
         std::unique_ptr<GLTexture> content;
         std::unique_ptr<GLTexture> decoration;
@@ -95,7 +88,7 @@ private:
     void setStripUniforms(GLShader *shader, const QRect &rect) const;
     void select();
 
-    /** @brief 将一个窗口捕获到缩略图 FBO；选中项可绕过后台预算。 */
+    /** @brief 将一个窗口捕获到缩略图 FBO。 */
     void refresh(Item &item);
     /** @brief 创建窗口内容底部圆角所需的单象限 alpha 遮罩。 */
     void ensureScissorMask();
@@ -123,7 +116,6 @@ private:
     qreal m_fromOpacity = 0;
     qreal m_toOpacity = 0;
     qreal m_opacity = 0;
-    bool m_backgroundCaptureAvailable = false;
     bool m_layoutDirty = false;
     std::unique_ptr<GLShader> m_clip;
     std::unique_ptr<GLShader> m_scissor;

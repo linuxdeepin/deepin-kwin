@@ -24,7 +24,6 @@ namespace KWin
 namespace
 {
 constexpr auto SwitcherDuration = std::chrono::milliseconds(300);
-constexpr auto ThumbnailCaptureInterval = std::chrono::milliseconds(40);
 constexpr int THUMBNAIL_HEIGHT = 118;
 constexpr int THUMBNAIL_HOVER_WIDTH = 4;
 constexpr int THUMBNAIL_HOVER_MARGIN = 7;
@@ -137,7 +136,6 @@ void ThumbnailStrip::hideImmediately()
 
 void ThumbnailStrip::advance(std::chrono::milliseconds time)
 {
-    m_backgroundCaptureAvailable = true;
     m_animation.advance(time);
     m_scrollAnimation.advance(time);
     m_selectAnimation.advance(time);
@@ -184,10 +182,15 @@ int ThumbnailStrip::offset() const
 
 void ThumbnailStrip::dirty(EffectWindow *window)
 {
+    bool repaint = false;
     for (Item &item : m_items) {
         if (!window || item.window == window) {
+            repaint |= !item.dirty && item.frame.intersects(m_visible);
             item.dirty = true;
         }
+    }
+    if (active() && repaint) {
+        effects->addRepaint(repaintArea());
     }
 
     if (!window) {
@@ -202,7 +205,6 @@ void ThumbnailStrip::geometryChanged(EffectWindow *window, bool resized)
         return;
     }
 
-    item->needsCapture = true;
     item->dirty = true;
     if (!active()) {
         m_layoutDirty |= resized;
@@ -277,25 +279,13 @@ void ThumbnailStrip::paint(ScreenPaintData &data)
 
     drawSelection(data);
 
-    Item *selected = findItem(m_selected);
-    if (selected && selected->frame.intersects(m_visible)) {
-        if (m_state != State::Disappearing) {
-            refresh(*selected);
-        }
-        drawItem(data, *selected);
-    }
-
     for (Item &item : m_items) {
-        if (&item == selected) {
-            continue;
-        }
-
         if (!item.frame.intersects(m_visible)) {
             item.release();
             continue;
         }
 
-        if (m_state != State::Disappearing && (item.needsCapture || item.decorationDirty)) {
+        if (m_state != State::Disappearing && (item.dirty || item.decorationDirty)) {
             refresh(item);
         }
 
@@ -339,9 +329,7 @@ void ThumbnailStrip::rebuildItems(const EffectWindowList &windows)
             continue;
         }
         if (Item *cached = cachedItems.take(window)) {
-            Item &item = items.emplace_back(std::move(*cached));
-            // 窗口仍在列表中，补刷此前延后的后台内容。
-            item.needsCapture |= item.dirty;
+            items.emplace_back(std::move(*cached));
             --remaining;
         } else {
             items.emplace_back().window = window;
@@ -365,7 +353,7 @@ void ThumbnailStrip::rebuildItems(const EffectWindowList &windows)
 bool ThumbnailStrip::hasPendingCapture() const
 {
     return m_state != State::Hidden && m_state != State::Disappearing && std::any_of(m_items.cbegin(), m_items.cend(), [this](const Item &item) {
-               return item.frame.intersects(m_visible) && !item.thumbnail.isEmpty() && item.needsCapture;
+               return item.dirty && item.window && !item.thumbnail.isEmpty() && item.frame.intersects(m_visible);
            });
 }
 
@@ -441,7 +429,6 @@ void ThumbnailStrip::updateItemGeometries()
 
         if (item.thumbnail.size() != QSize(width, contentHeight)) {
             item.decorationDirty = true;
-            item.needsCapture = true;
             item.dirty = true;
         }
         item.frame = {x, 0, width, scale(THUMBNAIL_TITLE_HEIGHT) + imageHeight};
@@ -533,23 +520,8 @@ void ThumbnailStrip::refresh(Item &item)
         item.decorationDirty = false;
     }
 
-    if (item.window != m_selected && !item.needsCapture) {
-        return;
-    }
     if (!item.dirty && item.content && item.content->size() == item.thumbnail.size()) {
         return;
-    }
-
-    const auto now = std::chrono::steady_clock::now();
-    // 持续 damage 的窗口按时间节流；选中项不消耗每帧唯一的后台捕获机会。
-    if (!item.needsCapture && now - item.lastCapture < ThumbnailCaptureInterval) {
-        return;
-    }
-    if (item.window != m_selected) {
-        if (!m_backgroundCaptureAvailable) {
-            return;
-        }
-        m_backgroundCaptureAvailable = false;
     }
 
     item.ensureContent();
@@ -557,7 +529,7 @@ void ThumbnailStrip::refresh(Item &item)
         item.release();
         return;
     }
-    item.capture(now);
+    item.capture();
 }
 
 void ThumbnailStrip::Item::release()
@@ -565,7 +537,6 @@ void ThumbnailStrip::Item::release()
     fbo.reset();
     content.reset();
     decoration.reset();
-    needsCapture = true;
     dirty = true;
 }
 
@@ -580,14 +551,13 @@ void ThumbnailStrip::Item::ensureContent()
     }
 }
 
-void ThumbnailStrip::Item::capture(std::chrono::steady_clock::time_point now)
+void ThumbnailStrip::Item::capture()
 {
     const QRectF geometry = window->frameGeometry();
     if (!geometry.isValid()) {
         return;
     }
 
-    lastCapture = now;
     GLFramebuffer::pushFramebuffer(fbo.get());
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -601,7 +571,6 @@ void ThumbnailStrip::Item::capture(std::chrono::steady_clock::time_point now)
     windowItem->setTransform(originalTransform);
     GLFramebuffer::popFramebuffer();
     dirty = false;
-    needsCapture = false;
 }
 
 void ThumbnailStrip::Item::rebuildDecoration()
