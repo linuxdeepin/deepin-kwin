@@ -66,6 +66,7 @@ namespace
 {
 constexpr qreal kWindowInfoBottomCenterOffset = 40.0;
 constexpr qint64 kAddDesktopCooldownMs = 200;
+constexpr int kKeyboardGrabMaxRetries = 10;
 
 bool hasRetiringItems(const QVector<WindowItem> &items)
 {
@@ -340,10 +341,12 @@ void MultitaskViewExEffect::setRunning(bool run)
         reconcileCaptureWindows();
         if (!m_captureInputSuspended) {
             effects->startMouseInterception(this, Qt::PointingHandCursor);
-            m_hasKeyboardGrab = effects->grabKeyboard(this);
+            tryGrabKeyboard();
         }
     } else {
         m_exitRequested = false;
+        m_keyboardGrabRetryTimer.stop();
+        m_keyboardGrabRetries = 0;
         m_captureWindows.clear();
         m_captureInputSuspended = false;
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
@@ -360,6 +363,42 @@ void MultitaskViewExEffect::setRunning(bool run)
     }
     Q_EMIT stateChanged();
     effects->addRepaintFull();
+}
+
+void MultitaskViewExEffect::tryGrabKeyboard()
+{
+    if (m_hasKeyboardGrab || !m_running || m_captureInputSuspended || sessionLocked()) {
+        m_keyboardGrabRetryTimer.stop();
+        m_keyboardGrabRetries = 0;
+        return;
+    }
+
+    const bool retrying = m_keyboardGrabRetryTimer.isActive();
+    if (retrying) {
+        ++m_keyboardGrabRetries;
+    }
+
+    m_hasKeyboardGrab = effects->grabKeyboard(this);
+    if (m_hasKeyboardGrab) {
+        if (retrying) {
+            qCInfo(KWIN_MTVEX) << "Keyboard grab recovered";
+        }
+        m_keyboardGrabRetryTimer.stop();
+        m_keyboardGrabRetries = 0;
+        return;
+    }
+
+    if (m_keyboardGrabRetries >= kKeyboardGrabMaxRetries) {
+        m_keyboardGrabRetryTimer.stop();
+        m_keyboardGrabRetries = 0;
+        qCWarning(KWIN_MTVEX) << "Giving up keyboard grab after" << kKeyboardGrabMaxRetries << "retries";
+        return;
+    }
+
+    if (!retrying) {
+        qCWarning(KWIN_MTVEX) << "Failed to grab keyboard; retrying";
+        m_keyboardGrabRetryTimer.start();
+    }
 }
 
 void MultitaskViewExEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime)

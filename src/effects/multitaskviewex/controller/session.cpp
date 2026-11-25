@@ -62,6 +62,7 @@ namespace KWin
 namespace
 {
 constexpr qreal kWindowInfoCanvasMargin = 8.0;
+constexpr int kKeyboardGrabRetryMs = 100;
 }
 
 void MultitaskViewExEffect::wireGlobalTimers()
@@ -72,6 +73,8 @@ void MultitaskViewExEffect::wireGlobalTimers()
         });
     }
     m_hoverSwitchTimer.setSingleShot(true);
+    m_keyboardGrabRetryTimer.setInterval(kKeyboardGrabRetryMs);
+    connect(&m_keyboardGrabRetryTimer, &QTimer::timeout, this, &MultitaskViewExEffect::tryGrabKeyboard);
     connect(&m_hoverSwitchTimer, &QTimer::timeout, this, [this]() {
         const int slot = m_hoverSwitchSlot;
         m_hoverSwitchSlot = -1;
@@ -806,6 +809,8 @@ void MultitaskViewExEffect::reconcileCaptureWindows()
 void MultitaskViewExEffect::suspendViewInputForCapture()
 {
     m_captureInputSuspended = true;
+    m_keyboardGrabRetryTimer.stop();
+    m_keyboardGrabRetries = 0;
     if (m_hasKeyboardGrab) {
         effects->ungrabKeyboard();
         m_hasKeyboardGrab = false;
@@ -825,7 +830,7 @@ void MultitaskViewExEffect::resumeViewInputAfterCapture()
 {
     m_captureInputSuspended = false;
     effects->startMouseInterception(this, Qt::PointingHandCursor);
-    m_hasKeyboardGrab = effects->grabKeyboard(this);
+    tryGrabKeyboard();
     effects->addRepaintFull();
 }
 

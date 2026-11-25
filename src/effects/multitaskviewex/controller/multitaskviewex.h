@@ -156,6 +156,7 @@ private:
     WorkspaceModel *workspaces() const;
     void setRunning(bool run);
     void publishMultitaskState(bool active);
+    void tryGrabKeyboard();
     void requestExit();
     void elevateForExit();
     void clearElevatedWindow();
@@ -288,7 +289,9 @@ private:
     // Repaint clock: the request in prePaintScreen can only sustain a frame that is already in
     // flight, so an idle desktop would leave the view frozen once the enter animation settles.
     QTimer m_frameClock;
+    QTimer m_keyboardGrabRetryTimer;
     int m_hoverSwitchSlot = -1;
+    int m_keyboardGrabRetries = 0;
     QElapsedTimer m_addDesktopCooldown;
 };
 
