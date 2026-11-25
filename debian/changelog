@@ -1,3 +1,9 @@
+kwin (4:6.1.63) unstable; urgency=medium
+
+  * fix: make the v20 interface build again
+
+ -- justforlxz <justforlxz@gmail.com>  Wed, 25 Nov 2026 18:49:40 +0800
+
 kwin (4:6.1.62) unstable; urgency=medium
 
   * fix: drop the root window protection calls
