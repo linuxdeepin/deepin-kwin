@@ -177,13 +177,14 @@ void PreviewAnimator::syncWindows(const EffectWindowList &windows)
     if (m_state == State::Closing) {
         return;
     }
-    std::erase_if(m_windows, [&](const WindowTrack &track) {
-        if (windows.contains(track.window)) {
-            return false;
+    for (auto it = m_windows.begin(); it != m_windows.end();) {
+        if (windows.contains(it->window)) {
+            ++it;
+            continue;
         }
-        restore(track);
-        return true;
-    });
+        restore(*it);
+        it = m_windows.erase(it);
+    }
     for (EffectWindow *window : windows) {
         if (!find(window)) {
             addWindow(window);

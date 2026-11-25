@@ -13,6 +13,7 @@
 #include <QHash>
 #include <QImage>
 #include <QPainter>
+#include <QtMath>
 #include <QVector2D>
 
 #include <algorithm>

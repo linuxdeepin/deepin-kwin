@@ -298,7 +298,11 @@ QVector<X11MirrorModeLayout::CrtcState> X11MirrorModeLayout::deserialize(const Q
         state.mode = fields.at(1).toUInt();
         state.rotation = fields.at(2).toUShort();
         state.geometry = QRect(fields.at(3).toInt(), fields.at(4).toInt(), fields.at(5).toInt(), fields.at(6).toInt());
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+        const QStringList outputs = fields.at(7).split(QLatin1Char(';'), QString::SkipEmptyParts);
+#else
         const QStringList outputs = fields.at(7).split(QLatin1Char(';'), Qt::SkipEmptyParts);
+#endif
         state.outputs.reserve(outputs.size());
         for (const QString &output : outputs) {
             state.outputs.append(output.toUInt());
