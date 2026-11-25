@@ -388,6 +388,19 @@ public:
         }
 #endif
 
+        switch (event->type()) {
+        case QEvent::KeyPress:
+            if (input()->shortcuts()->processKey(event->modifiersRelevantForGlobalShortcuts(), event->key())) {
+                return true;
+            }
+            break;
+        case QEvent::KeyRelease:
+            input()->shortcuts()->processKeyRelease(event->modifiersRelevantForGlobalShortcuts(), event->key());
+            break;
+        default:
+            break;
+        }
+
         // continue normal processing
         input()->keyboard()->update();
         auto seat = waylandServer()->seat();
