@@ -1,3 +1,17 @@
+kwin (4:6.1.62) unstable; urgency=medium
+
+  * fix: drop the root window protection calls
+  * fix: retry keyboard grab when the multitask view opens
+  * fix(multitaskviewex): 重开视图时丢弃上一轮排队的释放
+  * fix(multitaskviewex): publish MultitaskStateChanged and the root window protection
+  * fix(multitaskviewex): keep the whole screen repainting while the view is open
+  * fix(multitaskviewex): keep a pointer stroke on the screen it started on
+  * feat: 为 X11 采集提供按层级防截屏画面
+  * fix: Refresh visible Alt+Tab thumbnails when windows change
+  * fix: emit currentChanged when the current desktop changes identity
+
+ -- justforlxz <justforlxz@gmail.com>  Wed, 25 Nov 2026 17:15:19 +0800
+
 kwin (4:6.1.61) unstable; urgency=medium
 
   * docs: add the local build runtime skill
