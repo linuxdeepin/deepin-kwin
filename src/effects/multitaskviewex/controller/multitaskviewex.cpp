@@ -26,7 +26,6 @@
 #include "workspacemanager.h"
 
 #include "effects.h"
-#include "utils/prohibitmask.h"
 #include "virtualdesktops.h"
 #include "window.h"
 #include "workspace.h"
@@ -282,17 +281,6 @@ void MultitaskViewExEffect::publishMultitaskState(bool active)
                                                       QStringLiteral("MultitaskStateChanged"));
     message << active;
     QDBusConnection::sessionBus().send(message);
-
-    // The view covers every window, so the global X11 root-window protection has to follow it
-    // exactly like the classic effect does; otherwise displayjack keeps the root protected, or
-    // releases it, at the wrong moment.
-    if (active) {
-        if (workspace() && workspace()->hasAnyProhibitWindow()) {
-            dbusRootWindowProtect(true);
-        }
-    } else if (workspace() && protectionOpenedByKWin()) {
-        dbusRootWindowProtect(false);
-    }
 }
 
 void MultitaskViewExEffect::setRunning(bool run)
