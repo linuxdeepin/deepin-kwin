@@ -88,6 +88,6 @@
 
 - 编译见仓库 `.agents/skills/build-spec/SKILL.md`。
 - 单测入口 `tests/`（`ctest` 或直接运行 `tst_*`）：
-  - 纯逻辑目标 `tst_animation` / `tst_bardragmodel` / `tst_windowgrid` / `tst_wallpaperdata` / `tst_scenemodel` / `tst_session` / `tst_baritem` 只链 Qt Core(/Gui)，不链 kwinglutils/kwineffects —— 证明 model/anim 可脱离合成器纯单测。
+  - 纯逻辑目标 `tst_animation` / `tst_bardragmodel` / `tst_workspacemodel` / `tst_windowgrid` / `tst_wallpaperdata` / `tst_scenemodel` / `tst_session` / `tst_baritem` 只链 Qt Core(/Gui)，不链 kwinglutils/kwineffects —— 证明 model/anim 可脱离合成器纯单测。
   - `tst_scene` / `tst_multiscreen` 覆盖 Scene + 控件（链 Gui / epoxy / kwinglutils）。
   - `tests/scene_model_state.h` 是模型域测试契约层（快照合并/差异断言）；`tests/scene_state.h` 在其上补控件输入瞬态键。

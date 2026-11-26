@@ -35,6 +35,15 @@ target_link_libraries(tst_bardragmodel PRIVATE Qt${QT_MAJOR_VERSION}::Core Qt${Q
 set_target_properties(tst_bardragmodel PROPERTIES AUTOMOC ON)
 add_test(NAME multitaskviewex_tst_bardragmodel COMMAND tst_bardragmodel)
 
+add_executable(tst_workspacemodel
+    tst_workspacemodel.cpp
+    ${MTO_SRC}/data/workspacemodel.cpp
+)
+target_include_directories(tst_workspacemodel PRIVATE ${MTO_SRC})
+target_link_libraries(tst_workspacemodel PRIVATE Qt${QT_MAJOR_VERSION}::Core Qt${QT_MAJOR_VERSION}::Test)
+set_target_properties(tst_workspacemodel PROPERTIES AUTOMOC ON)
+add_test(NAME multitaskviewex_tst_workspacemodel COMMAND tst_workspacemodel)
+
 add_executable(tst_baritem
     tst_baritem.cpp
     ${MTO_SRC}/animation/animation.cpp

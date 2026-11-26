@@ -78,10 +78,13 @@ void WorkspaceModel::setCurrent(const QString &id)
 void WorkspaceModel::setNum(const QString &id, int num)
 {
     const int row = indexOfId(id);
-    if (row < 0 || m_workspaces.at(row).num == num) {
+    if (row < 0) {
         return;
     }
     m_workspaces[row].num = num;
+    if (m_currentId == id) {
+        m_currentNumber = num;
+    }
 }
 
 }

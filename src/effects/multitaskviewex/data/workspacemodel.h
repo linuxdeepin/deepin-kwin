@@ -66,6 +66,10 @@ public:
 
     /**
      * @brief Sets the desktop number of a workspace.
+     *
+     * When the workspace is the current one, the cached current desktop number
+     * is updated as well.
+     *
      * @param id Workspace id.
      * @param num New desktop number.
      */
