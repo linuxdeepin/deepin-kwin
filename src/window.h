@@ -1069,7 +1069,11 @@ public:
      * false for Normal, Dialog, Utility and Menu (and Toolbar??? - not yet) TODO
      */
     bool isSpecialWindow() const;
-    void sendToOutput(Output *output);
+    enum class OutputPositioning {
+        CenterRelative,
+        TopLeftRelative,
+    };
+    void sendToOutput(Output *output, OutputPositioning positioning = OutputPositioning::CenterRelative);
     const QKeySequence &shortcut() const
     {
         return _shortcut;

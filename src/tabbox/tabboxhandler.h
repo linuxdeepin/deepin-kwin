@@ -205,6 +205,7 @@ public:
      */
     virtual QWeakPointer<TabBoxClient> desktopClient() const = 0;
     bool includesDesktop(bool noWindows) const;
+    bool moveWindowToFocus() const;
     /**
      * Activates the currently selected client and closes the TabBox.
      */
@@ -347,6 +348,7 @@ Q_SIGNALS:
 private Q_SLOTS:
     void initHighlightWindows();
     void updateIncludingDesktop(const QString &key);
+    void updateMoveWindowToFocus(const QString &key);
 
 private:
     friend class TabBoxHandlerPrivate;

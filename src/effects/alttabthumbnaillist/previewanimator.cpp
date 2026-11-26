@@ -300,6 +300,7 @@ void PreviewAnimator::close()
         return;
     }
 
+    m_gather.running = false;
     freeze();
 
     for (WindowTrack &track : m_windows) {
@@ -596,7 +597,7 @@ void PreviewAnimator::ClosingSnapshot::capture(EffectWindow *target)
     const QRectF frameGeometry = target->frameGeometry();
     const bool coversScreen = target->screen()
         && frameGeometry.toAlignedRect() == target->screen()->geometry();
-    if (!target->isMinimized() && !target->isFullScreen() && !coversScreen) {
+    if (!target->isMinimized() && !target->isFullScreen()) {
         return;
     }
 

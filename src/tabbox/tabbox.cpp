@@ -16,6 +16,7 @@
 #include "tabbox/clientmodel.h"
 #include "tabbox/desktopchain.h"
 #include "tabbox/desktopmodel.h"
+#include "tabbox/switchermoverestore.h"
 #include "tabbox/tabbox_logging.h"
 #include "tabbox/tabboxconfig.h"
 #include "tabbox/x11_filter.h"
@@ -1513,6 +1514,10 @@ void TabBox::close(bool abort)
 void TabBox::accept(bool closeTabBox)
 {
     Window *c = currentClient();
+    if (c) {
+        restoreSwitcherMovedWindow(c);
+        moveWindowToFocusScreen(c);
+    }
     if (closeTabBox) {
         close();
     }
@@ -1522,6 +1527,80 @@ void TabBox::accept(bool closeTabBox)
         if (c->isDesktop() && !Workspace::self()->showingDesktop())
             Workspace::self()->setShowingDesktop(true, false);
     }
+}
+
+void TabBox::restoreSwitcherMovedWindow(Window *nextToActivate)
+{
+    const SwitcherMove move = m_switcherMove;
+
+    SwitcherRestoreState state;
+    state.tracking = move.window != nullptr;
+    state.nextActivateIsMovedWindow = move.window == nextToActivate;
+    state.originalOutputAvailable = move.output != nullptr;
+    state.stillOnMovedOutput = move.window && move.window->output() == move.movedOutput;
+
+    switch (evaluateSwitcherRestore(state)) {
+    case SwitcherRestoreAction::Keep:
+        return;
+    case SwitcherRestoreAction::Forget:
+        m_switcherMove = SwitcherMove();
+        return;
+    case SwitcherRestoreAction::Restore:
+        break;
+    }
+
+    move.window->sendToOutput(move.output);
+    move.window->moveResize(move.originalGeometry);
+
+    const QRectF originalArea = workspace()->clientArea(MaximizeArea, move.window, move.window->output());
+    if (originalArea.isValid() && !originalArea.contains(move.originalGeometry.toAlignedRect())) {
+        move.window->keepInArea(originalArea, true);
+    }
+
+    const auto &order = workspace()->stackingOrder();
+    if (move.aboveWindow && order.contains(move.aboveWindow)) {
+        workspace()->restack(move.window, move.aboveWindow, true);
+    } else if (order.contains(move.window)) {
+        workspace()->lowerWindow(move.window);
+    }
+
+    m_switcherMove = SwitcherMove();
+}
+
+void TabBox::moveWindowToFocusScreen(Window *c)
+{
+    Output *focusOutput = workspace()->activeOutput();
+    if (!m_tabBox->moveWindowToFocus() || !focusOutput || c->isDesktop() || c->isDock() || c->output() == focusOutput) {
+        return;
+    }
+
+    SwitcherMove move;
+    move.window = c;
+    move.output = c->output();
+    move.originalGeometry = c->moveResizeGeometry();
+    move.movedOutput = focusOutput;
+
+    const auto &order = workspace()->stackingOrder();
+    const int successor = stackingSuccessorIndex(order.indexOf(c), order.size());
+    move.aboveWindow = successor >= 0 ? order.at(successor) : nullptr;
+
+    c->sendToOutput(focusOutput, Window::OutputPositioning::TopLeftRelative);
+
+    if (c->output() != focusOutput) {
+        return;
+    }
+
+    if (c->maximizeMode() == MaximizeRestore && !c->isFullScreen()) {
+        const QRectF area = workspace()->clientArea(MaximizeArea, c, focusOutput);
+        if (area.isValid()) {
+            const QRectF frame = c->frameGeometry();
+            c->moveResize(c->moveResizeGeometry().translated(centeredInArea(area, frame).topLeft() - frame.topLeft()));
+        }
+    }
+
+    workspace()->setActiveOutput(focusOutput);
+
+    m_switcherMove = move;
 }
 
 void TabBox::modifiersReleased()

@@ -72,6 +72,7 @@ public:
     // members
     TabBoxConfig config;
     bool includingDesktop = true;
+    bool moveWindowToFocus = false;
     std::unique_ptr<QQmlContext> m_qmlContext;
     std::unique_ptr<QQmlComponent> m_qmlComponent;
     QObject *m_mainItem;
@@ -424,17 +425,7 @@ const KWin::TabBox::TabBoxConfig &TabBoxHandler::config() const
     return d->config;
 }
 
-void TabBoxHandler::initSwitcherConfig()
-{
-    const QString key = QStringLiteral("includingDesktop");
-    // The first change can arrive after startup, before we have a manager path.
-    QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, {}, CONFIGMANAGER_MANAGER_INTERFACE,
-                                         QStringLiteral("valueChanged"), {key}, QStringLiteral("s"),
-                                         this, SLOT(updateIncludingDesktop(QString)));
-    updateIncludingDesktop(key);
-}
-
-void TabBoxHandler::updateIncludingDesktop(const QString &key)
+static void readSwitcherConfigBool(const QString &key, bool &target)
 {
     auto bus = QDBusConnection::systemBus();
     QDBusInterface configManager(CONFIGMANAGER_SERVICE, "/", CONFIGMANAGER_INTERFACE, bus);
@@ -448,8 +439,33 @@ void TabBoxHandler::updateIncludingDesktop(const QString &key)
     const QDBusReply<QVariant> value = manager.call("value", key);
     manager.asyncCall(QStringLiteral("release"));
     if (value.isValid() && value.value().userType() == QMetaType::Bool) {
-        d->includingDesktop = value.value().toBool();
+        target = value.value().toBool();
     }
+}
+
+void TabBoxHandler::initSwitcherConfig()
+{
+    const QString includingDesktopKey = QStringLiteral("includingDesktop");
+    const QString moveWindowToFocusKey = QStringLiteral("moveWindowToFocus");
+    // The first change can arrive after startup, before we have a manager path.
+    QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, {}, CONFIGMANAGER_MANAGER_INTERFACE,
+                                         QStringLiteral("valueChanged"), {includingDesktopKey}, QStringLiteral("s"),
+                                         this, SLOT(updateIncludingDesktop(QString)));
+    QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, {}, CONFIGMANAGER_MANAGER_INTERFACE,
+                                         QStringLiteral("valueChanged"), {moveWindowToFocusKey}, QStringLiteral("s"),
+                                         this, SLOT(updateMoveWindowToFocus(QString)));
+    updateIncludingDesktop(includingDesktopKey);
+    updateMoveWindowToFocus(moveWindowToFocusKey);
+}
+
+void TabBoxHandler::updateIncludingDesktop(const QString &key)
+{
+    readSwitcherConfigBool(key, d->includingDesktop);
+}
+
+void TabBoxHandler::updateMoveWindowToFocus(const QString &key)
+{
+    readSwitcherConfigBool(key, d->moveWindowToFocus);
 }
 
 bool TabBoxHandler::includesDesktop(bool noWindows) const
@@ -458,6 +474,11 @@ bool TabBoxHandler::includesDesktop(bool noWindows) const
         return d->includingDesktop;
     }
     return d->config.showDesktopMode() == TabBoxConfig::ShowDesktopClient || noWindows;
+}
+
+bool TabBoxHandler::moveWindowToFocus() const
+{
+    return d->moveWindowToFocus;
 }
 
 void TabBoxHandler::setConfig(const TabBoxConfig &config)

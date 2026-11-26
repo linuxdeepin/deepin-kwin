@@ -12,6 +12,17 @@
             "description[zh_CN]": "切换应用窗口时，在候选列表中显示桌面。",
             "permissions": "readwrite",
             "visibility": "public"
+        },
+        "moveWindowToFocus": {
+            "value": false,
+            "serial": 0,
+            "flags": [],
+            "name": "Move the activated window to the focus screen",
+            "name[zh_CN]": "将激活的窗口移动到焦点屏幕",
+            "description": "Move the window activated from the switcher to the screen the switcher is shown on.",
+            "description[zh_CN]": "将切换器中激活的窗口移动到切换器所在的屏幕。",
+            "permissions": "readwrite",
+            "visibility": "public"
         }
     }
 }

@@ -4604,7 +4604,7 @@ QRectF Window::ensureSpecialStateGeometry(const QRectF &geometry)
     }
 }
 
-void Window::sendToOutput(Output *newOutput)
+void Window::sendToOutput(Output *newOutput, OutputPositioning positioning)
 {
     newOutput = rules()->checkOutput(newOutput);
     if (isActive()) {
@@ -4632,7 +4632,28 @@ void Window::sendToOutput(Output *newOutput)
         setTile(tile);
     }
 
-    QRectF newGeom = moveToArea(oldGeom, oldScreenArea, screenArea);
+    QRectF newGeom;
+    switch (positioning) {
+    case OutputPositioning::TopLeftRelative:
+        newGeom = oldGeom.translated(screenArea.topLeft() - oldScreenArea.topLeft());
+        if (screenArea.isValid()) {
+            if (newGeom.width() <= screenArea.width()) {
+                newGeom.moveLeft(qBound(screenArea.left(), newGeom.left(), screenArea.right() - newGeom.width() + 1));
+            } else {
+                newGeom.moveLeft(screenArea.left());
+            }
+            if (newGeom.height() <= screenArea.height()) {
+                newGeom.moveTop(qBound(screenArea.top(), newGeom.top(), screenArea.bottom() - newGeom.height() + 1));
+            } else {
+                newGeom.moveTop(screenArea.top());
+            }
+        }
+        break;
+    case OutputPositioning::CenterRelative:
+    default:
+        newGeom = moveToArea(oldGeom, oldScreenArea, screenArea);
+        break;
+    }
     newGeom = ensureSpecialStateGeometry(newGeom);
     moveResize(newGeom);
 

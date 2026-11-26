@@ -281,3 +281,13 @@ target_link_libraries(testMirrorModeLayout
 )
 add_test(NAME kwin-testMirrorModeLayout COMMAND testMirrorModeLayout)
 ecm_mark_as_test(testMirrorModeLayout)
+
+########################################################
+# Test switcher move restore decision
+########################################################
+add_executable(testSwitcherRestore test_switcher_restore.cpp)
+target_link_libraries(testSwitcherRestore
+    Qt${QT_MAJOR_VERSION}::Test
+)
+add_test(NAME kwin-testSwitcherRestore COMMAND testSwitcherRestore)
+ecm_mark_as_test(testSwitcherRestore)

@@ -15,6 +15,8 @@
 #include "utils/common.h"
 #include <QKeySequence>
 #include <QModelIndex>
+#include <QPointer>
+#include <QRectF>
 #include <QTimer>
 
 #include <memory>
@@ -30,6 +32,7 @@ namespace KWin
 {
 
 class Workspace;
+class Output;
 class Window;
 class X11EventFilter;
 namespace TabBox
@@ -303,6 +306,18 @@ Q_SIGNALS:
     void tabBoxKeyEvent(QKeyEvent *);
 
 private:
+    struct SwitcherMove
+    {
+        QPointer<Window> window;
+        QPointer<Output> output;
+        QRectF originalGeometry;
+        QPointer<Output> movedOutput;
+        QPointer<Window> aboveWindow;
+    };
+
+    void restoreSwitcherMovedWindow(Window *nextToActivate);
+    void moveWindowToFocusScreen(Window *c);
+
     explicit TabBox(QObject *parent);
     void loadConfig(const KConfigGroup &config, TabBoxConfig &tabBoxConfig);
 
@@ -352,6 +367,7 @@ private:
     bool m_tabGrab;
     // true if tabbox is in modal mode which does not require holding a modifier
     bool m_noModifierGrab;
+    SwitcherMove m_switcherMove;
     QKeySequence m_cutWalkThroughDesktops, m_cutWalkThroughDesktopsReverse;
     QKeySequence m_cutWalkThroughDesktopList, m_cutWalkThroughDesktopListReverse;
     QKeySequence m_cutWalkThroughWindows, m_cutWalkThroughWindowsReverse;
