@@ -572,7 +572,7 @@ void Compositor::startupWithWorkspace()
             static_cast<OpenGLBackend *>(m_backend.get())->makeCurrent();
             m_x11Capture = std::make_unique<X11Capture>();
             if (!m_x11Capture->isEnabled()) {
-                qCWarning(KWIN_CORE) << "X11 capture protection initialization failed. DEEPIN-CAPTURE and a GLX pixmap-capable backend are required.";
+                qCWarning(KWIN_CORE) << "X11 capture protection initialization failed. UACE capture requests and a GLX pixmap-capable backend are required.";
                 m_x11Capture.reset();
             }
         }

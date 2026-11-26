@@ -11,8 +11,11 @@
 
 namespace KWin
 {
-// DEEPIN-CAPTURE v2; wire layout is shared with displayjack's uaceExt.h.
-static xcb_extension_t captureExtension = {"DEEPIN-CAPTURE", 0};
+// The opcodes and request layouts match displayjack's uaceExt.h.
+static xcb_extension_t uaceExtension = {"UACE-EXTENSION", 0};
+static constexpr uint8_t UACE_CAPTURE_QUERY = 7;
+static constexpr uint8_t UACE_CAPTURE_PUBLISH = 8;
+
 struct CaptureQuery
 {
     uint8_t major, minor;
@@ -34,7 +37,7 @@ struct CapturePublish
 
 static unsigned sendRequest(void *data, size_t size, uint8_t opcode, bool isVoid)
 {
-    const xcb_protocol_request_t request = {2, &captureExtension, opcode, uint8_t(isVoid)};
+    const xcb_protocol_request_t request = {2, &uaceExtension, opcode, uint8_t(isVoid)};
     iovec parts[4] = {};
     parts[2].iov_base = data;
     parts[2].iov_len = size;
@@ -46,7 +49,7 @@ X11Capture::X11Capture()
     : X11EventFilter(XCB_CLIENT_MESSAGE)
 {
     auto *connection = kwinApp()->x11Connection();
-    const auto *extension = xcb_get_extension_data(connection, &captureExtension);
+    const auto *extension = xcb_get_extension_data(connection, &uaceExtension);
     m_display = glXGetCurrentDisplay();
     const auto context = glXGetCurrentContext();
     if (!extension || !extension->present || !m_display || !context) {
@@ -87,7 +90,7 @@ X11Capture::~X11Capture()
     if (m_window) {
         CaptureQuery request = {};
         request.registering = true;
-        const unsigned sequence = sendRequest(&request, sizeof(request), 0, false);
+        const unsigned sequence = sendRequest(&request, sizeof(request), UACE_CAPTURE_QUERY, false);
         free(xcb_wait_for_reply(kwinApp()->x11Connection(), sequence, nullptr));
     }
     destroyBuffer();
@@ -101,7 +104,7 @@ bool X11Capture::updateState(bool registering)
     CaptureQuery request = {};
     request.window = registering ? m_window : 0;
     request.registering = registering;
-    const unsigned sequence = sendRequest(&request, sizeof(request), 0, false);
+    const unsigned sequence = sendRequest(&request, sizeof(request), UACE_CAPTURE_QUERY, false);
     xcb_generic_error_t *error = nullptr;
     auto *reply = static_cast<CaptureReply *>(xcb_wait_for_reply(kwinApp()->x11Connection(), sequence, &error));
     const bool success = !error && reply && reply->success && reply->length == reply->count && reply->count <= 4096;
@@ -124,7 +127,7 @@ bool X11Capture::updateState(bool registering)
 bool X11Capture::isCurrent() const
 {
     CaptureQuery request = {};
-    const unsigned sequence = sendRequest(&request, sizeof(request), 0, false);
+    const unsigned sequence = sendRequest(&request, sizeof(request), UACE_CAPTURE_QUERY, false);
     auto *reply = static_cast<CaptureReply *>(xcb_wait_for_reply(kwinApp()->x11Connection(), sequence, nullptr));
     const bool current = reply && reply->success && reply->generation == m_generation;
     free(reply);
@@ -223,7 +226,7 @@ void X11Capture::publish(GLFramebuffer *framebuffer, bool protectionActive)
     request.generation = m_generation;
     request.active = protectionActive;
     m_captureActive = protectionActive || !m_protected.isEmpty();
-    sendRequest(&request, sizeof(request), 1, true);
+    sendRequest(&request, sizeof(request), UACE_CAPTURE_PUBLISH, true);
     xcb_flush(kwinApp()->x11Connection());
 }
 }
