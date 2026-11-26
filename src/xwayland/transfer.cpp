@@ -95,6 +95,15 @@ TransferWltoX::~TransferWltoX()
     m_request = nullptr;
 }
 
+void TransferWltoX::endTransfer()
+{
+    // Before the first successful SelectionNotify there is no X11 property for the client to read.
+    if (!incr() && !m_propertyIsSet) {
+        Q_EMIT selectionNotify(m_request, false);
+    }
+    Transfer::endTransfer();
+}
+
 void TransferWltoX::startTransferFromSource()
 {
     createSocketNotifier(QSocketNotifier::Read);
@@ -181,7 +190,6 @@ void TransferWltoX::readWlSource()
     if (readLen == -1) {
         qCWarning(KWIN_XWL) << "Error reading in Wl data.";
 
-        // TODO: cleanup X side?
         endTransfer();
         return;
     }
@@ -335,6 +343,7 @@ bool TransferXtoWl::handleSelectionNotify(xcb_selection_notify_event_t *event)
     }
     if (event->property == XCB_ATOM_NONE) {
         qCWarning(KWIN_XWL) << "Incoming X selection conversion failed";
+        endTransfer();
         return true;
     }
     if (event->target == atoms->targets) {

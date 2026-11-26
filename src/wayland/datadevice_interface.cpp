@@ -187,6 +187,11 @@ DataSourceInterface *DataDeviceInterface::selection() const
     return d->selection;
 }
 
+DataOfferInterface *DataDeviceInterface::dragOffer() const
+{
+    return d->drag.offer;
+}
+
 void DataDeviceInterface::sendSelection(AbstractDataSource *other)
 {
     auto r = other ? d->createDataOffer(other) : nullptr;
@@ -270,6 +275,7 @@ void DataDeviceInterface::updateDragTarget(SurfaceInterface *surface, quint32 se
         }
         // don't update serial, we need it
     }
+    d->drag.offer.clear();
     QPointer<AbstractDataSource> dragSource = d->seat->dragSource();
     if (!surface || !dragSource) {
         if (auto s = dragSource) {
@@ -282,6 +288,7 @@ void DataDeviceInterface::updateDragTarget(SurfaceInterface *surface, quint32 se
         dragSource->accept(QString());
     }
     QPointer<DataOfferInterface> offer = d->createDataOffer(dragSource);
+    d->drag.offer = offer;
     d->drag.surface = surface;
     if (d->seat->isDragPointer()) {
         d->drag.posConnection = connect(d->seat, &SeatInterface::pointerPosChanged, this, [this] {

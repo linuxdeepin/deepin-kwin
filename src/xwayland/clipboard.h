@@ -46,6 +46,7 @@ private:
      * to be created or destroyed.
      */
     void checkWlSource();
+    void clearX11Selection();
 
     /**
      * Returns if dsi is managed by our data bridge
@@ -55,7 +56,6 @@ private:
     QMetaObject::Connection m_checkConnection;
 
     Q_DISABLE_COPY(Clipboard)
-    bool m_waitingForTargets = false;
     std::unique_ptr<XwlDataSource> m_selectionSource;
 };
 

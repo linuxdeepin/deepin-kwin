@@ -80,6 +80,7 @@ public:
     SeatInterface *seat() const;
 
     DataSourceInterface *selection() const;
+    DataOfferInterface *dragOffer() const;
 
     void sendSelection(KWaylandServer::AbstractDataSource *other) override;
     /**

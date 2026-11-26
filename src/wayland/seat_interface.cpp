@@ -1614,7 +1614,9 @@ void SeatInterface::setSelection(AbstractDataSource *selection, bool sendControl
     if (selection) {
         auto cleanup = [this, selection]() {
             d->purgeVerifyState(selection);
-            setSelection(nullptr);
+            if (d->currentSelection == selection) {
+                setSelection(nullptr, true);
+            }
         };
         connect(selection, &AbstractDataSource::aboutToBeDestroyed, this, cleanup);
     }
@@ -1622,7 +1624,10 @@ void SeatInterface::setSelection(AbstractDataSource *selection, bool sendControl
     if (selection) {
         d->currentVerifySelection = selection;
     } else {
-        d->currentSelection = selection;
+        if (d->currentVerifySelection == d->currentSelection) {
+            d->currentVerifySelection = nullptr;
+        }
+        d->currentSelection = nullptr;
     }
     for (auto focussedSelection : std::as_const(d->globalKeyboard.focus.selections)) {
         doVerify = d->verifySelection(focussedSelection, selection);
@@ -1658,7 +1663,9 @@ void SeatInterface::setPrimarySelection(AbstractDataSource *selection)
     if (selection) {
         auto cleanup = [this, selection]() {
             d->purgeVerifyState(selection);
-            setPrimarySelection(nullptr);
+            if (d->currentPrimarySelection == selection) {
+                setPrimarySelection(nullptr);
+            }
         };
         connect(selection, &AbstractDataSource::aboutToBeDestroyed, this, cleanup);
     }
@@ -1674,7 +1681,11 @@ void SeatInterface::setPrimarySelection(AbstractDataSource *selection)
         doVerify = d->verifySelection(focussedSelection, selection);
     }
     for (auto control : std::as_const(d->dataControlDevices)) {
-        doVerify = d->verifySelection(control, selection);
+        if (selection) {
+            doVerify = d->verifySelection(control, selection);
+        } else {
+            control->sendPrimarySelection(nullptr);
+        }
     }
 
     if (!doVerify) {

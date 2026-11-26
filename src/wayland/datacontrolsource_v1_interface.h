@@ -31,10 +31,13 @@ public:
 
     QStringList mimeTypes() const override;
     wl_client *client() const override;
+    SourceType extSourceType() override;
 
     static DataControlSourceV1Interface *get(wl_resource *native);
 
 private:
+    friend class DataControlDeviceV1InterfacePrivate;
+    void setPrimarySelection(bool isPrimarySelection);
     friend class DataControlDeviceManagerV1InterfacePrivate;
     explicit DataControlSourceV1Interface(DataControlDeviceManagerV1Interface *parent, ::wl_resource *resource);
 

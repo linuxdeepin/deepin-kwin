@@ -197,6 +197,11 @@ X11Source::X11Source(Selection *selection, xcb_xfixes_selection_notify_event_t *
     , m_owner(event->owner)
 {
     setTimestamp(event->timestamp);
+    m_targetsTimer.setSingleShot(true);
+    connect(&m_targetsTimer, &QTimer::timeout, this, [this] {
+        finishTargetsRequest();
+        Q_EMIT targetsRequestFailed();
+    });
 
     pid = selection->getWindowPID(event->owner);
     qCWarning(KWIN_XWL) << "xwl:sel " << selection << " getWindowPID " << event->owner << " pid " << pid;
@@ -218,14 +223,24 @@ X11Source::X11Source(Selection *selection, xcb_xfixes_selection_notify_event_t *
 void X11Source::getTargets()
 {
     xcb_connection_t *xcbConn = kwinApp()->x11Connection();
+    // Isolate both the notification and the property from earlier queries.
+    m_targetsWindow.create(QRectF(0, 0, 10, 10), XCB_WINDOW_CLASS_INPUT_ONLY, 0, nullptr, window());
+    m_targetsTimer.start(5000);
     /* will lead to a selection request event for the new owner */
     xcb_convert_selection(xcbConn,
-                          window(),
+                          m_targetsWindow,
                           selection()->atom(),
                           atoms->targets,
                           atoms->wl_selection,
                           timestamp());
     xcb_flush(xcbConn);
+}
+
+void X11Source::finishTargetsRequest()
+{
+    m_targetsTimer.stop();
+    m_targetsWindow.reset();
+    xcb_flush(kwinApp()->x11Connection());
 }
 
 using Mime = QPair<QString, xcb_atom_t>;
@@ -236,19 +251,22 @@ void X11Source::handleTargets()
     xcb_connection_t *xcbConn = kwinApp()->x11Connection();
     xcb_get_property_cookie_t cookie = xcb_get_property(xcbConn,
                                                         1,
-                                                        window(),
+                                                        m_targetsWindow,
                                                         atoms->wl_selection,
                                                         XCB_GET_PROPERTY_TYPE_ANY,
                                                         0,
                                                         4096);
     auto *reply = xcb_get_property_reply(xcbConn, cookie, nullptr);
+    finishTargetsRequest();
     if (!reply) {
         qCDebug(KWIN_XWL) << "Failed to get selection property";
+        Q_EMIT targetsRequestFailed();
         return;
     }
-    if (reply->type != XCB_ATOM_ATOM) {
+    if (reply->type != XCB_ATOM_ATOM || reply->format != 32) {
         qCDebug(KWIN_XWL) << "Wrong reply type";
         free(reply);
+        Q_EMIT targetsRequestFailed();
         return;
     }
 
@@ -286,12 +304,13 @@ void X11Source::handleTargets()
         removed << mimePair.first;
     }
     m_offers = all;
+    free(reply);
 
     if (!added.isEmpty() || !removed.isEmpty()) {
         Q_EMIT offersChanged(added, removed);
+    } else if (m_offers.isEmpty()) {
+        Q_EMIT targetsRequestFailed();
     }
-
-    free(reply);
 }
 
 void X11Source::setOffers(const Mimes &offers)
@@ -301,21 +320,18 @@ void X11Source::setOffers(const Mimes &offers)
 
 bool X11Source::handleSelectionNotify(xcb_selection_notify_event_t *event)
 {
-    if (event->requestor != window()) {
+    if (!isWaitingForTargets() || event->requestor != m_targetsWindow
+        || event->selection != selection()->atom() || event->target != atoms->targets) {
         return false;
     }
-    if (event->selection != selection()->atom()) {
-        return false;
-    }
-    if (event->property == XCB_ATOM_NONE) {
+    if (event->property != atoms->wl_selection) {
         qCWarning(KWIN_XWL) << "Incoming X selection conversion failed";
-        return true;
-    }
-    if (event->target == atoms->targets) {
+        finishTargetsRequest();
+        Q_EMIT targetsRequestFailed();
+    } else {
         handleTargets();
-        return true;
     }
-    return false;
+    return true;
 }
 
 void X11Source::startTransfer(const QString &mimeName, qint32 fd)

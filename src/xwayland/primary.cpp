@@ -17,6 +17,8 @@
 #include "workspace.h"
 #include "x11window.h"
 
+#include <QPointer>
+
 #include <xcb/xcb_event.h>
 #include <xcb/xfixes.h>
 
@@ -55,10 +57,6 @@ Primary::~Primary() = default;
 
 void Primary::wlPrimarySelectionChanged(KWaylandServer::AbstractDataSource *dsi)
 {
-    if (m_waitingForTargets) {
-        return;
-    }
-
     if (!ownsSelection(dsi)) {
         // Wayland native window provides new selection
         if (!m_checkConnection) {
@@ -78,7 +76,7 @@ bool Primary::ownsSelection(KWaylandServer::AbstractDataSource *dsi) const
 
 void Primary::checkWlSource()
 {
-    if (m_waitingForTargets) {
+    if (x11Source() && x11Source()->isWaitingForTargets()) {
         return;
     }
 
@@ -127,18 +125,24 @@ void Primary::checkWlSource()
 void Primary::doHandleXfixesNotify(xcb_xfixes_selection_notify_event_t *event)
 {
     const Window *window = workspace()->activeWindow();
-    if (!qobject_cast<const X11Window *>(window)) {
-        // clipboard is only allowed to be acquired when Xwayland has focus
-        // TODO: can we make this stronger (window id comparison)?
+    if (event->owner == XCB_WINDOW_NONE || !qobject_cast<const X11Window *>(window)) {
+        // Only acquire an X11 primary selection while Xwayland has focus.
         createX11Source(nullptr);
+        clearX11Selection();
+        checkWlSource();
         return;
     }
 
     createX11Source(event);
 
     if (X11Source *source = x11Source()) {
+        connect(source, &X11Source::targetsRequestFailed, this, [this, source = QPointer<X11Source>(source)] {
+            if (source && source.data() == x11Source()) {
+                clearX11Selection();
+                checkWlSource();
+            }
+        }, Qt::QueuedConnection);
         source->getTargets();
-        m_waitingForTargets = true;
     } else {
         qCWarning(KWIN_XWL) << "Could not create a source from" << event << std::hex << (event ? event->owner : -1);
     }
@@ -146,7 +150,6 @@ void Primary::doHandleXfixesNotify(xcb_xfixes_selection_notify_event_t *event)
 
 void Primary::x11OffersChanged(const QStringList &added, const QStringList &removed)
 {
-    m_waitingForTargets = false;
     X11Source *source = x11Source();
     if (!source) {
         qCWarning(KWIN_XWL) << "offers changed when not having an X11Source!?";
@@ -164,16 +167,22 @@ void Primary::x11OffersChanged(const QStringList &added, const QStringList &remo
         auto newSelection = std::make_unique<XwlDataSource>();
         newSelection->setMimeTypes(mimeTypes);
         newSelection->setExtSourceType(KWaylandServer::AbstractDataSource::SourceType::FromPrimary);
-        connect(newSelection.get(), &XwlDataSource::dataRequested, source, &X11Source::startTransfer);
+        newSelection->setX11Source(source);
         // we keep the old selection around because setPrimarySelection needs it to be still alive
         std::swap(m_primarySelectionSource, newSelection);
         waylandServer()->seat()->setPrimarySelection(m_primarySelectionSource.get());
     } else {
-        KWaylandServer::AbstractDataSource *currentSelection = waylandServer()->seat()->primarySelection();
-        if (!ownsSelection(currentSelection)) {
-            waylandServer()->seat()->setPrimarySelection(nullptr);
-            m_primarySelectionSource.reset();
-        }
+        clearX11Selection();
+    }
+}
+
+void Primary::clearX11Selection()
+{
+    auto *seat = waylandServer()->seat();
+    // Destroy the proxy even if security verification has not published it yet.
+    const auto staleSource = std::move(m_primarySelectionSource);
+    if (staleSource && seat->primarySelection() == staleSource.get()) {
+        seat->setPrimarySelection(nullptr);
     }
 }
 

@@ -268,7 +268,7 @@ void Selection::overwriteRequestorWindow(xcb_window_t window)
 
 bool Selection::handleSelectionRequest(xcb_selection_request_event_t *event)
 {
-    if (event->selection != m_atom) {
+    if (event->selection != m_atom || event->owner != m_window) {
         return false;
     }
 
@@ -279,14 +279,9 @@ bool Selection::handleSelectionRequest(xcb_selection_request_event_t *event)
         return true;
     }
 
-    if (m_window != event->owner || !m_waylandSource) {
-        if (event->time < m_timestamp) {
-            // cancel earlier attempts at receiving a selection
-            // TODO: is this for sure without problems?
-            sendSelectionNotify(event, false);
-            return true;
-        }
-        return false;
+    if (!m_waylandSource) {
+        sendSelectionNotify(event, false);
+        return true;
     }
     return m_waylandSource->handleSelectionRequest(event);
 }
@@ -385,10 +380,13 @@ void Selection::endTimeoutTransfersTimer()
 
 void Selection::timeoutTransfers()
 {
-    for (TransferXtoWl *transfer : std::as_const(m_xToWlTransfers)) {
+    // Handling an event or timeout can synchronously remove a transfer.
+    const auto xToWlTransfers = m_xToWlTransfers;
+    for (TransferXtoWl *transfer : xToWlTransfers) {
         transfer->timeout();
     }
-    for (TransferWltoX *transfer : std::as_const(m_wlToXTransfers)) {
+    const auto wlToXTransfers = m_wlToXTransfers;
+    for (TransferWltoX *transfer : wlToXTransfers) {
         transfer->timeout();
     }
 }

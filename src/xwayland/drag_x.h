@@ -44,29 +44,27 @@ public:
     void setDragAndDropAction(KWaylandServer::DataDeviceManagerInterface::DnDAction action);
     KWaylandServer::DataDeviceManagerInterface::DnDAction selectedDragAndDropAction();
 
-    X11Source *x11Source() const
-    {
-        return m_source;
-    }
+    X11Source *x11Source() const;
 
 private:
     void setOffers(const Mimes &offers);
     void setDragTarget();
 
-    bool checkForFinished();
+    void checkForFinished();
 
     Dnd *const m_dnd;
     Mimes m_offers;
 
     XwlDataSource m_selectionSource;
 
-    X11Source *m_source;
-    QVector<QPair<xcb_timestamp_t, bool>> m_dataRequests;
+    QPointer<X11Source> m_source;
+    QVector<xcb_timestamp_t> m_pendingTransfers;
 
     WlVisit *m_visit = nullptr;
     QVector<WlVisit *> m_oldVisits;
 
-    bool m_performed = false;
+    enum class DropResult { Pending, Finished, Cancelled };
+    DropResult m_dropResult = DropResult::Pending;
     KWaylandServer::DataDeviceManagerInterface::DnDAction m_lastSelectedDragAndDropAction = KWaylandServer::DataDeviceManagerInterface::DnDAction::None;
 
     Q_DISABLE_COPY(XToWlDrag)
@@ -103,7 +101,7 @@ public:
     {
         return m_finished;
     }
-    void sendFinished();
+    void sendFinished(bool success);
 
 Q_SIGNALS:
     void offersReceived(const Mimes &offers);

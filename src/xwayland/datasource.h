@@ -7,10 +7,13 @@
 
 #include "wayland/abstract_data_source.h"
 
+#include <QPointer>
+
 namespace KWin
 {
 namespace Xwl
 {
+class X11Source;
 
 /**
  * The XwlDataSource class represents a data source owned by the Xwayland data bridge. It's
@@ -26,6 +29,7 @@ class XwlDataSource final : public KWaylandServer::AbstractDataSource
 public:
     ~XwlDataSource() override;
 
+    void setX11Source(X11Source *source);
     void requestData(const QString &mimeType, qint32 fd) override;
     void cancel() override;
     QStringList mimeTypes() const override;
@@ -63,12 +67,12 @@ public:
     }
 
 Q_SIGNALS:
-    void dataRequested(const QString &mimeType, qint32 fd);
     void dropped();
     void finished();
     void cancelled();
 
 private:
+    QPointer<X11Source> m_x11Source;
     QStringList m_mimeTypes;
     KWaylandServer::DataDeviceManagerInterface::DnDActions m_supportedDndActions;
     KWaylandServer::DataDeviceManagerInterface::DnDAction m_dndAction = KWaylandServer::DataDeviceManagerInterface::DnDAction::None;

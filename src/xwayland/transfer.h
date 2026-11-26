@@ -61,7 +61,7 @@ Q_SIGNALS:
     void finished();
 
 protected:
-    void endTransfer();
+    virtual void endTransfer();
 
     xcb_atom_t atom() const
     {
@@ -126,6 +126,7 @@ Q_SIGNALS:
     void selectionNotify(xcb_selection_request_event_t *event, bool success);
 
 private:
+    void endTransfer() override;
     void startIncr();
     void readWlSource();
     int flushSourceData();

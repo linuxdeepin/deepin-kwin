@@ -8,8 +8,11 @@
 */
 #pragma once
 
+#include "utils/xcbutils.h"
+
 #include <QMap>
 #include <QObject>
+#include <QTimer>
 #include <QVector>
 
 #include <xcb/xcb.h>
@@ -124,6 +127,10 @@ public:
     X11Source(Selection *selection, xcb_xfixes_selection_notify_event_t *event);
 
     void getTargets();
+    bool isWaitingForTargets() const
+    {
+        return m_targetsWindow.isValid();
+    }
 
     Mimes offers() const
     {
@@ -141,12 +148,16 @@ public:
     void startTransfer(const QString &mimeName, qint32 fd);
 Q_SIGNALS:
     void offersChanged(const QStringList &added, const QStringList &removed);
+    void targetsRequestFailed();
     void transferReady(xcb_atom_t target, qint32 fd);
 
 private:
     void handleTargets();
+    void finishTargetsRequest();
 
     xcb_window_t m_owner;
+    Xcb::Window m_targetsWindow;
+    QTimer m_targetsTimer;
 
     Mimes m_offers;
 

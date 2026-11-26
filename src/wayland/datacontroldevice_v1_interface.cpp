@@ -55,6 +55,7 @@ void DataControlDeviceV1InterfacePrivate::zwlr_data_control_device_v1_set_select
             wl_resource_post_error(resource->handle, error::error_used_source, "source given to set_selection was already used before");
             return;
         }
+        dataSource->setPrimarySelection(false);
     }
     if (selection) {
         selection->cancel();
@@ -74,6 +75,7 @@ void DataControlDeviceV1InterfacePrivate::zwlr_data_control_device_v1_set_primar
             wl_resource_post_error(resource->handle, error::error_used_source, "source given to set_primary_selection was already used before");
             return;
         }
+        dataSource->setPrimarySelection(true);
     }
     if (primarySelection) {
         primarySelection->cancel();

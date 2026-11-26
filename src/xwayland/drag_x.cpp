@@ -18,6 +18,7 @@
 
 #include "atoms.h"
 #include "wayland/datadevice_interface.h"
+#include "wayland/dataoffer_interface.h"
 #include "wayland/datasource_interface.h"
 #include "wayland/seat_interface.h"
 #include "wayland/surface_interface.h"
@@ -27,6 +28,8 @@
 
 #include <QMouseEvent>
 #include <QTimer>
+
+#include <wayland-server-protocol.h>
 
 namespace KWin
 {
@@ -57,7 +60,8 @@ static QStringList atomToMimeTypes(xcb_atom_t atom)
 }
 
 XToWlDrag::XToWlDrag(X11Source *source, Dnd *dnd)
-    : m_dnd(dnd)
+    : Drag(dnd)
+    , m_dnd(dnd)
     , m_source(source)
 {
 
@@ -68,52 +72,72 @@ XToWlDrag::XToWlDrag(X11Source *source, Dnd *dnd)
     m_selectionSource.setExclusiveAction(DnDAction::None);
 
     connect(m_dnd, &Dnd::transferFinished, this, [this](xcb_timestamp_t eventTime) {
-        // we use this mechanism, because the finished call is not
-        // reliable done by Wayland clients
-        auto it = std::find_if(m_dataRequests.begin(), m_dataRequests.end(), [eventTime](const QPair<xcb_timestamp_t, bool> &req) {
-            return req.first == eventTime && req.second == false;
-        });
-        if (it == m_dataRequests.end()) {
-            // transfer finished for a different drag
-            return;
+        if (m_pendingTransfers.removeOne(eventTime)) {
+            checkForFinished();
         }
-        (*it).second = true;
-        checkForFinished();
     });
     connect(source, &X11Source::transferReady, this, [this](xcb_atom_t target, qint32 fd) {
-        m_dataRequests << QPair<xcb_timestamp_t, bool>(m_source->timestamp(), false);
+        m_pendingTransfers << m_source->timestamp();
     });
+    // A new XDND owner can replace the X11 source while a previous drop is pending.
+    connect(source, &QObject::destroyed, this, [this] {
+        if (m_visit && m_visit->dropHandled()) {
+            m_visit->sendFinished(m_dropResult == DropResult::Finished);
+        }
+        Q_EMIT finish(this);
+    }, Qt::QueuedConnection);
     connect(&m_selectionSource, &XwlDataSource::dropped, this, [this] {
-        m_performed = true;
         if (m_visit) {
             connect(m_visit, &WlVisit::finish, this, [this](WlVisit *visit) {
                 checkForFinished();
             });
 
-            QTimer::singleShot(2000, this, [this] {
+            // Query the actual drop target after any asynchronous drag verification.
+            auto *seat = waylandServer()->seat();
+            auto *surface = seat->dragSurface();
+            auto *device = surface ? qobject_cast<KWaylandServer::DataDeviceInterface *>(seat->dropHandlerForSurface(surface)) : nullptr;
+            auto *offer = device ? device->dragOffer() : nullptr;
+            const bool supportsFinish = offer
+                && wl_resource_get_version(offer->resource()) >= WL_DATA_OFFER_FINISH_SINCE_VERSION;
+            if (supportsFinish) {
+                connect(offer, &QObject::destroyed, this, [this] {
+                    if (m_dropResult == DropResult::Pending) {
+                        m_dropResult = DropResult::Cancelled;
+                        checkForFinished();
+                    }
+                });
+            }
+
+            QTimer::singleShot(2000, this, [this, supportsFinish] {
                 if (!m_visit->entered() || !m_visit->dropHandled()) {
                     // X client timed out
                     Q_EMIT finish(this);
-                } else if (m_dataRequests.size() == 0) {
-                    // Wl client timed out
-                    m_visit->sendFinished();
-                    Q_EMIT finish(this);
+                    return;
+                }
+
+                // Only legacy offers lack a finish request.
+                if (!supportsFinish && m_dropResult == DropResult::Pending) {
+                    m_dropResult = DropResult::Finished;
+                    checkForFinished();
                 }
             });
         }
-        // Dave do we need this async finish check anymore?
         checkForFinished();
     });
     connect(&m_selectionSource, &XwlDataSource::finished, this, [this] {
-        checkForFinished();
+        if (m_dropResult == DropResult::Pending) {
+            m_dropResult = DropResult::Finished;
+            checkForFinished();
+        }
     });
     connect(&m_selectionSource, &XwlDataSource::cancelled, this, [this] {
+        m_dropResult = DropResult::Cancelled;
         if (m_visit && !m_visit->leave()) {
             connect(m_visit, &WlVisit::finish, this, &XToWlDrag::checkForFinished);
         }
         checkForFinished();
     });
-    connect(&m_selectionSource, &XwlDataSource::dataRequested, source, &X11Source::startTransfer);
+    m_selectionSource.setX11Source(source);
 
     auto *seat = waylandServer()->seat();
     int serial = waylandServer()->seat()->pointerButtonSerial(Qt::LeftButton);
@@ -123,6 +147,11 @@ XToWlDrag::XToWlDrag(X11Source *source, Dnd *dnd)
 
 XToWlDrag::~XToWlDrag()
 {
+}
+
+X11Source *XToWlDrag::x11Source() const
+{
+    return m_source;
 }
 
 DragEventReply XToWlDrag::moveFilter(Window *target, const QPoint &pos)
@@ -166,6 +195,9 @@ DragEventReply XToWlDrag::moveFilter(Window *target, const QPoint &pos)
 
 bool XToWlDrag::handleClientMessage(xcb_client_message_event_t *event)
 {
+    if (!m_source) {
+        return false;
+    }
     for (auto *visit : std::as_const(m_oldVisits)) {
         if (visit->handleClientMessage(event)) {
             return true;
@@ -232,29 +264,25 @@ void XToWlDrag::setDragTarget()
     seat->setDragTarget(dropTarget, ac->surface(), ac->inputTransformation());
 }
 
-bool XToWlDrag::checkForFinished()
+void XToWlDrag::checkForFinished()
 {
+    if (!m_source) {
+        return;
+    }
     if (!m_visit) {
         // not dropped above Wl native target
         Q_EMIT finish(this);
-        return true;
+        return;
     }
     if (!m_visit->finished()) {
-        return false;
+        return;
     }
-    if (m_dataRequests.size() == 0 && m_selectionSource.isAccepted()) {
-        // need to wait for first data request
-        return false;
+    // The destination may request more formats after reading the first one.
+    if (m_dropResult == DropResult::Pending || !m_pendingTransfers.isEmpty()) {
+        return;
     }
-    const bool transfersFinished = std::all_of(m_dataRequests.begin(), m_dataRequests.end(),
-                                               [](QPair<xcb_timestamp_t, bool> req) {
-                                                   return req.second;
-                                               });
-    if (transfersFinished) {
-        m_visit->sendFinished();
-        Q_EMIT finish(this);
-    }
-    return transfersFinished;
+    m_visit->sendFinished(m_dropResult == DropResult::Finished);
+    Q_EMIT finish(this);
 }
 
 WlVisit::WlVisit(Window *target, XToWlDrag *drag, Dnd *dnd)
@@ -485,9 +513,9 @@ void WlVisit::sendStatus()
     Drag::sendClientMessage(m_srcWindow, atoms->xdnd_status, &data);
 }
 
-void WlVisit::sendFinished()
+void WlVisit::sendFinished(bool success)
 {
-    const bool accepted = m_entered && targetAcceptsAction();
+    const bool accepted = success && m_entered && targetAcceptsAction();
     xcb_client_message_data_t data = {};
     data.data32[0] = m_window;
     data.data32[1] = accepted;

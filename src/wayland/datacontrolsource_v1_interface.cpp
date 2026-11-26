@@ -23,6 +23,7 @@ public:
 
     QStringList mimeTypes;
     DataControlSourceV1Interface *q;
+    bool isPrimarySelection = false;
 
 protected:
     void zwlr_data_control_source_v1_destroy_resource(Resource *resource) override;
@@ -75,6 +76,16 @@ void DataControlSourceV1Interface::cancel()
 QStringList DataControlSourceV1Interface::mimeTypes() const
 {
     return d->mimeTypes;
+}
+
+void DataControlSourceV1Interface::setPrimarySelection(bool isPrimarySelection)
+{
+    d->isPrimarySelection = isPrimarySelection;
+}
+
+AbstractDataSource::SourceType DataControlSourceV1Interface::extSourceType()
+{
+    return d->isPrimarySelection ? SourceType::FromPrimary : sourceType();
 }
 
 wl_client *DataControlSourceV1Interface::client() const

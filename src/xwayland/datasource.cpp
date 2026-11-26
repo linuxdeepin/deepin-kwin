@@ -5,6 +5,10 @@
 
 #include "datasource.h"
 
+#include "selection_source.h"
+
+#include <unistd.h>
+
 namespace KWin
 {
 namespace Xwl
@@ -14,9 +18,18 @@ XwlDataSource::~XwlDataSource()
     Q_EMIT aboutToBeDestroyed();
 }
 
+void XwlDataSource::setX11Source(X11Source *source)
+{
+    m_x11Source = source;
+}
+
 void XwlDataSource::requestData(const QString &mimeType, qint32 fd)
 {
-    Q_EMIT dataRequested(mimeType, fd);
+    if (!m_x11Source) {
+        close(fd);
+        return;
+    }
+    m_x11Source->startTransfer(mimeType, fd);
 }
 
 void XwlDataSource::cancel()
