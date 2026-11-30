@@ -1,3 +1,10 @@
+kwin (4:6.1.64+scale) unstable; urgency=medium
+
+  * fix(xwayland): unify xdg-output geometry updates
+  * fix(input): restore lock screen shortcut whitelist
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Mon, 30 Nov 2026 12:00:00 +0800
+
 kwin (4:6.1.60+scale) unstable; urgency=medium
 
   * feat: Wayland 窗口 id 使用第 30 位作为标记位，客户端可直接区分 X11 与 Wayland 窗口
