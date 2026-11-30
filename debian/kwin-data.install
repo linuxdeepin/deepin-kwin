@@ -1,5 +1,11 @@
+etc/xdg/kdeglobals
+etc/xdg/kglobalshortcutsrc
+etc/xdg/klaunchrc
+etc/xdg/kwinrc
+etc/xdg/kwinrulesrc
 usr/share/config.kcfg/kwin*.kcfg
 usr/share/config.kcfg/nightcolorsettings.kcfg
+usr/share/deepin-log-viewer/deepin-log.conf.d/org.deepin.kwin.json
 usr/share/doc/*/*/kcontrol/
 usr/share/dsg/
 usr/share/icons/*/*/apps/kwin.*
