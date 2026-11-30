@@ -206,6 +206,7 @@ private:
                          const QVector<QRectF> &absDocks);
     void setupSession();
     void teardownSession();
+    void endSessionVisibility();
     void refreshOsScale();
     void slideToDesktop(int num, int fromOverride = -1);
     void slideTo(int num, int fromNum, int dir, const QString &outgoingWallpaper = QString());

@@ -346,6 +346,7 @@ void MultitaskViewExEffect::setRunning(bool run)
         }
         effects->setActiveFullScreenEffect(nullptr);
         effects->stopMouseInterception(this);
+        endSessionVisibility();
         m_session.requestTeardown();
         syncViews();
     }
@@ -604,6 +605,9 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
         }
     }
     for (SceneLayer layer : sceneLayerOrder()) {
+        if (m_exitRequested && layer == SceneLayer::Cells) {
+            continue;
+        }
         if (layer == SceneLayer::Windows) {
             glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, savedFbo);
@@ -733,6 +737,9 @@ void MultitaskViewExEffect::paintWindow(EffectWindow *w, int mask, QRegion regio
         return;
     case WindowLayer::Normal:
         break;
+    }
+    if (m_exitRequested && (w->isMinimized() || workspace()->showingDesktop())) {
+        return;
     }
     // 窗口归属由场景决定：谁的 model 或离场快照里有这个窗口，就画在谁的画布上。
     // 按 w->screen() 找视图会在 screen() 为空（最小化、跨屏移动中）或指向没有视图的屏幕时

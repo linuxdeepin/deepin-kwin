@@ -602,6 +602,12 @@ void MultitaskViewExEffect::setupSession()
     }
 }
 
+void MultitaskViewExEffect::endSessionVisibility()
+{
+    m_visibleRefs.clear();
+    m_gridMinimizeRefs.clear();
+}
+
 void MultitaskViewExEffect::teardownSession()
 {
     if (m_imgProvider) {
