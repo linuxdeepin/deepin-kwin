@@ -16,6 +16,7 @@
 #include <QDebug>
 #include <QHash>
 #include <QPointer>
+#include <QRect>
 #include <cmath>
 
 using namespace KWin;
@@ -31,38 +32,21 @@ public:
 
     void update();
 
-    // The geometry a client receives: the logical geometry mapped by the
-    // connection's scale override, rounded to the whole pixels the protocol
-    // carries. Position and size are rounded the same way, so adjacent outputs
-    // stay adjacent. Cached per connection because the overrides differ between
-    // connections (Xwayland vs native clients); the cache holds the exact value
-    // that was sent.
-    struct SentGeometry
-    {
-        QPoint position;
-        QSize size;
-    };
+protected:
+    void zxdg_output_v1_bind_resource(Resource *resource) override;
+    void zxdg_output_v1_destroy(Resource *resource) override;
 
-    static SentGeometry sentGeometryFor(const QRectF &geometry, qreal scaleOverride)
-    {
-        const QPointF position = geometry.topLeft() * scaleOverride;
-        const QSizeF size = geometry.size() * scaleOverride;
-        return SentGeometry{
-            QPoint(std::round(position.x()), std::round(position.y())),
-            QSize(std::round(size.width()), std::round(size.height())),
-        };
-    }
+private:
+    void sendDone(Resource *resource);
+
+    static QRect scaledGeometry(const QRectF &geometry, qreal scaleOverride);
 
     QString name;
     QString description;
     QPointer<OutputInterface> output;
-    QHash<ClientConnection *, SentGeometry> sentGeometry;
 
-    void sendDone(Resource *resource);
-
-protected:
-    void zxdg_output_v1_bind_resource(Resource *resource) override;
-    void zxdg_output_v1_destroy(Resource *resource) override;
+    // Cached per connection: each connection has its own scale override.
+    QHash<ClientConnection *, QRect> sentGeometry;
 };
 
 class XdgOutputManagerV1InterfacePrivate : public QtWaylandServer::zxdg_output_manager_v1
@@ -132,31 +116,37 @@ XdgOutputV1Interface::XdgOutputV1Interface(OutputInterface *output)
     connect(handle, &Output::geometryChanged, this, &XdgOutputV1Interface::update);
 }
 
+QRect XdgOutputV1Interface::scaledGeometry(const QRectF &geometry, qreal scaleOverride)
+{
+    const QPointF position = geometry.topLeft() * scaleOverride;
+    const QSizeF size = geometry.size() * scaleOverride;
+    return QRect(QPoint(std::round(position.x()), std::round(position.y())),
+                 QSize(std::round(size.width()), std::round(size.height())));
+}
+
 void XdgOutputV1Interface::update()
 {
     if (!output || output->isRemoved()) {
         return;
     }
 
-    // geometryChanged() changes the logical geometry, scaleOverrideChanged()
-    // changes the mapping: update() is the single handler for both, and sends
-    // only what changed for that connection.
+    // Both geometryChanged() and scaleOverrideChanged() change the geometry a
+    // client receives.
     const QRectF geometry = output->handle()->fractionalGeometry();
     const auto resources = resourceMap();
 
     for (auto resource : resources) {
         auto *connection = output->display()->getConnection(resource->client());
-        const SentGeometry mapped = sentGeometryFor(geometry, connection->scaleOverride());
+        const QRect scaled = scaledGeometry(geometry, connection->scaleOverride());
 
-        SentGeometry &sent = sentGeometry[connection];
-        if (sent.position != mapped.position) {
-            sent.position = mapped.position;
-            send_logical_position(resource->handle, mapped.position.x(), mapped.position.y());
+        QRect &sent = sentGeometry[connection];
+        if (sent.topLeft() != scaled.topLeft()) {
+            send_logical_position(resource->handle, scaled.x(), scaled.y());
         }
-        if (sent.size != mapped.size) {
-            sent.size = mapped.size;
-            send_logical_size(resource->handle, mapped.size.width(), mapped.size.height());
+        if (sent.size() != scaled.size()) {
+            send_logical_size(resource->handle, scaled.width(), scaled.height());
         }
+        sent = scaled;
     }
 
     for (auto resource : resources) {
@@ -180,10 +170,10 @@ void XdgOutputV1Interface::zxdg_output_v1_bind_resource(Resource *resource)
     }
 
     auto *connection = output->display()->getConnection(resource->client());
-    const SentGeometry mapped = sentGeometryFor(output->handle()->fractionalGeometry(), connection->scaleOverride());
+    const QRect scaled = scaledGeometry(output->handle()->fractionalGeometry(), connection->scaleOverride());
 
-    send_logical_position(resource->handle, mapped.position.x(), mapped.position.y());
-    send_logical_size(resource->handle, mapped.size.width(), mapped.size.height());
+    send_logical_position(resource->handle, scaled.x(), scaled.y());
+    send_logical_size(resource->handle, scaled.width(), scaled.height());
     if (resource->version() >= ZXDG_OUTPUT_V1_NAME_SINCE_VERSION) {
         send_name(resource->handle, name);
     }
@@ -193,7 +183,7 @@ void XdgOutputV1Interface::zxdg_output_v1_bind_resource(Resource *resource)
 
     sendDone(resource);
 
-    sentGeometry[connection] = mapped;
+    sentGeometry[connection] = scaled;
     connect(connection, &ClientConnection::scaleOverrideChanged, this, &XdgOutputV1Interface::update, Qt::UniqueConnection);
 }
 
