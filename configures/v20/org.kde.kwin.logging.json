@@ -1,0 +1,19 @@
+{
+    "magic": "dsg.config.meta",
+    "version": "1.0",
+    "contents": {
+        "log_rules": {
+            "value": "kwin*.debug=false;kwin*.info=false;kwin*.warning=true;kwin_libinput=false;kwin_lwl.debug=true;kwin_xwl.info=true",
+            "serial": 2,
+            "flags": [
+                "global"
+            ],
+            "name": "log rules",
+            "name[zh_CN]": "日志规则",
+            "description": "log rules",
+            "description[zh_CN]": "日志规则",
+            "permissions": "readwrite",
+            "visibility": "public"
+        }
+    }
+}

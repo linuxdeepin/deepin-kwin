@@ -10,7 +10,7 @@ SPDX-FileCopyrightText = "None"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = [".clang-format", "**.kcfg", "**.kcfgc", "**.frag", "**.ui", "**.vert", "**/qmldir", "data/org_kde_kwin.categories", "configures/kdeglobals", "configures/klaunchrc", "configures/deepin-kwinrulesrc", "configures/deepin-kdeglobals", "configures/kglobalshortcutsrc", "configures/deepin-klaunchrc", "configures/deepin-kwinrc"]
+path = [".clang-format", "**.kcfg", "**.kcfgc", "**.frag", "**.ui", "**.vert", "**/qmldir", "data/org_kde_kwin.categories", "configures/deepin-kwinrulesrc", "configures/deepin-kdeglobals", "configures/deepin-klaunchrc", "configures/deepin-kwinrc"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "None"
 SPDX-License-Identifier = "CC0-1.0"
@@ -86,3 +86,28 @@ path = ["src/kwin.notifyrc", "**/.directory", "src/plugins/kdecorations/aurorae/
 precedence = "aggregate"
 SPDX-FileCopyrightText = "None"
 SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = [
+    "configures/kdeglobals",
+    "configures/kglobalshortcutsrc",
+    "configures/klaunchrc",
+    "configures/kwinrc",
+    "configures/kwinrulesrc",
+    "configures/org.deepin.displayjack.watermark.display.json",
+    "configures/org.deepin.kwin.json",
+    "configures/org.kde.kwin.compositing.json",
+    "configures/org.kde.kwin.cursor.json",
+    "configures/org.kde.kwin.decoration.titlebar.json",
+    "configures/org.kde.kwin.drag.json",
+    "configures/org.kde.kwin.eventtracking.json",
+    "configures/org.kde.kwin.icbc.json",
+    "configures/org.kde.kwin.logging.json",
+    "configures/org.kde.kwin.multitaskview.display.json",
+    "configures/org.kde.kwin.virtualterminal.switch.json",
+    "configures/org.kde.kwin.xwayland.json",
+    "configures/v20/*",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "UnionTech Software Technology Co., Ltd."
+SPDX-License-Identifier = "GPL-3.0-or-later"
