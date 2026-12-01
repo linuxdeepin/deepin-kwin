@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Id": "locatepointer",
+        "Name": "Locate Pointer",
+        "License": "GPL",
+        "Category": "Accessibility",
+        "EnabledByDefault": false
+    },
+    "org.kde.kwin.effect": {
+        "internal": true
+    }
+}

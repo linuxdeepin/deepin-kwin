@@ -222,9 +222,10 @@ OffscreenQuickView::~OffscreenQuickView()
         d->m_glcontext->makeCurrent(d->m_offscreenSurface.get());
     }
 
-    // Always delete render control first.
-    d->m_renderControl.reset();
+    // Release scene graph nodes and the window's render target while the render control is alive.
+    d->m_renderControl->invalidate();
     d->m_view.reset();
+    d->m_renderControl.reset();
 }
 
 bool OffscreenQuickView::automaticRepaint() const
