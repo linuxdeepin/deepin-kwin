@@ -84,10 +84,18 @@ MultitaskViewExEffect::MultitaskViewExEffect()
     m_toggleAction = new QAction(this);
     m_toggleAction->setObjectName(QStringLiteral("ShowMultitasking"));
     m_toggleAction->setText(i18n("Show Multitasking View"));
-    m_toggleShortcut = QList<QKeySequence>() << (Qt::META + Qt::Key_S);
-    KGlobalAccel::self()->setDefaultShortcut(m_toggleAction, m_toggleShortcut);
-    KGlobalAccel::self()->setShortcut(m_toggleAction, m_toggleShortcut);
+    m_toggleShortcut = QList<QKeySequence>()
+        << (Qt::META + Qt::Key_S)
+        << (Qt::META | Qt::SHIFT | Qt::Key_S);
+    const auto defaultShortcuts = m_toggleShortcut;
+    KGlobalAccel::self()->setDefaultShortcut(m_toggleAction, defaultShortcuts);
+    KGlobalAccel::self()->setShortcut(m_toggleAction, defaultShortcuts);
     m_toggleShortcut = KGlobalAccel::self()->shortcut(m_toggleAction);
+    const QList<QKeySequence> legacyShortcuts = QList<QKeySequence>() << (Qt::META + Qt::Key_S);
+    if (m_toggleShortcut == legacyShortcuts) {
+        KGlobalAccel::self()->setShortcut(m_toggleAction, defaultShortcuts, KGlobalAccel::NoAutoloading);
+        m_toggleShortcut = KGlobalAccel::self()->shortcut(m_toggleAction);
+    }
     connect(m_toggleAction, &QAction::triggered, this, &MultitaskViewExEffect::toggle);
     m_borderActivate = QList<ElectricBorder>{ElectricTop};
     m_config = new EffectConfig(this);

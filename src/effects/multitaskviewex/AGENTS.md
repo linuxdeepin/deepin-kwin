@@ -46,9 +46,10 @@
 
 ## 全局快捷键
 
-- 唯一全局快捷键是 `Meta+S`，注册在 action `MultitaskViewExToggle`（`multitaskviewex.cpp` 构造）。
+- 全局切换快捷键是 `Meta+S` 和 `Meta+Shift+S`，均注册在 action `MultitaskViewExToggle`（`multitaskviewex.cpp` 构造）；视图关闭时打开，打开时关闭。
 - `Meta+W` / `Meta+A` 不可用：已被 `Expose` / `ExposeAll`（`/etc/xdg/kglobalshortcutsrc`，dde-kwin 提供）占用；注册它们只会被 KGlobalAccel 丢弃。
 - `KGlobalAccel::setShortcut()` 默认 `Autoloading`：会沿用 `~/.config/kglobalshortcutsrc` 里已保存的值（含空值）。因此**不要注册会被丢弃的键**——一旦 active 列被写成 `none`，之后重启也不会自己恢复，需在系统设置里重设。
+- 旧默认 active 仅为 `Meta+S` 时，一次性迁移为 `Meta+S` 和 `Meta+Shift+S`；空值及其他自定义组合不覆盖。
 - 依赖系统默认键位时需要同步 dde-kwin 的 `/etc/xdg/kglobalshortcutsrc`；本仓库不提供该文件。
 
 ## 会话锁屏
