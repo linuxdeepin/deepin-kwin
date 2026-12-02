@@ -8,6 +8,7 @@
 
 #include <QHash>
 #include <QString>
+#include <QStringList>
 
 namespace KWin
 {
@@ -96,6 +97,24 @@ inline void mergeWallpaperCache(WallpaperMap &cache, const WallpaperMap &fetched
 inline QString pickNewWorkspaceWallpaper(const QString &previewUri, const QString &currentFallbackUri)
 {
     return previewUri.isEmpty() ? currentFallbackUri : previewUri;
+}
+
+/**
+ * @brief Returns the wallpaper paths that are not bound to any workspace.
+ * @param candidates Wallpaper paths to choose from.
+ * @param used Wallpaper paths that are already bound to a workspace.
+ * @return The candidates not present in used, in their original order.
+ */
+inline QStringList unusedWallpapers(const QStringList &candidates, const QStringList &used)
+{
+    QStringList unused;
+    unused.reserve(candidates.size());
+    for (const QString &path : candidates) {
+        if (!used.contains(path)) {
+            unused.append(path);
+        }
+    }
+    return unused;
 }
 
 }

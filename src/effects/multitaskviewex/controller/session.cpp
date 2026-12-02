@@ -4,13 +4,13 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
-#include "data/wallpaperprovider.h"
 #include "data/workspacebarmetrics.h"
 #include "data/workspacemodel.h"
 #include "data/workspacesync.h"
 #include "helpers.h"
 #include "model/bardraglayout.h"
 #include "model/barpredicates.h"
+#include "model/imagepath.h"
 #include "model/keynav.h"
 #include "model/locksurface.h"
 #include "model/pointerrouting.h"
@@ -125,7 +125,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         m_pendingCommitPreview = true;
         addDesktop();
         if (showAddButton(workspaces()->count(), m_config->maxWorkspaces())) {
-            QString uri = randomWallpaperPath();
+            QString uri = m_wallpapers->randomUnusedPath();
             if (uri.isEmpty()) {
                 uri = m_wallpapers->clearPath(workspaces()->currentNumber(), effects->activeScreen());
             }
@@ -152,7 +152,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
     connect(view.scene->workspaceBar(), &WorkspaceBarControl::addHoverChanged, view.scene.get(), [this, &view](bool hovered) {
         m_addHovered = hovered;
         if (hovered && showAddButton(workspaces()->count(), m_config->maxWorkspaces())) {
-            QString uri = randomWallpaperPath();
+            QString uri = m_wallpapers->randomUnusedPath();
             if (uri.isEmpty()) {
                 uri = m_wallpapers->clearPath(workspaces()->currentNumber(), view.model.screen());
             }

@@ -8,6 +8,7 @@
 #include "data/wallpaperprovider.h"
 #include "data/workspacesync.h"
 #include "helpers.h"
+#include "model/imagepath.h"
 #include "model/wallpaperdata.h"
 
 #include "effects.h"
@@ -111,6 +112,17 @@ QStringList WallpaperManager::allUris(int excludeDesktop) const
         }
     }
     return out;
+}
+
+QString WallpaperManager::randomUnusedPath() const
+{
+    return randomWallpaperPath(allUris());
+}
+
+bool WallpaperManager::isWallpaperInUse(const QString &uri) const
+{
+    const QString path = toRealPath(uri);
+    return !path.isEmpty() && allUris().contains(path);
 }
 
 void WallpaperManager::setWorkspaceBackground(int desktopNum, const QString &monitor, const QString &uri)

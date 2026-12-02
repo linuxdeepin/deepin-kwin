@@ -16,6 +16,7 @@ class TestWallpaperData : public QObject
 private Q_SLOTS:
     void compileTimeEndpointsMatchBuild();
     void pickNewWorkspaceWallpaperPrefersPreview();
+    void unusedWallpapersSkipsUsed();
 };
 
 void TestWallpaperData::compileTimeEndpointsMatchBuild()
@@ -42,6 +43,23 @@ void TestWallpaperData::pickNewWorkspaceWallpaperPrefersPreview()
                                        QStringLiteral("file:///current.jpg")),
              QStringLiteral("file:///current.jpg"));
     QCOMPARE(pickNewWorkspaceWallpaper(QString(), QString()), QString());
+}
+
+void TestWallpaperData::unusedWallpapersSkipsUsed()
+{
+    const QStringList candidates{
+        QStringLiteral("/wallpapers/a.jpg"),
+        QStringLiteral("/wallpapers/b.jpg"),
+        QStringLiteral("/wallpapers/c.jpg")};
+    const QStringList used{QStringLiteral("/wallpapers/b.jpg")};
+    const QStringList expected{
+        QStringLiteral("/wallpapers/a.jpg"),
+        QStringLiteral("/wallpapers/c.jpg")};
+
+    QCOMPARE(unusedWallpapers(candidates, QStringList()), candidates);
+    QCOMPARE(unusedWallpapers(candidates, used), expected);
+    QCOMPARE(unusedWallpapers(candidates, candidates), QStringList());
+    QCOMPARE(unusedWallpapers(QStringList(), used), QStringList());
 }
 
 QTEST_MAIN(TestWallpaperData)

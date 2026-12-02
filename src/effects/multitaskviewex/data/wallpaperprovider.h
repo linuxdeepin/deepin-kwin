@@ -25,9 +25,13 @@ namespace KWin
 
 /**
  * @brief Returns a random wallpaper path from the system wallpaper pool.
+ * @param excludePaths Wallpaper paths that must not be returned.
  * @return A wallpaper file path, or an empty string when none is available.
+ *
+ * When every wallpaper is excluded, a random wallpaper is still returned so a
+ * new workspace always gets an image; the duplicate is unavoidable in that case.
  */
-QString randomWallpaperPath();
+QString randomWallpaperPath(const QStringList &excludePaths = QStringList());
 
 /**
  * @brief Cached, non-blocking source of the wallpapers exposed by the appearance service.

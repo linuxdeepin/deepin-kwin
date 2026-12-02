@@ -5,6 +5,8 @@
 */
 
 #include "wallpaperprovider.h"
+#include "model/imagepath.h"
+#include "model/wallpaperdata.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -23,7 +25,7 @@ namespace KWin
 
 static const char *s_directory = "/usr/share/wallpapers/deepin";
 
-QString randomWallpaperPath()
+QString randomWallpaperPath(const QStringList &excludePaths)
 {
     QStringList backgrounds;
     QDir dir(QString::fromLatin1(s_directory));
@@ -34,14 +36,23 @@ QString randomWallpaperPath()
             QStringLiteral("*.webp")};
         const QFileInfoList files = dir.entryInfoList(filters, QDir::Files, QDir::Name);
         for (const QFileInfo &fi : files) {
-            backgrounds.append(fi.absoluteFilePath());
+            const QString path = toRealPath(fi.absoluteFilePath());
+            if (!backgrounds.contains(path)) {
+                backgrounds.append(path);
+            }
         }
     }
     if (backgrounds.isEmpty()) {
         return QString();
     }
-    const int idx = QRandomGenerator::global()->bounded(backgrounds.size());
-    return backgrounds.at(idx);
+    QStringList normalizedExclude;
+    normalizedExclude.reserve(excludePaths.size());
+    for (const QString &path : excludePaths) {
+        normalizedExclude.append(toRealPath(path));
+    }
+    const QStringList unused = unusedWallpapers(backgrounds, normalizedExclude);
+    const QStringList &pool = unused.isEmpty() ? backgrounds : unused;
+    return pool.at(QRandomGenerator::global()->bounded(pool.size()));
 }
 
 WallpaperSource::WallpaperSource(QObject *parent)

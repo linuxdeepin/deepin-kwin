@@ -87,6 +87,19 @@ public:
     QStringList allUris(int excludeDesktop = -1) const;
 
     /**
+     * @brief Picks a random system wallpaper that no workspace is currently using.
+     * @return A wallpaper path, or an empty string when no system wallpaper is available.
+     */
+    QString randomUnusedPath() const;
+
+    /**
+     * @brief Tests whether a wallpaper is currently bound to any workspace.
+     * @param uri Wallpaper URI or path.
+     * @return True when at least one workspace uses the wallpaper.
+     */
+    bool isWallpaperInUse(const QString &uri) const;
+
+    /**
      * @brief Stores the wallpaper of a workspace on a monitor.
      * @param desktopNum Desktop number.
      * @param monitor Monitor name.
