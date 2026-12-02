@@ -122,6 +122,7 @@ private Q_SLOTS:
     void workspaceBarCancelDropsPendingClick();
     void workspaceBarCancelStopsActiveDrag();
     void windowOverlayCancelDropsButtonClick();
+    void windowOverlayTopClickEmitsTopOnly();
     void windowInfoNeverSwallowsClicks();
     void hintControlStoresValues();
     void hintCapsuleRectClampsOrCenters();
@@ -812,6 +813,45 @@ void TestScene::windowOverlayCancelDropsButtonClick()
     scene.dispatchPress(cb.center());
     scene.dispatchRelease(cb.center());
     QCOMPARE(closeSpy.count(), 1);
+}
+
+void TestScene::windowOverlayTopClickEmitsTopOnly()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    scene.setEntered(true);
+    const QVector<QRectF> cells{QRectF(100, 400, 800, 300)};
+    EffectWindow *w0 = reinterpret_cast<EffectWindow *>(0x7100);
+    const QVector<EffectWindow *> wins{w0};
+    const QVector<QRectF> sources{QRectF(0, 0, 1600, 900)};
+    scene.model()->syncCellItems(cells, 300.0);
+    scene.model()->syncWindows(wins, sources);
+    scene.setGridScrollTarget(0.0);
+    scene.model()->setHoverCell(0);
+    scene.syncWindowLayer();
+    scene.advance(800);
+
+    auto *ov = scene.windowOverlay();
+    QVERIFY(ov->hasItems());
+    const QRectF tb = scene.windowItemLayer().nodes()[0].topButtonRect();
+    const QRectF cb = scene.windowItemLayer().nodes()[0].closeButtonRect();
+    QVERIFY2(ov->hitTest(tb.center()), "precondition: the keep-above button must be hit");
+    QVERIFY2(ov->hitTest(cb.center()), "precondition: the close button must be hit");
+
+    QSignalSpy topSpy(ov, &WindowOverlayControl::topClicked);
+    QSignalSpy closeSpy(ov, &WindowOverlayControl::closeClicked);
+
+    scene.dispatchPress(tb.center());
+    scene.dispatchRelease(cb.center());
+    QCOMPARE(topSpy.count(), 0);
+    QCOMPARE(closeSpy.count(), 0);
+
+    scene.dispatchPress(tb.center());
+    scene.dispatchRelease(tb.center());
+    QCOMPARE(topSpy.count(), 1);
+    QCOMPARE(topSpy.at(0).at(0).toInt(), 0);
+    QCOMPARE(closeSpy.count(), 0);
 }
 
 void TestScene::windowInfoNeverSwallowsClicks()

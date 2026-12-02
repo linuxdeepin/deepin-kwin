@@ -65,6 +65,7 @@ private Q_SLOTS:
     void elevationPrefersSelectedWindow();
     void elevationNeverSurvivesInterrupt();
     void elevationClearedAtEveryBoundary();
+    void elevationSkipsActiveWindowOutsideView();
 };
 
 void TestSession::windowItemFirstEnterEqualsReenter()
@@ -232,6 +233,15 @@ void TestSession::elevationClearedAtEveryBoundary()
                                       {"elevated", "0"},
                                       {"selected", "0"},
                                   }));
+}
+
+void TestSession::elevationSkipsActiveWindowOutsideView()
+{
+    ExitElevationState st;
+    st.request(nullptr, false, fakeWindow(0x52), false);
+
+    QCOMPARE(st.elevated(), fakeWindow(0));
+    QCOMPARE(st.selected(), fakeWindow(0));
 }
 
 QTEST_MAIN(TestSession)
