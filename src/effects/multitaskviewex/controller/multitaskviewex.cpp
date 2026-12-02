@@ -680,20 +680,20 @@ void MultitaskViewExEffect::postPaintScreen()
             w->setData(WindowForceBlurRole, QVariant());
         }
     }
+    const ScreenView *cursorView = viewAtGlobal(effects->cursorPos());
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         if (m_running && owned->model.ghostReturning() && !owned->scene->ghostLayer().animating()) {
             owned->scene->ghostLayer().clear();
             owned->model.finishGhostReturn();
             effects->addRepaintFull();
         }
-        if (m_running && m_pendingPreviewShow) {
-            const auto &nodes = owned->scene->barLayer().nodes();
-            if (!nodes.isEmpty() && !nodes.last().animating()) {
-                m_pendingPreviewShow = false;
-                if (m_addHovered && showAddButton(owned->model.barItems().size(), owned->model.maxWorkspaces())) {
-                    owned->model.setBarPreview(true, m_newWorkspaceWallpaper);
-                    effects->addRepaintFull();
-                }
+        if (m_running) {
+            if (shouldRestoreAddPreview(owned->scene->workspaceBar()->addHovered(), cursorView == owned.get(),
+                                        owned->model.barPreviewActive(),
+                                        showAddButton(owned->model.barItems().size(), owned->model.maxWorkspaces()),
+                                        !owned->scene->barLayer().animating())) {
+                owned->model.setBarPreview(true, m_newWorkspaceWallpaper);
+                effects->addRepaintFull();
             }
         }
     }

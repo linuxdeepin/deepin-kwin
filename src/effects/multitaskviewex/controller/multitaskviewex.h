@@ -266,8 +266,6 @@ private:
     ScreenViewSet m_views;
     QString m_newWorkspaceWallpaper;
     bool m_pendingCommitPreview = false;
-    bool m_addHovered = false;
-    bool m_pendingPreviewShow = false;
     qreal m_osScale = 1.0;
 
     bool m_running = false;

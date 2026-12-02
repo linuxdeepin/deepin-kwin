@@ -138,6 +138,25 @@ inline bool showAddButton(int count, int maxWorkspaces)
 }
 
 /**
+ * @brief Decides whether a view may restore its add preview after a committed item settled.
+ *
+ * The preview is hidden while the newly added item travels from the add button to its slot, so
+ * every view resolves the restore against its own bar, hover state and pointer position.
+ *
+ * @param barHovered Whether the add button of the view is hovered.
+ * @param pointerOnView Whether the pointer currently lies on the view's screen.
+ * @param previewActive Whether the view already shows the add preview.
+ * @param canAdd Whether another workspace may be added.
+ * @param barSettled Whether the view's bar has no running animation.
+ * @return True when the add preview should be shown again.
+ */
+inline bool shouldRestoreAddPreview(bool barHovered, bool pointerOnView, bool previewActive,
+                                    bool canAdd, bool barSettled)
+{
+    return barHovered && pointerOnView && !previewActive && canAdd && barSettled;
+}
+
+/**
  * @brief Resolves the desktop position at which a new workspace is appended.
  * @param currentCount Current number of workspaces.
  * @return The append position, never negative.

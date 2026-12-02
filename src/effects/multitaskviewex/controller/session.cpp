@@ -133,10 +133,9 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             if (m_imgProvider && !uri.isEmpty()) {
                 m_imgProvider->predecode({uri}, barThumbSizeFor(view.model.layout().fullRect.size()));
             }
-            m_pendingPreviewShow = true;
         } else {
             m_newWorkspaceWallpaper.clear();
-            m_pendingPreviewShow = false;
+            view.model.setBarPreview(false, QString());
         }
         effects->addRepaintFull();
     });
@@ -150,7 +149,6 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         effects->addRepaintFull();
     });
     connect(view.scene->workspaceBar(), &WorkspaceBarControl::addHoverChanged, view.scene.get(), [this, &view](bool hovered) {
-        m_addHovered = hovered;
         if (hovered && showAddButton(workspaces()->count(), m_config->maxWorkspaces())) {
             QString uri = m_wallpapers->randomUnusedPath();
             if (uri.isEmpty()) {
@@ -162,7 +160,6 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             }
             view.model.setBarPreview(true, uri);
         } else {
-            m_pendingPreviewShow = false;
             view.model.setBarPreview(false, QString());
         }
         effects->addRepaintFull();

@@ -150,6 +150,7 @@ private Q_SLOTS:
     void previewVisibleOnHover();
     void previewFadesWhenNotHovered();
     void previewFixedTopRightWithMargin();
+    void addPreviewRestoreRequiresHoverOnThatView();
     void addedItemTargetsLastSlot();
     void addDesktopInsertsAtEnd();
     void addWorkspaceRespectsLimit();
@@ -709,6 +710,16 @@ void TestBarDragModel::showAddButtonRespectsConfiguredMax()
     QVERIFY(!showAddButton(11, 10));
     QVERIFY(showAddButton(0, 1));
     QVERIFY(!showAddButton(1, 1));
+}
+
+void TestBarDragModel::addPreviewRestoreRequiresHoverOnThatView()
+{
+    QVERIFY(shouldRestoreAddPreview(true, true, false, true, true));
+    QVERIFY(!shouldRestoreAddPreview(false, true, false, true, true));
+    QVERIFY(!shouldRestoreAddPreview(true, false, false, true, true));
+    QVERIFY(!shouldRestoreAddPreview(true, true, true, true, true));
+    QVERIFY(!shouldRestoreAddPreview(true, true, false, false, true));
+    QVERIFY(!shouldRestoreAddPreview(true, true, false, true, false));
 }
 
 void TestBarDragModel::resolveMsAppliesSpeedMultiplier()
