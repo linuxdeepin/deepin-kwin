@@ -89,16 +89,16 @@ enum class DropTarget {
 /**
  * @brief Resolves the drop target under the pointer.
  * @param slotAtPos Desktop slot under the pointer, or a negative value when none.
- * @param onAddButton Whether the pointer is over the add button.
+ * @param onAddArea Whether the pointer is inside the add-workspace drop area.
  * @param canAdd Whether another workspace may still be added.
  * @return The drop target for the given position.
  */
-inline DropTarget dropTargetFor(int slotAtPos, bool onAddButton, bool canAdd)
+inline DropTarget dropTargetFor(int slotAtPos, bool onAddArea, bool canAdd)
 {
     if (slotAtPos >= 0) {
         return DropTarget::DesktopItem;
     }
-    if (onAddButton && canAdd) {
+    if (onAddArea && canAdd) {
         return DropTarget::AddButton;
     }
     return DropTarget::None;

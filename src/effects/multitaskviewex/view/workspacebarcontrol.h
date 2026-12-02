@@ -167,6 +167,12 @@ public:
     QRectF buttonRect() const;
 
     /**
+     * @brief Returns the drop area that appends a workspace.
+     * @return The blank bar area right of the last item, empty when no workspace may be added.
+     */
+    QRectF addDropRect() const;
+
+    /**
      * @brief Returns the slot whose delete button is at a point.
      * @param pos Point in screen coordinates.
      * @return The slot index, or -1 when none.

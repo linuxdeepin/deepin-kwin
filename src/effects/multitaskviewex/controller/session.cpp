@@ -275,8 +275,9 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         m_hoverSwitchTimer.stop();
         m_hoverSwitchSlot = -1;
         const int slot = view.scene->workspaceBar()->slotAt(pos);
-        const QRectF addBtn = view.scene->workspaceBar()->buttonRect();
-        const DropTarget target = dropTargetFor(slot, addBtn.contains(pos),
+        const bool onAddArea = view.scene->workspaceBar()->buttonRect().contains(pos)
+            || view.scene->workspaceBar()->addDropRect().contains(pos);
+        const DropTarget target = dropTargetFor(slot, onAddArea,
                                                 showAddButton(workspaces()->count(), m_config->maxWorkspaces()));
         bool movedAway = false;
         if (target == DropTarget::DesktopItem) {

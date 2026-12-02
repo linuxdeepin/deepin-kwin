@@ -73,6 +73,23 @@ QRectF WorkspaceBarControl::buttonRect() const
                      : QRectF();
 }
 
+QRectF WorkspaceBarControl::addDropRect() const
+{
+    if (!m_metrics || !m_layout || !m_items || m_items->isEmpty()
+        || !showAddButton(m_items->size(), m_model ? m_model->maxWorkspaces() : kDefaultMaxWorkspaces)) {
+        return QRectF();
+    }
+    const QRectF last = itemRect(m_items->size() - 1);
+    if (last.isEmpty()) {
+        return QRectF();
+    }
+    const qreal right = m_layout->fullRect.width();
+    if (right <= last.right()) {
+        return QRectF();
+    }
+    return QRectF(last.right(), m_layout->offY, right - last.right(), m_metrics->managerHeight());
+}
+
 QSize WorkspaceBarControl::thumbCellSize() const
 {
     return m_model ? barThumbSizeFor(m_model->layout().fullRect.size()) : QSize();

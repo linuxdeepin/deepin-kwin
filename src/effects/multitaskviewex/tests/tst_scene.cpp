@@ -108,6 +108,8 @@ class TestScene : public QObject
 private Q_SLOTS:
     void hitRangeUsesCellNotCover();
     void barSlotHitIncludesDeleteButton();
+    void barAddDropCoversRightBlank();
+    void barAddDropStopsAtBarBottomOnWideScreen();
     void needsFrameReflectsBarLayerAnimation();
     void barAnimConvergesUnderPerFrameSync();
     void sceneLayerOrderIsUniqueAndControlLayersMatch();
@@ -260,6 +262,72 @@ void TestScene::barSlotHitIncludesDeleteButton()
     QVERIFY(scene.workspaceBar()->hitTest(onDeleteBtn));
     QCOMPARE(scene.workspaceBar()->slotAt(item.center()), 0);
     QCOMPARE(scene.workspaceBar()->slotAt(scene.barLayer().nodes()[1].rect().center()), 1);
+}
+
+void TestScene::barAddDropCoversRightBlank()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    scene.model()->syncScreen(QPointF(0, 0), QSizeF(3840, 2160),
+                              QRectF(0, 0, 3840, 2160), QRectF(0, 0, 3840, 2160), {});
+    scene.setEntered(true);
+    WorkspaceBarDragModel drag;
+    WorkspaceBarDragModel::Config cfg;
+    cfg.workspaceWidth = 480;
+    cfg.workspaceHeight = 338;
+    cfg.spacing = 80;
+    cfg.listX = 1120;
+    drag.setConfig(cfg);
+    const QVector<QPair<QString, int>> order{{"d1", 1}, {"d2", 2}};
+    scene.model()->syncBarItems(order, QHash<QString, QString>());
+    scene.model()->barDragModel() = drag;
+    scene.syncBarLayer(orderNums(order), 1, -1);
+    scene.advance(400);
+
+    const QRectF zone = scene.workspaceBar()->addDropRect();
+    QVERIFY2(!zone.isEmpty(), "the add drop area must exist below the workspace limit");
+    QCOMPARE(zone.bottom(), scene.model()->layout().offY + scene.model()->metrics().managerHeight());
+
+    const QRectF last = scene.barLayer().nodes().last().rect();
+    const QPointF rightBlank(last.right() + 30, last.center().y());
+    QVERIFY2(zone.contains(rightBlank), "the blank bar area right of the last item must accept the drop");
+    QVERIFY2(zone.contains(QPointF(3839, 1)), "the add drop area must reach the screen edge over the full bar height");
+    QVERIFY2(!zone.contains(QPointF(3839, zone.bottom() + 1)), "the add drop area must stop at the bar bottom");
+    QVERIFY2(!zone.contains(last.center()), "the last item itself is not part of the add drop area");
+    QVERIFY2(!zone.contains(QPointF(100, last.center().y())), "the blank area left of the items is not the add drop area");
+    QVERIFY2(!scene.workspaceBar()->hitTest(rightBlank), "the add drop area must not swallow blank clicks");
+
+    scene.model()->setMaxWorkspaces(2);
+    QVERIFY2(scene.workspaceBar()->addDropRect().isEmpty(), "no add drop area is offered at the workspace limit");
+}
+
+void TestScene::barAddDropStopsAtBarBottomOnWideScreen()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    scene.model()->syncScreen(QPointF(0, 0), QSizeF(5120, 1440),
+                              QRectF(0, 0, 5120, 1440), QRectF(0, 0, 5120, 1440), {});
+    scene.setEntered(true);
+    WorkspaceBarDragModel drag;
+    WorkspaceBarDragModel::Config cfg;
+    cfg.workspaceWidth = 640;
+    cfg.workspaceHeight = 180;
+    cfg.spacing = 106;
+    cfg.listX = 1866;
+    drag.setConfig(cfg);
+    const QVector<QPair<QString, int>> order{{"d1", 1}, {"d2", 2}};
+    scene.model()->syncBarItems(order, QHash<QString, QString>());
+    scene.model()->barDragModel() = drag;
+    scene.syncBarLayer(orderNums(order), 1, -1);
+    scene.advance(400);
+
+    const QRectF zone = scene.workspaceBar()->addDropRect();
+    QVERIFY2(!zone.isEmpty(), "the add drop area must exist below the workspace limit");
+    QCOMPARE(zone.bottom(), scene.model()->layout().offY + scene.model()->metrics().managerHeight());
+    QVERIFY2(!zone.contains(QPointF(zone.right() - 1, zone.bottom() + 1)),
+             "the add drop area must not grow below the bar when the add button protrudes");
 }
 
 void TestScene::needsFrameReflectsBarLayerAnimation()
