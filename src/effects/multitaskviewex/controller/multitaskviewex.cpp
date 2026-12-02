@@ -26,6 +26,7 @@
 #include "workspacemanager.h"
 
 #include "effects.h"
+#include "eventlog.h"
 #include "virtualdesktops.h"
 #include "window.h"
 #include "workspace.h"
@@ -214,7 +215,11 @@ void MultitaskViewExEffect::requestExit()
 void MultitaskViewExEffect::toggle()
 {
     if (!m_running) {
+        const bool fromToggleAction = sender() == m_toggleAction;
         setRunning(true);
+        if (fromToggleAction && m_running) {
+            EventLog::reportMultitaskView();
+        }
         return;
     }
     if (m_exitRequested) {

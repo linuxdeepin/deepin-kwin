@@ -40,6 +40,7 @@ set(multitaskviewex_SOURCES
 kwin4_add_effect_module(multitaskviewex ${multitaskviewex_SOURCES})
 
 target_link_libraries(multitaskviewex PRIVATE
+    KWinEventLog
     kwineffects
     KF${KF_MAJOR_VERSION}::GlobalAccel
     KF${KF_MAJOR_VERSION}::ConfigGui
