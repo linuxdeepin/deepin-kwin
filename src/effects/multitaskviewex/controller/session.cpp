@@ -28,6 +28,7 @@
 #include "view/layers.h"
 #include "view/textutils.h"
 #include "view/windowcellcontrol.h"
+#include "view/windowoverlaycontrol.h"
 #include "view/workspacebarcontrol.h"
 #include "workspacemanager.h"
 
@@ -39,6 +40,7 @@
 #include <KGlobalAccel>
 #include <KLocalizedString>
 
+#include <QColor>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
@@ -64,6 +66,17 @@ namespace
 {
 constexpr qreal kWindowInfoCanvasMargin = 8.0;
 constexpr int kKeyboardGrabRetryMs = 100;
+
+QColor parseActiveColor(const QString &color)
+{
+    const QColor parsed(color);
+    return parsed.isValid() ? parsed : WindowOverlayControl::defaultHoverOutlineColor();
+}
+
+QColor activeOutlineColor()
+{
+    return parseActiveColor(effectsEx ? effectsEx->getActiveColor() : QString());
+}
 }
 
 void MultitaskViewExEffect::wireGlobalTimers()
@@ -71,6 +84,15 @@ void MultitaskViewExEffect::wireGlobalTimers()
     if (auto *primary = QGuiApplication::primaryScreen()) {
         connect(primary, &QScreen::logicalDotsPerInchChanged, this, [this]() {
             refreshOsScale();
+        });
+    }
+    if (Workspace *ws = workspace()) {
+        connect(ws, &Workspace::activeColorChanged, this, [this](const QString &color) {
+            const QColor active = parseActiveColor(color);
+            for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+                owned->scene->windowOverlay()->setHoverOutlineColor(active);
+            }
+            effects->addRepaintFull();
         });
     }
     m_hoverSwitchTimer.setSingleShot(true);
@@ -110,6 +132,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
     s->windowOverlay()->setWindowTitleProvider([](EffectWindow *w) {
         return w ? TextUtils::effectiveText(w->caption(), w->windowClass()) : QString();
     });
+    s->windowOverlay()->setHoverOutlineColor(activeOutlineColor());
     s->windowInfo()->setImageProvider(m_imgProvider);
     s->emptyHint()->setImageProvider(m_imgProvider);
 
@@ -658,6 +681,7 @@ void MultitaskViewExEffect::slideTo(int num, int fromNum, int dir, const QString
         return;
     }
     const int slideDir = dir < 0 ? -1 : 1;
+    m_views.clearHoverCells();
     m_inSlideTransition = true;
     QVector<SlideScreenInput> screens;
     screens.reserve(m_views.count());
@@ -759,6 +783,8 @@ void MultitaskViewExEffect::slideByWheel(int wheelY)
 void MultitaskViewExEffect::gridScrollBy(ScreenView &view, qreal angleDeltaY)
 {
     view.scene->setGridScrollTarget(qBound<qreal>(0.0, view.scene->gridScrollTarget() - angleDeltaY / 120.0 * 60.0, view.scene->gridMaxScroll()));
+    const QPointF pos = QPointF(effects->cursorPos()) - view.model.origin();
+    view.model.setHoverCell(view.scene->windowCells()->cellAt(pos));
     effects->addRepaintFull();
 }
 

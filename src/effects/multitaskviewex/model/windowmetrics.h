@@ -84,4 +84,45 @@ inline QVector<qreal> uniqueRowYs(const QVector<QRectF> &cells)
     return rowYs;
 }
 
+/**
+ * @brief Returns the corner radius of a layout cell.
+ * @param cells Cell rectangles in layout order.
+ * @param rowYs Distinct row top edges of the cells.
+ * @param index Cell index.
+ * @param osScale System scale factor.
+ * @return The scaled corner radius; the default radius when the index is invalid.
+ */
+inline qreal cellCornerRadius(const QVector<QRectF> &cells, const QVector<qreal> &rowYs,
+                              int index, qreal osScale)
+{
+    if (index < 0 || index >= cells.size()) {
+        return windowCornerRadius(2, osScale);
+    }
+    return windowCornerRadius(gridRowOf(cells.at(index).y(), rowYs), osScale);
+}
+
+/**
+ * @brief Returns the corner radius of a layout cell.
+ * @param cells Cell rectangles in layout order.
+ * @param index Cell index.
+ * @param osScale System scale factor.
+ * @return The scaled corner radius; the default radius when the index is invalid.
+ */
+inline qreal cellCornerRadius(const QVector<QRectF> &cells, int index, qreal osScale = 1.0)
+{
+    return cellCornerRadius(cells, uniqueRowYs(cells), index, osScale);
+}
+
+/**
+ * @brief Scales a window-space corner radius into canvas space.
+ * @param radius Window-space corner radius.
+ * @param sourceWidth Window source width.
+ * @param paintedWidth Painted thumbnail width.
+ * @return The scaled radius; the input radius when the source width is invalid.
+ */
+inline qreal scaledCornerRadius(qreal radius, qreal sourceWidth, qreal paintedWidth)
+{
+    return sourceWidth > 0.0 ? radius * paintedWidth / sourceWidth : radius;
+}
+
 }

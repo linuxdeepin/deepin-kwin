@@ -813,6 +813,9 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
     ScreenView *view = viewAtGlobal(globalPos);
     PointerRouter router(m_views);
     if (!view) {
+        if (m_views.clearHoverCells()) {
+            effects->addRepaintFull();
+        }
         // A stroke stays owned by the screen it started on, so it has to survive the pointer
         // leaving every screen instead of being dropped here.
         switch (event->type()) {
@@ -844,6 +847,9 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
         return;
     }
     if (pointerBelongsToDock(view->model.dockAreas(), pos)) {
+        if (m_views.clearHoverCells()) {
+            effects->addRepaintFull();
+        }
         if (event->type() == QEvent::MouseMove) {
             if (ScreenView *pressView = m_views.pressedView()) {
                 const QPointF pressPos = globalPos - pressView->model.origin();
@@ -882,9 +888,13 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
         break;
     case QEvent::MouseMove: {
         router.move(globalPos);
+        bool hoverChanged = m_views.clearHoverCells(view);
         const int cell = view->scene->windowCells()->cellAt(pos);
         if (cell != view->model.hoverCell()) {
             view->model.setHoverCell(cell);
+            hoverChanged = true;
+        }
+        if (hoverChanged) {
             effects->addRepaintFull();
         }
         event->accept();

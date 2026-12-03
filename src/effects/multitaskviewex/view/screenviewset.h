@@ -140,6 +140,23 @@ public:
     }
 
     /**
+     * @brief Clears the hover cell of every view except one.
+     * @param keep View whose hover cell is preserved, or nullptr to clear all views.
+     * @return True when at least one hover cell was cleared.
+     */
+    bool clearHoverCells(ScreenView *keep = nullptr)
+    {
+        bool changed = false;
+        for (const std::unique_ptr<ScreenView> &owned : m_views) {
+            if (owned.get() != keep && owned->model.hoverCell() >= 0) {
+                owned->model.setHoverCell(-1);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /**
      * @brief Returns all views in insertion order.
      * @return The view list.
      */

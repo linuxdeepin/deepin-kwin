@@ -160,6 +160,7 @@ private Q_SLOTS:
     void removingScreenLeavesRemainingViewsUntouched();
     void ensureIsIdempotentAndPreservesState();
     void keyboardNavigationIsPerScreen();
+    void clearingHoverCellsKeepsOnlyRequestedView();
     void paintTargetsCoverRenderTargetIntersection();
     void sessionEnterExitIteratesAllViews();
     void pointerScreenPinsTheActivePress();
@@ -312,6 +313,27 @@ void TestMultiScreen::keyboardNavigationIsPerScreen()
     QVERIFY(stepOf(*empty, w0, +1) == nullptr);
     QVERIFY(firstOrLastOf(*empty, true) == nullptr);
     QVERIFY(firstOrLastOf(*empty, false) == nullptr);
+}
+
+void TestMultiScreen::clearingHoverCellsKeepsOnlyRequestedView()
+{
+    ScreenViewSet set;
+    ScreenView *a = set.ensure(screenKey(0xA000));
+    ScreenView *b = set.ensure(screenKey(0xB000));
+    QVERIFY(a && b);
+    a->model.setHoverCell(0);
+    b->model.setHoverCell(1);
+
+    QVERIFY(set.clearHoverCells(a));
+    QCOMPARE(a->model.hoverCell(), 0);
+    QCOMPARE(b->model.hoverCell(), -1);
+    QVERIFY(!set.clearHoverCells(a));
+
+    a->model.setHoverCell(0);
+    b->model.setHoverCell(1);
+    QVERIFY(set.clearHoverCells());
+    QCOMPARE(a->model.hoverCell(), -1);
+    QCOMPARE(b->model.hoverCell(), -1);
 }
 
 void TestMultiScreen::paintTargetsCoverRenderTargetIntersection()

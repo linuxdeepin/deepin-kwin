@@ -63,7 +63,8 @@ void OutgoingLayer::snapshot(qreal slideOffsetX, const QVector<OutgoingWindowInp
     const QVector<qreal> rowYs = uniqueRowYs(cellBase);
     snap.cells.reserve(cellBase.size());
     snap.cellRadii.reserve(cellBase.size());
-    for (const QRectF &base : cellBase) {
+    for (int i = 0; i < cellBase.size(); ++i) {
+        const QRectF &base = cellBase.at(i);
         if (!cellNeedsCover(base, rowHeight)) {
             continue;
         }
@@ -73,7 +74,7 @@ void OutgoingLayer::snapshot(qreal slideOffsetX, const QVector<OutgoingWindowInp
         n.setTarget(VisualState{cover.x() + snap.slideDx, cover.y(), cover.width(), cover.height(), 1.0},
                     durationMs, Easing::OutCubic);
         snap.cells.append(n);
-        snap.cellRadii.append(windowCornerRadius(gridRowOf(base.y(), rowYs), osScale));
+        snap.cellRadii.append(cellCornerRadius(cellBase, rowYs, i, osScale));
     }
 
     if (!snap.empty()) {

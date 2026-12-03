@@ -10,6 +10,7 @@
 #include "hintcontrol.h"
 #include "imageprovider.h"
 #include "model/scenemodel.h"
+#include "model/windowmetrics.h"
 
 namespace KWin
 {
@@ -22,6 +23,19 @@ constexpr qreal kAlwaysTitleWidthRatio = 0.9;
 WindowOverlayControl::WindowOverlayControl(QObject *parent)
     : GLControl(SceneLayer::Overlay, parent)
 {
+}
+
+void WindowOverlayControl::setHoverOutlineColor(const QColor &color)
+{
+    if (!color.isValid()) {
+        return;
+    }
+    m_hoverOutlineColor = color;
+}
+
+QColor WindowOverlayControl::defaultHoverOutlineColor()
+{
+    return QColor(0x00, 0x81, 0xff);
 }
 
 int WindowOverlayControl::buttonAt(const QPointF &pos, int &topIndex, int &closeIndex) const
@@ -91,18 +105,41 @@ void WindowOverlayControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
     auto &r = GLPaintRenderer::instance();
     const qreal s = m_model ? m_model->osScale() : 1.0;
     const QSize iconSize(qRound(kButtonIcon * s), qRound(kButtonIcon * s));
-    for (const WindowNode &n : m_layer->nodes()) {
-        if (n.retiring) {
-            if (n.window && n.opacity() > 0.01) {
-                ctx.drawEffectWindow(n.window, n.source, retiringRect(n), n.opacity() * fade);
+    const auto &nodes = m_layer->nodes();
+    for (const WindowNode &n : nodes) {
+        if (n.retiring && n.window && n.opacity() > 0.01) {
+            ctx.drawEffectWindow(n.window, n.source, retiringRect(n), n.opacity() * fade);
+        }
+    }
+
+    const int hoverCell = m_model ? m_model->hoverCell() : -1;
+    if (hoverCell >= 0) {
+        for (const WindowNode &n : nodes) {
+            if (n.retiring || n.cellIndex != hoverCell) {
+                continue;
             }
+            const qreal alpha = n.overlayOpacity() * fade;
+            if (alpha <= 0.01) {
+                continue;
+            }
+            const QRectF painted = m_layer->paintedRect(n);
+            const QRectF outline = n.overlayRect(s).translated(painted.topLeft() - n.rect().topLeft());
+            const qreal radius = scaledCornerRadius(m_model ? cellCornerRadius(m_model->baseCells(), n.cellIndex, s) : 10.0 * s,
+                                                   n.source.width(), n.rect().width())
+                + kHoverOutlineExpand * s;
+            r.drawColor(m_hoverOutlineColor, outline, radius, alpha, ctx.projection(), kHoverOutlineWidth * s);
+        }
+    }
+
+    if (!m_provider) {
+        return;
+    }
+    for (const WindowNode &n : nodes) {
+        if (n.retiring) {
             continue;
         }
         const qreal alpha = n.overlayOpacity() * fade;
         if (alpha <= 0.01) {
-            continue;
-        }
-        if (!m_provider) {
             continue;
         }
         const bool pinned = ctx.isKeepAbove(n.window);

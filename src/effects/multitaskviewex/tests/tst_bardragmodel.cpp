@@ -663,6 +663,21 @@ void TestBarDragModel::windowCornerRadiusFollowsRow()
     QCOMPARE(gridRowOf(400.0, ys), 1);
     QCOMPARE(gridRowOf(700.0, ys), 2);
     QCOMPARE(gridRowOf(108.0, ys), 0);
+
+    const QVector<QRectF> cells{QRectF(0, 100, 100, 100), QRectF(200, 100, 100, 100),
+                                QRectF(0, 400, 100, 100), QRectF(200, 700, 100, 100)};
+    QCOMPARE(cellCornerRadius(cells, 0), 18.0);
+    QCOMPARE(cellCornerRadius(cells, 1), 18.0);
+    QCOMPARE(cellCornerRadius(cells, 2), 18.0);
+    QCOMPARE(cellCornerRadius(cells, 3), 10.0);
+    QCOMPARE(cellCornerRadius(cells, 3, 2.0), 20.0);
+    QCOMPARE(cellCornerRadius(cells, -1), 10.0);
+    const QVector<qreal> rowYs = uniqueRowYs(cells);
+    QCOMPARE(cellCornerRadius(cells, rowYs, 2, 1.0), 18.0);
+    QCOMPARE(cellCornerRadius(cells, rowYs, 3, 1.0), 10.0);
+    QCOMPARE(scaledCornerRadius(18.0, 1600.0, 800.0), 9.0);
+    QCOMPARE(scaledCornerRadius(10.0, 1600.0, 800.0), 5.0);
+    QCOMPARE(scaledCornerRadius(18.0, 0.0, 800.0), 18.0);
 }
 
 void TestBarDragModel::barMaxScrollOnlyWhenOverflow()

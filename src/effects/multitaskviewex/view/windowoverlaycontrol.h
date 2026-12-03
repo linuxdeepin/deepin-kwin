@@ -9,6 +9,7 @@
 #include "glcontrol.h"
 #include "windowitemlayer.h"
 
+#include <QColor>
 #include <QString>
 #include <QVector>
 
@@ -59,7 +60,19 @@ public:
     }
 
     /**
-     * @brief Sets the window item layer used to locate buttons.
+     * @brief Sets the color of the outline drawn around the hovered window.
+     * @param color Outline color.
+     */
+    void setHoverOutlineColor(const QColor &color);
+
+    /**
+     * @brief Returns the outline color used when the active color is unavailable.
+     * @return The fallback outline color.
+     */
+    static QColor defaultHoverOutlineColor();
+
+    /**
+     * @brief Sets the window item layer used to locate windows and buttons.
      * @param layer Window item layer.
      */
     void setWindowItemLayer(WindowItemLayer *layer)
@@ -135,7 +148,7 @@ public:
     }
 
     /**
-     * @brief Paints the window overlay buttons.
+     * @brief Paints the window hover outline and overlay buttons.
      * @param ctx Paint context.
      * @param frame Current scene frame.
      */
@@ -177,6 +190,7 @@ private:
     SceneModel *m_model = nullptr;
     std::function<QString(EffectWindow *)> m_titleProvider;
     bool m_alwaysShowTitles = false;
+    QColor m_hoverOutlineColor = defaultHoverOutlineColor();
     int m_pressTop = -1;
     int m_pressClose = -1;
 };

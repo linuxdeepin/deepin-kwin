@@ -53,8 +53,7 @@ qreal WindowCellControl::cellRadius(int i) const
     if (!m_cellBase || i < 0 || i >= m_cellBase->size()) {
         return 0.0;
     }
-    const QVector<qreal> rowYs = uniqueRowYs(*m_cellBase);
-    return windowCornerRadius(gridRowOf(m_cellBase->at(i).y(), rowYs), m_model ? m_model->osScale() : 1.0);
+    return cellCornerRadius(*m_cellBase, i, m_model ? m_model->osScale() : 1.0);
 }
 
 int WindowCellControl::cellAt(const QPointF &pos) const

@@ -16,6 +16,9 @@ namespace KWin
 
 class EffectWindow;
 
+inline constexpr qreal kHoverOutlineExpand = 3.0;
+inline constexpr qreal kHoverOutlineWidth = 4.0;
+
 struct WindowNode
 {
     VisualNode interp;
@@ -154,7 +157,8 @@ struct WindowNode
      */
     QRectF overlayRect(qreal s = 1.0) const
     {
-        return rect().adjusted(-3 * s, -3 * s, 3 * s, 3 * s);
+        return rect().adjusted(-kHoverOutlineExpand * s, -kHoverOutlineExpand * s,
+                               kHoverOutlineExpand * s, kHoverOutlineExpand * s);
     }
 
     /**

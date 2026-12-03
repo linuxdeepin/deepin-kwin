@@ -22,7 +22,8 @@ WindowRoles::WindowRoles(qreal osScale)
 
 void WindowRoles::apply(ScreenView &view)
 {
-    const QVector<qreal> rowYs = uniqueRowYs(view.model.baseCells());
+    const QVector<QRectF> &cells = view.model.baseCells();
+    const QVector<qreal> rowYs = uniqueRowYs(cells);
     for (int i = 0; i < view.model.windows().size(); ++i) {
         EffectWindow *w = view.model.windows().at(i);
         if (!w) {
@@ -31,8 +32,7 @@ void WindowRoles::apply(ScreenView &view)
         m_savedRadius.insert(w, w->data(WindowRadiusRole));
         m_savedScissor.insert(w, w->isScissorForce());
         w->setScissorForce(true);
-        const int row = gridRowOf(view.model.baseCells().value(i).y(), rowYs);
-        const qreal radius = windowCornerRadius(row, m_osScale);
+        const qreal radius = cellCornerRadius(cells, rowYs, i, m_osScale);
         w->setData(WindowRadiusRole, QVariant::fromValue(QPointF(radius, radius)));
     }
 }
