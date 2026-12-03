@@ -64,6 +64,9 @@ void OutgoingLayer::snapshot(qreal slideOffsetX, const QVector<OutgoingWindowInp
     snap.cells.reserve(cellBase.size());
     snap.cellRadii.reserve(cellBase.size());
     for (const QRectF &base : cellBase) {
+        if (!cellNeedsCover(base, rowHeight)) {
+            continue;
+        }
         const QRectF cover = coverFor(base, rowHeight);
         VisualNode n;
         n.snap(VisualState{cover.x(), cover.y(), cover.width(), cover.height(), 1.0});

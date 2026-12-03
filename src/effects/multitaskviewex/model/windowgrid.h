@@ -97,6 +97,17 @@ inline QRectF coverFor(const QRectF &cell, qreal rowHeight)
 }
 
 /**
+ * @brief Tests whether a grid cell needs a cover behind its thumbnail.
+ * @param cell Cell rectangle.
+ * @param rowHeight Height of the row the cell belongs to.
+ * @return True when the thumbnail is shorter than the row and a cover is needed.
+ */
+inline bool cellNeedsCover(const QRectF &cell, qreal rowHeight)
+{
+    return cell.height() < rowHeight;
+}
+
+/**
  * @brief Lays out window rectangles into rows inside a grid area.
  * @param naturals Natural size of each window.
  * @param area Grid area to fill.

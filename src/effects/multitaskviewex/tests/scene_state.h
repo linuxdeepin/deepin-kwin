@@ -66,12 +66,13 @@ inline QMap<QString, QString> gridState(GLScene &s)
     auto *cells = s.windowCells();
     for (int i = 0; i < cells->cellCountPublic(); ++i) {
         const QString key = QStringLiteral("cell.%1").arg(i);
+        const bool visible = cells->coverVisibleAt(i);
         out[key + QStringLiteral(".rect")] = snapRect(cells->coverRectAt(i));
-        out[key + QStringLiteral(".opacity")] = QStringLiteral("1.00");
+        out[key + QStringLiteral(".opacity")] = visible ? QStringLiteral("1.00") : QStringLiteral("0.00");
         out[key + QStringLiteral(".animating")] = QStringLiteral("0");
-        out[key + QStringLiteral(".visible")] = QStringLiteral("1");
+        out[key + QStringLiteral(".visible")] = visible ? QStringLiteral("1") : QStringLiteral("0");
         out[key + QStringLiteral(".targetRect")] = snapRect(cells->coverRectAt(i));
-        out[key + QStringLiteral(".targetOpacity")] = QStringLiteral("1.00");
+        out[key + QStringLiteral(".targetOpacity")] = visible ? QStringLiteral("1.00") : QStringLiteral("0.00");
         out[key + QStringLiteral(".cellRect")] = snapRect(cells->cellRectAt(i));
         out[key + QStringLiteral(".radius")] = snapNum(cells->cellRadiusAt(i));
     }

@@ -23,6 +23,7 @@
 #include "view/imagedecoder.h"
 #include "view/imageprovider.h"
 #include "view/layers.h"
+#include "view/outgoinglayer.h"
 #include "view/screenview.h"
 #include "view/screenviewset.h"
 #include "view/windowcellcontrol.h"
@@ -147,6 +148,7 @@ private Q_SLOTS:
     void screenViewSetLifecycleIsStable();
     void projectionDoesNotAccumulateAcrossPasses();
     void windowInGridCoverDerivesFromWindow();
+    void coverVisibilityFollowsRowHeight();
     void placeholderHidesWindowCoverAndOverlay();
     void placeholderNeverOutlivesItsDrag();
     void exitDuringDragPutsTheWindowBack();
@@ -1360,12 +1362,12 @@ void TestScene::hoverHitIncludesCornerButtons()
     expectDiff(before, merge({gridState(scene), windowState(scene), sessionState(scene)}), changes({
                                                                                                {"cell.0.animating", "0"},
                                                                                                {"cell.0.cellRect", "100.00,400.00,800.00,300.00"},
-                                                                                               {"cell.0.opacity", "1.00"},
+                                                                                               {"cell.0.opacity", "0.00"},
                                                                                                {"cell.0.radius", "18.00"},
                                                                                                {"cell.0.rect", "100.00,400.00,800.00,300.00"},
-                                                                                               {"cell.0.targetOpacity", "1.00"},
+                                                                                               {"cell.0.targetOpacity", "0.00"},
                                                                                                {"cell.0.targetRect", "100.00,400.00,800.00,300.00"},
-                                                                                               {"cell.0.visible", "1"},
+                                                                                               {"cell.0.visible", "0"},
                                                                                                {"cellBase.0", "100.00,400.00,800.00,300.00"},
                                                                                                {"cellRects.0", "100.00,400.00,800.00,300.00"},
                                                                                                {"scene.animating", "0"},
@@ -1799,7 +1801,7 @@ void TestScene::outgoingGridsShareOneMotion()
     const QSize size(1920, 1080);
     const QRectF canvas(QPointF(0, 0), QSizeF(size));
     const QVector<QRectF> cells{QRectF(100, 200, 400, 300)};
-    const qreal rowHeight = 300.0;
+    const qreal rowHeight = 400.0;
 
     SceneModel sceneModel;
     GLScene scene;
@@ -1861,14 +1863,69 @@ void TestScene::windowInGridCoverDerivesFromWindow()
     const QVector<EffectWindow *> wins{reinterpret_cast<EffectWindow *>(0x9000)};
     const QVector<QRectF> sources{QRectF(0, 0, 1600, 900)};
 
-    scene.model()->syncCellItems(cells, 300.0);
+    scene.model()->syncCellItems(cells, 705.0);
     scene.model()->syncWindows(wins, sources);
     scene.syncWindowLayer();
     scene.advance(800);
     scene.setGridScrollTarget(0.0);
 
     QCOMPARE(scene.windowItemLayer().nodes()[0].rect(), cells[0]);
-    QCOMPARE(scene.windowCells()->coverRectAt(0), coverFor(cells[0], 300.0));
+    QCOMPARE(scene.windowCells()->coverRectAt(0), coverFor(cells[0], 705.0));
+}
+
+void TestScene::coverVisibilityFollowsRowHeight()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    scene.setEntered(true);
+    const QVector<QRectF> cells{QRectF(100, 200, 800, 300), QRectF(1000, 200, 800, 705)};
+    const qreal rowHeight = 705.0;
+
+    scene.model()->syncCellItems(cells, rowHeight);
+    scene.setGridScrollTarget(0.0);
+    scene.advance(800);
+
+    QVERIFY2(scene.windowCells()->coverVisibleAt(0), "a thumbnail shorter than the row needs its cover");
+    QVERIFY2(!scene.windowCells()->coverVisibleAt(1), "a thumbnail that fills the row has no cover behind it");
+    QCOMPARE(scene.windowCells()->coverRectAt(0), coverFor(cells.at(0), rowHeight));
+    QCOMPARE(scene.windowCells()->coverRectAt(1), cells.at(1));
+    QCOMPARE(scene.windowCells()->cellAt(cells.at(1).center()), 1);
+
+    OutgoingLayer outgoing;
+    outgoing.snapshot(0.0, {}, scene.model()->cellBase(), rowHeight, scene.model()->osScale(), 200);
+    QCOMPARE(outgoing.grids().size(), 1);
+    QCOMPARE(outgoing.grids().first().cells.size(), 1);
+    QCOMPARE(outgoing.grids().first().cells.first().rect(), coverFor(cells.at(0), rowHeight));
+
+    scene.model()->beginDrag(cells.at(0));
+    scene.model()->setDragPlaceholder(0, true);
+    scene.syncWindowLayer();
+    scene.advance(800);
+    QVERIFY2(!scene.windowCells()->coverVisibleAt(0), "the dragged cell must not paint its cover");
+    QVERIFY2(!scene.windowCells()->coverVisibleAt(1), "a full-row cell stays coverless during a drag");
+
+    scene.model()->endDrag();
+    scene.syncWindowLayer();
+    scene.advance(800);
+    QVERIFY2(scene.windowCells()->coverVisibleAt(0), "the cover must come back when the drag ends");
+    QVERIFY2(!scene.windowCells()->coverVisibleAt(1), "a full-row cell still has no cover after a drag");
+
+    scene.model()->beginDrag(cells.at(0));
+    scene.model()->setDragPlaceholder(0, true);
+    scene.model()->setGhostReturning(true);
+    scene.model()->endDrag();
+    QVERIFY2(!scene.windowCells()->coverVisibleAt(0),
+             "the cover must stay hidden while the ghost flies back home");
+    scene.model()->finishGhostReturn();
+    QVERIFY2(scene.windowCells()->coverVisibleAt(0),
+             "the cover must come back once the ghost has landed");
+
+    scene.model()->beginDrag(cells.at(0));
+    scene.model()->setDragPlaceholder(0, true);
+    scene.model()->cancelDrag();
+    QVERIFY2(scene.windowCells()->coverVisibleAt(0),
+             "cancelling a drag must restore the cover");
 }
 
 void TestScene::placeholderHidesWindowCoverAndOverlay()
@@ -1887,8 +1944,8 @@ void TestScene::placeholderHidesWindowCoverAndOverlay()
     scene.syncWindowLayer();
     scene.advance(800);
 
-    // A placeholder only exists as part of a drag: the window body is replaced by the ghost for
-    // as long as the drag (and its return) lasts, and the cell cover stands in for it.
+    // A placeholder only exists as part of a drag: the window body is replaced by the ghost, and
+    // the cell must leave nothing of its own (cover included) behind the lifted thumbnail.
     scene.model()->beginDrag(cells.at(0));
     scene.model()->setDragPlaceholder(0, true);
     scene.setGridScrollTarget(0.0);
@@ -1902,6 +1959,13 @@ void TestScene::placeholderHidesWindowCoverAndOverlay()
     QVERIFY2(nodes[1].opacity() > 0.99, "other windows must be visible");
     QVERIFY2(nodes[1].overlayOpacity() < 0.01, "a window that is not hovered must not show buttons");
     QCOMPARE(nodes[1].rect(), cells[1]);
+
+    QVERIFY2(!scene.windowCells()->coverVisibleAt(0), "the placeholder cell must not paint its cover");
+    QVERIFY2(scene.windowCells()->coverVisibleAt(1), "the other cells must keep their covers");
+    QCOMPARE(scene.windowCells()->coverRectAt(0), coverFor(cells.at(0), 705.0));
+    QCOMPARE(scene.windowCells()->cellAt(cells.at(0).center()), 0);
+    QCOMPARE(gridState(scene).value(QStringLiteral("cell.0.visible")), QStringLiteral("0"));
+    QCOMPARE(gridState(scene).value(QStringLiteral("cell.1.visible")), QStringLiteral("1"));
 }
 
 void TestScene::placeholderNeverOutlivesItsDrag()
@@ -1918,13 +1982,13 @@ void TestScene::placeholderNeverOutlivesItsDrag()
                                           reinterpret_cast<EffectWindow *>(0xC101)};
     const QVector<QRectF> sources{QRectF(0, 0, 1600, 900), QRectF(0, 0, 1600, 900)};
 
-    scene.model()->syncCellItems(cells, 300.0);
+    scene.model()->syncCellItems(cells, 705.0);
     scene.model()->syncWindows(windows, sources);
     scene.syncWindowLayer();
     scene.advance(800);
 
-    // A drag starts on cell 1: the window body is replaced by the ghost and the cell keeps its
-    // cover, which is exactly what a placeholder is for.
+    // A drag starts on cell 1: the window body is replaced by the ghost and the cell must not
+    // paint its cover, so the lifted thumbnail leaves no grey block behind.
     sceneModel.setDragPlaceholder(1, true);
     sceneModel.beginDrag(cells.at(1));
     scene.syncWindowLayer();
@@ -1932,11 +1996,13 @@ void TestScene::placeholderNeverOutlivesItsDrag()
     QCOMPARE(sceneModel.dragPlaceholder(), 1);
     QVERIFY2(scene.windowItemLayer().nodeFor(windows.at(1))->opacity() < 0.01,
              "the window being dragged is represented by the ghost, not by its cell");
+    QVERIFY2(!scene.windowCells()->coverVisibleAt(1), "the dragged cell must not paint its cover");
+    QVERIFY2(scene.windowCells()->coverVisibleAt(0), "the other cell must keep its cover");
 
     // The drop is interrupted: the view is torn down before the ghost flies home, so
     // finishGhostReturn() never runs and the placeholder index stays behind in the model. The
-    // next session must not keep honouring it, otherwise the window stays gone and only its
-    // cover is left - the reported defect.
+    // next session must not keep honouring it, otherwise the window stays gone behind an empty
+    // cell - the reported defect.
     sceneModel.endDrag();
     QCOMPARE(sceneModel.dragPlaceholder(), -1);
 
@@ -1946,7 +2012,8 @@ void TestScene::placeholderNeverOutlivesItsDrag()
     QVERIFY2(restored != nullptr, "the window must still own a node");
     QVERIFY2(restored->opacity() > 0.99, "a stale placeholder must not keep the window hidden");
     QCOMPARE(restored->rect(), cells.at(1));
-    QCOMPARE(scene.windowCells()->coverRectAt(1), coverFor(cells.at(1), 300.0));
+    QCOMPARE(scene.windowCells()->coverRectAt(1), coverFor(cells.at(1), 705.0));
+    QVERIFY2(scene.windowCells()->coverVisibleAt(1), "the cover must come back when the drag ends");
 
     // Tearing a session down must return the model to its initial state, transient interaction
     // state included, so nothing of it can leak into the next session.
@@ -2040,14 +2107,14 @@ void TestScene::windowPaintGeometryFollowsTheNodeNotTheScreen()
     QVERIFY2(live.visible, "a window with a live node must be painted");
     QCOMPARE(live.painted, scene.windowItemLayer().nodeFor(windows.at(0))->rect());
 
-    // A window the model is retiring has no body left to paint: its cell draws the cover.
+    // A window the model is retiring has no body left to paint: only its cell is left behind.
     scene.model()->syncWindows({windows.at(0)}, {sources.at(0)});
     scene.syncWindowLayer();
     scene.advance(16);
     const WindowNode *retiringNode = scene.windowItemLayer().nodeFor(windows.at(1));
     QVERIFY2(retiringNode == nullptr || retiringNode->retiring, "the dropped window must be retiring");
     QVERIFY2(!scene.windowPaintGeometry(windows.at(1)).visible,
-             "a retiring window must not be painted over its cover");
+             "a retiring window must not be painted by the grid");
 
     // A window that only exists in the snapshot of the workspace that is leaving is painted
     // where that snapshot animates it to, which is the outgoing offset, not the incoming one.

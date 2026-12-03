@@ -80,6 +80,9 @@ void WindowCellControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
     const qreal s = m_model ? m_model->osScale() : 1.0;
     GLPaintRenderer::ScissorScope scissor(ctx.globalRect(m_clipRect), ctx.viewportSize.height());
     for (int i = 0; i < cellCount(); ++i) {
+        if (!coverVisibleAt(i)) {
+            continue;
+        }
         const CoverVisual cv = coverVisual();
         r.drawColor(QColor(cv.r, cv.g, cv.b), coverRect(i), cellRadius(i), cv.opacity * fade, ctx.projection());
     }

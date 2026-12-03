@@ -158,6 +158,26 @@ public:
     }
 
     /**
+     * @brief Tests whether a cell paints its cover.
+     *
+     * The cover is hidden while the cell is the drag placeholder and for cells whose thumbnail
+     * already fills the row height. The cover rectangle is still returned for hit testing.
+     *
+     * @param i Cell index.
+     * @return True when the cover must be painted.
+     */
+    bool coverVisibleAt(int i) const
+    {
+        if (!m_cellBase || i < 0 || i >= m_cellBase->size()) {
+            return false;
+        }
+        if (m_model && i == m_model->dragPlaceholder()) {
+            return false;
+        }
+        return cellNeedsCover(m_cellBase->at(i), m_model ? m_model->rowHeight() : 0.0);
+    }
+
+    /**
      * @brief Returns the corner radius of a cell.
      * @param i Cell index.
      * @return The corner radius.
