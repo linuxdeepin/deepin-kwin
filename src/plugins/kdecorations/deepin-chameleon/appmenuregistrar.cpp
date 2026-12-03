@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "appmenuregistrar.h"
+#include "atoms.h"
+#include "kwinutils.h"
 #include "utils/filedescriptor.h"
 #include "utils/xcbutils.h"
 
@@ -71,6 +73,26 @@ bool isWindowBusProxy(pid_t windowPid, pid_t senderPid)
     return ::getsockopt(socket.get(), SOL_SOCKET, SO_PEERCRED, &peer, &size) == 0
         && peer.pid == senderPid && peer.uid == uid;
 }
+
+bool senderOwnsWindow(uint xid, const QString &owner, const QDBusConnection &bus)
+{
+    const pid_t windowPid = KWin::Xcb::getWindowPidByXRes(xid);
+    const auto senderPid = static_cast<pid_t>(bus.interface()->servicePid(owner).value());
+    return windowPid > 0 && senderPid > 0
+        && (windowPid == senderPid || isWindowBusProxy(windowPid, senderPid));
+}
+
+void setAppMenuProperties(uint xid, const QString &service, const QDBusObjectPath &path)
+{
+    KWinUtils::setWindowProperty(xid, KWin::atoms->kde_net_wm_appmenu_service_name, XCB_ATOM_STRING, 8, service.toUtf8());
+    KWinUtils::setWindowProperty(xid, KWin::atoms->kde_net_wm_appmenu_object_path, XCB_ATOM_STRING, 8, path.path().toUtf8());
+}
+
+void clearAppMenuProperties(uint xid)
+{
+    KWinUtils::setWindowProperty(xid, KWin::atoms->kde_net_wm_appmenu_service_name, 0, 0, {});
+    KWinUtils::setWindowProperty(xid, KWin::atoms->kde_net_wm_appmenu_object_path, 0, 0, {});
+}
 }
 
 static QDBusArgument &operator<<(QDBusArgument &argument, const RegisteredMenu &menu)
@@ -101,6 +123,7 @@ AppMenuRegistrar::AppMenuRegistrar(QObject *parent)
             if (it->service == owner) {
                 const uint xid = it.key();
                 it = m_menus.erase(it);
+                clearAppMenuProperties(xid);
                 Q_EMIT WindowUnregistered(xid);
             } else {
                 ++it;
@@ -142,9 +165,7 @@ void AppMenuRegistrar::setEnabled(bool enabled)
 void AppMenuRegistrar::RegisterWindow(uint xid, const QDBusObjectPath &path)
 {
     const QString owner = message().service();
-    const pid_t windowPid = KWin::Xcb::getWindowPidByXRes(xid);
-    const auto senderPid = static_cast<pid_t>(connection().interface()->servicePid(owner).value());
-    if (windowPid <= 0 || senderPid <= 0 || (windowPid != senderPid && !isWindowBusProxy(windowPid, senderPid))) {
+    if (!senderOwnsWindow(xid, owner, connection())) {
         sendErrorReply(QDBusError::AccessDenied, QStringLiteral("Window does not belong to the caller"));
         return;
     }
@@ -157,14 +178,25 @@ void AppMenuRegistrar::RegisterWindow(uint xid, const QDBusObjectPath &path)
     }
     m_menus.insert(xid, {xid, owner, path});
     m_exporters.addWatchedService(owner);
+    setAppMenuProperties(xid, owner, path);
     Q_EMIT WindowRegistered(xid, owner, path);
 }
 
 void AppMenuRegistrar::UnregisterWindow(uint xid)
 {
+    const QString owner = message().service();
     const auto it = m_menus.constFind(xid);
-    if (it != m_menus.cend() && it->service == message().service()) {
+    if (it == m_menus.cend()) {
+        const auto service = KWinUtils::readWindowProperty(xid, KWin::atoms->kde_net_wm_appmenu_service_name, XCB_ATOM_STRING);
+        if (service == owner.toUtf8() && senderOwnsWindow(xid, owner, connection())) {
+            clearAppMenuProperties(xid);
+            Q_EMIT WindowUnregistered(xid);
+        }
+        return;
+    }
+    if (it->service == owner) {
         removeWindow(xid);
+        clearAppMenuProperties(xid);
     }
 }
 
