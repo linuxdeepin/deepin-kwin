@@ -26,6 +26,7 @@
 #include "view/hintcontrol.h"
 #include "view/imageprovider.h"
 #include "view/layers.h"
+#include "view/textutils.h"
 #include "view/windowcellcontrol.h"
 #include "view/workspacebarcontrol.h"
 #include "workspacemanager.h"
@@ -105,6 +106,10 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
     s->workspaceBar()->setImageProvider(m_imgProvider);
     s->workspaceBar()->setDragTipText(i18n("Drag upwards to remove"));
     s->windowOverlay()->setImageProvider(m_imgProvider);
+    s->windowOverlay()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
+    s->windowOverlay()->setWindowTitleProvider([](EffectWindow *w) {
+        return w ? TextUtils::effectiveText(w->caption(), w->windowClass()) : QString();
+    });
     s->windowInfo()->setImageProvider(m_imgProvider);
     s->emptyHint()->setImageProvider(m_imgProvider);
 

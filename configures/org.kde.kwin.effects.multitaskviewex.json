@@ -67,6 +67,17 @@
             "description[zh_CN]": "多任务视图进场/退场动画的基准时长，单位毫秒（16-5000）。",
             "permissions": "readwrite",
             "visibility": "public"
+        },
+        "windowTitleHintAlwaysVisible": {
+            "value": true,
+            "serial": 0,
+            "flags": [],
+            "name": "Always show window titles",
+            "name[zh_CN]": "常驻显示窗口标题",
+            "description": "Whether every window thumbnail always shows its own title. When disabled, only the hovered thumbnail shows its title.",
+            "description[zh_CN]": "是否在每个窗口缩略图下方常驻显示各自标题；关闭时仅在鼠标悬停的缩略图下方显示标题。",
+            "permissions": "readwrite",
+            "visibility": "public"
         }
     }
 }

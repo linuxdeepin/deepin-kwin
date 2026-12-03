@@ -52,6 +52,15 @@ public:
     }
 
     /**
+     * @brief Tests whether every window thumbnail always shows its own title.
+     * @return True when titles are always visible instead of hover only.
+     */
+    bool windowTitleHintAlwaysVisible() const
+    {
+        return m_windowTitleHintAlwaysVisible;
+    }
+
+    /**
      * @brief Returns the maximum number of workspaces the view allows.
      * @return The workspace limit.
      */
@@ -88,6 +97,7 @@ private:
 
     QDBusObjectPath m_path;
     bool m_useBlurEffect = false;
+    bool m_windowTitleHintAlwaysVisible = false;
     int m_maxWorkspaces = kDefaultMaxWorkspaces;
     MotionOptions m_motion;
 };

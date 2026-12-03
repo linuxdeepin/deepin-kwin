@@ -14,6 +14,11 @@
 namespace KWin
 {
 
+/**
+ * @brief Vertical offset from a thumbnail's bottom edge to the title capsule center.
+ */
+inline constexpr qreal kWindowInfoBottomCenterOffset = 40.0;
+
 class ImageProvider;
 class SceneModel;
 
@@ -77,6 +82,20 @@ public:
      * @return Always false, so hint controls never block scene input.
      */
     bool hitTest(const QPointF &pos) const override;
+
+    /**
+     * @brief Paints one title capsule.
+     * @param ctx Paint context.
+     * @param provider Image provider used to rasterize the text.
+     * @param text Title text to draw.
+     * @param anchor Capsule center in canvas coordinates.
+     * @param maxCapsuleWidth Maximum capsule width in pixels.
+     * @param bounds Bounds used to keep the capsule on screen; an empty rectangle disables clamping.
+     * @param opacity Capsule opacity.
+     */
+    static void paintCapsule(GLPaintContext &ctx, ImageProvider &provider, const QString &text,
+                             const QPointF &anchor, qreal maxCapsuleWidth, const QRectF &bounds,
+                             qreal opacity);
 
     /**
      * @brief Paints the hint using its current text and anchor.

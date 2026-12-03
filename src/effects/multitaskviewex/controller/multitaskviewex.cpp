@@ -64,7 +64,6 @@ Q_LOGGING_CATEGORY(KWIN_MTVEX, "kwin_effects.multitaskviewex", QtInfoMsg)
 
 namespace
 {
-constexpr qreal kWindowInfoBottomCenterOffset = 40.0;
 constexpr qint64 kAddDesktopCooldownMs = 200;
 constexpr int kKeyboardGrabMaxRetries = 10;
 
@@ -478,6 +477,10 @@ void MultitaskViewExEffect::updateEmptyHint(ScreenView &view)
 void MultitaskViewExEffect::updateWindowInfoHint(ScreenView &view)
 {
     HintControl *hint = view.scene->windowInfo();
+    if (m_config->windowTitleHintAlwaysVisible()) {
+        hint->setText(QString());
+        return;
+    }
     const SceneFrame frame = view.scene->currentFrame();
     const qreal s = view.model.osScale();
     const int hoverCell = view.model.hoverCell();
@@ -1123,6 +1126,7 @@ void MultitaskViewExEffect::applyConfigToViews()
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.setMaxWorkspaces(m_config->maxWorkspaces());
         owned->model.setMotionOptions(m_config->motion());
+        owned->scene->windowOverlay()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
     }
     if (m_running) {
         effects->addRepaintFull();

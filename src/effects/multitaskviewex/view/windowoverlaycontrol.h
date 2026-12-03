@@ -9,11 +9,16 @@
 #include "glcontrol.h"
 #include "windowitemlayer.h"
 
+#include <QString>
 #include <QVector>
+
+#include <functional>
+#include <utility>
 
 namespace KWin
 {
 
+class EffectWindow;
 class ImageProvider;
 
 class WindowOverlayControl : public GLControl
@@ -33,6 +38,24 @@ public:
     void setImageProvider(ImageProvider *p)
     {
         m_provider = p;
+    }
+
+    /**
+     * @brief Sets whether every window thumbnail always shows its own title.
+     * @param enabled True to draw a title capsule for every window.
+     */
+    void setAlwaysShowTitles(bool enabled)
+    {
+        m_alwaysShowTitles = enabled;
+    }
+
+    /**
+     * @brief Sets the callback used to resolve a window title.
+     * @param provider Title provider; an empty function draws no titles.
+     */
+    void setWindowTitleProvider(std::function<QString(EffectWindow *)> provider)
+    {
+        m_titleProvider = std::move(provider);
     }
 
     /**
@@ -152,6 +175,8 @@ private:
     ImageProvider *m_provider = nullptr;
     WindowItemLayer *m_layer = nullptr;
     SceneModel *m_model = nullptr;
+    std::function<QString(EffectWindow *)> m_titleProvider;
+    bool m_alwaysShowTitles = false;
     int m_pressTop = -1;
     int m_pressClose = -1;
 };

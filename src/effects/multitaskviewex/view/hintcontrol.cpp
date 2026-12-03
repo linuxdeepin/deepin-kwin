@@ -86,24 +86,25 @@ QRectF HintControl::capsuleRect(const QPointF &anchor, const QSizeF &textSize, c
     return background;
 }
 
-void HintControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
+void HintControl::paintCapsule(GLPaintContext &ctx, ImageProvider &provider, const QString &text,
+                               const QPointF &anchor, qreal maxCapsuleWidth, const QRectF &bounds,
+                               qreal opacity)
 {
-    const qreal opacity = frame.enterProgress * (frame.bgSliding ? frame.bgSlideProgress : 1.0);
-    if (!m_provider || m_text.isEmpty() || opacity <= 0.0) {
+    if (text.isEmpty() || opacity <= 0.0) {
         return;
     }
     const QFont font = hintFont();
-    const QString displayText = TextUtils::processText(m_text, font, kHintPaddingX, geometry().width());
+    const QString displayText = TextUtils::processText(text, font, kHintPaddingX, maxCapsuleWidth);
     if (displayText.isEmpty()) {
         return;
     }
-    const auto info = m_provider->textTexture(displayText, font, kHintTextColor);
+    const auto info = provider.textTexture(displayText, font, kHintTextColor);
     if (!info.texture) {
         return;
     }
 
     const QSizeF textSize(info.imageSize);
-    const QRectF background = capsuleRect(m_anchor, textSize, geometry());
+    const QRectF background = capsuleRect(anchor, textSize, bounds);
 
     const QRectF textRect(background.center().x() - textSize.width() / 2.0,
                           background.center().y() - textSize.height() / 2.0,
@@ -113,6 +114,15 @@ void HintControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
                        kBackgroundOpacityRatio * opacity, ctx.projection());
     renderer.drawTexture(info.texture, textRect, 0.0, opacity,
                          ctx.projection());
+}
+
+void HintControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
+{
+    if (!m_provider) {
+        return;
+    }
+    const qreal opacity = frame.enterProgress * (frame.bgSliding ? frame.bgSlideProgress : 1.0);
+    paintCapsule(ctx, *m_provider, m_text, m_anchor, geometry().width(), geometry(), opacity);
 }
 
 }

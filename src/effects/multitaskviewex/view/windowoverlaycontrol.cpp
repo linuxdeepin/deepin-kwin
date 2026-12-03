@@ -7,11 +7,17 @@
 #include "windowoverlaycontrol.h"
 #include "assetpaths.h"
 #include "glpaintrenderer.h"
+#include "hintcontrol.h"
 #include "imageprovider.h"
 #include "model/scenemodel.h"
 
 namespace KWin
 {
+
+namespace
+{
+constexpr qreal kAlwaysTitleWidthRatio = 0.9;
+}
 
 WindowOverlayControl::WindowOverlayControl(QObject *parent)
     : GLControl(SceneLayer::Overlay, parent)
@@ -111,6 +117,28 @@ void WindowOverlayControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
         }
         if (close.texture) {
             r.drawTexture(close.texture, closeIcon, 0, alpha, ctx.projection());
+        }
+    }
+    if (m_alwaysShowTitles && m_provider && m_model && !frame.bgSliding) {
+        const QRectF titleBounds = m_model->layout().gridArea;
+        GLPaintRenderer::ScissorScope scissor(ctx.globalRect(titleBounds), ctx.viewportSize.height());
+        for (const WindowNode &n : m_layer->nodes()) {
+            if (!n.window) {
+                continue;
+            }
+            const qreal opacity = n.opacity() * fade;
+            if (opacity <= 0.01) {
+                continue;
+            }
+            const QRectF painted = m_layer->paintedRect(n);
+            const QPointF anchor(painted.center().x(), painted.bottom() - kWindowInfoBottomCenterOffset * s);
+            if (!painted.intersects(titleBounds) || !titleBounds.contains(anchor)) {
+                continue;
+            }
+            const QString text = m_titleProvider ? m_titleProvider(n.window) : QString();
+            HintControl::paintCapsule(ctx, *m_provider, text, anchor,
+                                      qMin(painted.width() * kAlwaysTitleWidthRatio, titleBounds.width()),
+                                      QRectF(), opacity);
         }
     }
 }
