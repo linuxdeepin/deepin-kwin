@@ -84,6 +84,7 @@ void WindowOverlayControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
     }
     auto &r = GLPaintRenderer::instance();
     const qreal s = m_model ? m_model->osScale() : 1.0;
+    const QSize iconSize(qRound(kButtonIcon * s), qRound(kButtonIcon * s));
     for (const WindowNode &n : m_layer->nodes()) {
         if (n.retiring) {
             if (n.window && n.opacity() > 0.01) {
@@ -99,12 +100,12 @@ void WindowOverlayControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
             continue;
         }
         const bool pinned = ctx.isKeepAbove(n.window);
-        const auto top = m_provider->textureFor(topIconPath(pinned), QSize(int(kButtonIcon), int(kButtonIcon)));
-        const auto close = m_provider->textureFor(deleteIconPath(), QSize(int(kButtonIcon), int(kButtonIcon)));
+        const auto top = m_provider->textureFor(topIconPath(pinned), iconSize);
+        const auto close = m_provider->textureFor(deleteIconPath(), iconSize);
         const QRectF topBtn = n.topButtonRect(s);
         const QRectF closeBtn = n.closeButtonRect(s);
-        const QRectF topIcon = buttonIconRect(topBtn);
-        const QRectF closeIcon = buttonIconRect(closeBtn);
+        const QRectF topIcon = buttonIconRect(topBtn, s);
+        const QRectF closeIcon = buttonIconRect(closeBtn, s);
         if (top.texture) {
             r.drawTexture(top.texture, topIcon, 0, alpha, ctx.projection());
         }

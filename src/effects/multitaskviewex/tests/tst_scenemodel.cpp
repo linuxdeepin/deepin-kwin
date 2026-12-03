@@ -68,14 +68,17 @@ void TestSceneModel::hoverButtonsAnchorAtWindowCorners()
     QCOMPARE(close.center(), QPointF(900.0, 200.0));
     QCOMPARE(top.size(), QSizeF(48.0, 48.0));
     QCOMPARE(buttonIconRect(top).size(), QSizeF(24.0, 24.0));
-    QCOMPARE(buttonIconRect(top).center(), top.center());
-    QCOMPARE(buttonIconRect(close).center(), close.center());
+    QCOMPARE(buttonIconRect(top).center(), top.center() + QPointF(0.0, 2.0));
+    QCOMPARE(buttonIconRect(close).center(), close.center() + QPointF(0.0, 2.0));
 
     const QRectF top2 = node.topButtonRect(2.0);
     const QRectF close2 = node.closeButtonRect(2.0);
     QCOMPARE(top2.center(), QPointF(100.0, 200.0));
     QCOMPARE(close2.center(), QPointF(900.0, 200.0));
     QCOMPARE(top2.size(), QSizeF(96.0, 96.0));
+    QCOMPARE(buttonIconRect(top2, 2.0).size(), QSizeF(48.0, 48.0));
+    QCOMPARE(buttonIconRect(top2, 2.0).center(), top2.center() + QPointF(0.0, 4.0));
+    QCOMPARE(buttonIconRect(close2, 2.0).center(), close2.center() + QPointF(0.0, 4.0));
     QCOMPARE(node.overlayRect(2.0).size(), QSizeF(812.0, 612.0));
 }
 

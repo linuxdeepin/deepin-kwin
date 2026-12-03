@@ -13,16 +13,20 @@ namespace KWin
 
 inline constexpr qreal kButtonSize = 48.0;
 inline constexpr qreal kButtonIcon = 24.0;
+inline constexpr qreal kButtonIconCenterOffsetY = 2.0;
 
 /**
- * @brief Returns the icon rectangle centered inside a button rectangle.
+ * @brief Returns the scaled icon rectangle for a button rectangle.
  * @param button Button rectangle.
- * @return The centered icon rectangle.
+ * @param scale System scale factor.
+ * @return The icon rectangle, horizontally centered and shifted down by the tuning offset.
  */
-inline QRectF buttonIconRect(const QRectF &button)
+inline QRectF buttonIconRect(const QRectF &button, qreal scale = 1.0)
 {
-    return QRectF(button.center().x() - kButtonIcon / 2, button.center().y() - kButtonIcon / 2,
-                  kButtonIcon, kButtonIcon);
+    const qreal icon = kButtonIcon * scale;
+    return QRectF(button.center().x() - icon / 2,
+                  button.center().y() + kButtonIconCenterOffsetY * scale - icon / 2,
+                  icon, icon);
 }
 
 class EffectWindow;
