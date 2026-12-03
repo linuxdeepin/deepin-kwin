@@ -194,7 +194,7 @@ var scaleEffect = {
         if (effects.hasActiveFullScreenEffect) {
             return;
         }
-        if (!scaleEffect.isScaleWindow(window)) {
+        if (window.skipsCloseAnimation || !scaleEffect.isScaleWindow(window)) {
             return;
         }
         if (!window.visible) {
