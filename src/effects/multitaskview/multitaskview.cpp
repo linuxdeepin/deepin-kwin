@@ -1375,17 +1375,21 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
                 if (workspace()->showingDesktop() && w->desktops().contains(m_curDesktopIndex))
                     return;
 
-                WindowPaintData d = data;
-                auto geo = wmm->transformedGeometry(w).toRect();
-
-                d += QPoint(qRound(geo.x() - w->x()), qRound(geo.y() - w->y()));
-                d.setScale(QVector2D((float)geo.width() / w->width(), (float)geo.height() / w->height()));
-                const auto it = m_workspaceBackgrounds.constFind(w->screen());
-                Q_ASSERT_X(it != m_workspaceBackgrounds.constEnd() && paintingDesktop - 1 < it.value().size(),
-                           "MultitaskViewEffect::paintWindow",
-                           "background geometry missing for screen/desktop — screen table out of sync with window assignment");
-                geo &= it.value().at(paintingDesktop - 1)->getGeometry();
-                effects->paintWindow(w, mask, geo, d);
+                WindowPaintData paintData = data;
+                QRegion paintRegion = region;
+                auto it = m_workspaceBackgrounds.constFind(w->screen());
+                if (it == m_workspaceBackgrounds.constEnd() && !isExtensionMode()) {
+                    it = m_workspaceBackgrounds.constFind(preferredScreen());
+                }
+                if (it != m_workspaceBackgrounds.constEnd() && paintingDesktop > 0) {
+                    if (MultiViewWorkspace *workspace = it.value().value(paintingDesktop - 1)) {
+                        auto geo = wmm->transformedGeometry(w).toRect();
+                        paintData += QPoint(qRound(geo.x() - w->x()), qRound(geo.y() - w->y()));
+                        paintData.setScale(QVector2D((float)geo.width() / w->width(), (float)geo.height() / w->height()));
+                        paintRegion = geo & workspace->getGeometry();
+                    }
+                }
+                effects->paintWindow(w, mask, paintRegion, paintData);
             }
         }
     }
