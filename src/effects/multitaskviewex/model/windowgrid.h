@@ -6,12 +6,15 @@
 
 #pragma once
 
+#include <QHash>
 #include <QRectF>
 #include <QSize>
 #include <QVector>
 
 namespace KWin
 {
+
+class EffectWindow;
 
 /**
  * @brief Scales a window down so it fits inside a grid row.
@@ -106,6 +109,17 @@ inline bool cellNeedsCover(const QRectF &cell, qreal rowHeight)
 {
     return cell.height() < rowHeight;
 }
+
+/**
+ * @brief Orders windows for the reverse-iterating grid layout.
+ * @param stackingOrder Windows in bottom-to-top stacking order.
+ * @param openOrder Window positions in first-opened order.
+ * @param byFirstOpen Whether to use first-opened order instead of stacking order.
+ * @return Windows in the order consumed by layoutWindowGrid().
+ */
+QVector<EffectWindow *> orderWindowsForGrid(const QVector<EffectWindow *> &stackingOrder,
+                                            const QHash<EffectWindow *, int> &openOrder,
+                                            bool byFirstOpen);
 
 /**
  * @brief Lays out window rectangles into rows inside a grid area.

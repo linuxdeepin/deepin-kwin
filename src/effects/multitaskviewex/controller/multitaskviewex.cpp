@@ -1123,12 +1123,23 @@ void MultitaskViewExEffect::reconfigure(ReconfigureFlags flags)
 
 void MultitaskViewExEffect::applyConfigToViews()
 {
+    QHash<ScreenView *, EffectWindow *> hoveredWindows;
+    if (m_running) {
+        for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+            hoveredWindows.insert(owned.get(), hoverWindow(*owned));
+        }
+    }
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.setMaxWorkspaces(m_config->maxWorkspaces());
         owned->model.setMotionOptions(m_config->motion());
         owned->scene->windowOverlay()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
     }
     if (m_running) {
+        syncSessionItems();
+        for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+            setHoverWindow(*owned, hoveredWindows.value(owned.get()));
+            owned->scene->syncWindowLayer();
+        }
         effects->addRepaintFull();
     }
 }

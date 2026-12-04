@@ -108,6 +108,9 @@ class TestWindowGrid : public QObject
 private Q_SLOTS:
     void singleWindowCentered();
     void twoWindowsSameRow();
+    void stackingOrderRemainsDefault();
+    void firstOpenOrderMatchesVisualOrder();
+    void unregisteredWindowsUseStackingFallback();
     void tallWindowScaled();
     void wideWindowsMultiRow();
     void multiRowPerRowCentered();
@@ -146,6 +149,48 @@ void TestWindowGrid::twoWindowsSameRow()
     QVERIFY2(feq(r[1].x(), 950), qPrintable(QStringLiteral("x1=%1").arg(r[1].x())));
     QVERIFY2(feq(r[0].x(), 1890), qPrintable(QStringLiteral("x0=%1").arg(r[0].x())));
     QVERIFY2(r[1].y() > r[0].y(), "shorter window has larger y (vertically centered in the row)");
+}
+
+void TestWindowGrid::stackingOrderRemainsDefault()
+{
+    auto *a = reinterpret_cast<EffectWindow *>(0xA100);
+    auto *b = reinterpret_cast<EffectWindow *>(0xA200);
+    auto *c = reinterpret_cast<EffectWindow *>(0xA300);
+    const QVector<EffectWindow *> stacking{a, c, b};
+    const QHash<EffectWindow *, int> openOrder{{a, 0}, {b, 1}, {c, 2}};
+
+    QCOMPARE(orderWindowsForGrid(stacking, openOrder, false), stacking);
+}
+
+void TestWindowGrid::firstOpenOrderMatchesVisualOrder()
+{
+    auto *a = reinterpret_cast<EffectWindow *>(0xB100);
+    auto *b = reinterpret_cast<EffectWindow *>(0xB200);
+    auto *c = reinterpret_cast<EffectWindow *>(0xB300);
+    const QVector<EffectWindow *> stacking{b, c, a};
+    const QHash<EffectWindow *, int> openOrder{{a, 0}, {b, 1}, {c, 2}};
+    const QVector<EffectWindow *> ordered = orderWindowsForGrid(stacking, openOrder, true);
+
+    QCOMPARE(ordered, (QVector<EffectWindow *>{c, b, a}));
+    const QVector<QRectF> cells = layoutWindowGrid({QSize(800, 800), QSize(800, 800), QSize(800, 800)},
+                                                   QRectF(0, 350, 3840, 1672), 2022, 37, 40);
+    QCOMPARE(cells.size(), 3);
+    QVERIFY2(cells[2].x() < cells[1].x() && cells[1].x() < cells[0].x(),
+             "first-opened A must be leftmost, followed by B and C");
+}
+
+void TestWindowGrid::unregisteredWindowsUseStackingFallback()
+{
+    auto *a = reinterpret_cast<EffectWindow *>(0xC100);
+    auto *b = reinterpret_cast<EffectWindow *>(0xC200);
+    auto *c = reinterpret_cast<EffectWindow *>(0xC300);
+    auto *unregistered1 = reinterpret_cast<EffectWindow *>(0xC400);
+    auto *unregistered2 = reinterpret_cast<EffectWindow *>(0xC500);
+    const QVector<EffectWindow *> stacking{a, unregistered1, b, unregistered2, c};
+    const QHash<EffectWindow *, int> openOrder{{a, 0}, {b, 1}, {c, 2}};
+
+    QCOMPARE(orderWindowsForGrid(stacking, openOrder, true),
+             (QVector<EffectWindow *>{unregistered1, unregistered2, c, b, a}));
 }
 
 void TestWindowGrid::tallWindowScaled()

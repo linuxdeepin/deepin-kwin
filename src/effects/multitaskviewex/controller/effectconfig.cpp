@@ -43,6 +43,7 @@ void EffectConfig::reload()
 {
     m_useBlurEffect = read<bool>(QStringLiteral("useBlurEffect"), false);
     m_windowTitleHintAlwaysVisible = read<bool>(QStringLiteral("windowTitleHintAlwaysVisible"), false);
+    m_windowOrderByFirstOpened = read<bool>(QStringLiteral("windowOrderByFirstOpened"), false);
     m_maxWorkspaces = std::clamp(read<int>(QStringLiteral("maxWorkspaces"), kDefaultMaxWorkspaces), 1, 64);
     m_motion.workspaceMoveDurationMs = std::clamp(read<int>(QStringLiteral("workspaceMoveDurationMs"), kDefaultWorkspaceMoveDurationMs), kMinAnimationDurationMs, 5000);
     m_motion.windowChangeDurationMs = std::clamp(read<int>(QStringLiteral("windowChangeDurationMs"), kDefaultWindowChangeDurationMs), kMinAnimationDurationMs, 5000);

@@ -9,8 +9,28 @@
 #include <QDebug>
 #include <QtMath>
 
+#include <algorithm>
+#include <limits>
+
 namespace KWin
 {
+
+QVector<EffectWindow *> orderWindowsForGrid(const QVector<EffectWindow *> &stackingOrder,
+                                            const QHash<EffectWindow *, int> &openOrder,
+                                            bool byFirstOpen)
+{
+    if (!byFirstOpen) {
+        return stackingOrder;
+    }
+    QVector<EffectWindow *> ordered = stackingOrder;
+    const auto rankOf = [&openOrder](EffectWindow *w) {
+        return openOrder.value(w, std::numeric_limits<int>::max());
+    };
+    std::stable_sort(ordered.begin(), ordered.end(), [&rankOf](EffectWindow *a, EffectWindow *b) {
+        return rankOf(a) > rankOf(b);
+    });
+    return ordered;
+}
 
 QVector<QRectF> layoutWindowGrid(const QVector<QSize> &naturals,
                                  const QRectF &area,

@@ -452,6 +452,16 @@ void MultitaskViewExEffect::syncSessionItems()
     m_sessionDesktop = sessionBaseDesktop(m_sessionDesktop, currentNum);
 
     const QList<EffectScreen *> screens = effects->screens();
+    QHash<EffectWindow *, int> openOrder;
+    if (m_config->windowOrderByFirstOpened()) {
+        const QList<Window *> clients = workspace()->allClientList();
+        openOrder.reserve(clients.size());
+        for (int i = 0; i < clients.size(); ++i) {
+            if (EffectWindow *w = clients.at(i)->effectWindow()) {
+                openOrder.insert(w, i);
+            }
+        }
+    }
     QVector<EffectWindow *> candidates;
     QVector<int> candidateScreen;
     QHash<EffectScreen *, QVector<QRectF>> docks;
@@ -489,6 +499,7 @@ void MultitaskViewExEffect::syncSessionItems()
         for (int index : group) {
             wins.append(candidates.at(index));
         }
+        wins = orderWindowsForGrid(wins, openOrder, m_config->windowOrderByFirstOpened());
         syncScreenItems(*owned, wins, docks.value(owned->model.screen()));
     }
     reconcileCaptureWindows();

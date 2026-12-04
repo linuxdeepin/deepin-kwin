@@ -78,6 +78,17 @@
             "description[zh_CN]": "是否在每个窗口缩略图下方常驻显示各自标题；关闭时仅在鼠标悬停的缩略图下方显示标题。",
             "permissions": "readwrite",
             "visibility": "public"
+        },
+        "windowOrderByFirstOpened": {
+            "value": false,
+            "serial": 0,
+            "flags": [],
+            "name": "Order windows by first opened",
+            "name[zh_CN]": "按首次打开顺序排列窗口",
+            "description": "Whether window thumbnails are ordered from the first-opened window to the most recently opened window. When disabled, the existing stacking order is used.",
+            "description[zh_CN]": "是否按窗口首次打开的先后顺序排列缩略图，最早打开的窗口位于左上角；关闭时保持现有层叠顺序。",
+            "permissions": "readwrite",
+            "visibility": "public"
         }
     }
 }

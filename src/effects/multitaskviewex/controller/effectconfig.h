@@ -61,6 +61,15 @@ public:
     }
 
     /**
+     * @brief Tests whether window thumbnails use first-opened order.
+     * @return True when the first-opened window is placed first instead of using stacking order.
+     */
+    bool windowOrderByFirstOpened() const
+    {
+        return m_windowOrderByFirstOpened;
+    }
+
+    /**
      * @brief Returns the maximum number of workspaces the view allows.
      * @return The workspace limit.
      */
@@ -98,6 +107,7 @@ private:
     QDBusObjectPath m_path;
     bool m_useBlurEffect = false;
     bool m_windowTitleHintAlwaysVisible = false;
+    bool m_windowOrderByFirstOpened = false;
     int m_maxWorkspaces = kDefaultMaxWorkspaces;
     MotionOptions m_motion;
 };
