@@ -33,17 +33,24 @@ Window::Window(QWindow *window)
     , m_scale(kwinApp()->devicePixelRatio())
 {
     handleScreenChanged(window->screen());
-    // QPlatformWindow is not a QObject in Qt 5, so use the window as both
-    // receiver and context object: the connections die with the window.
-    QObject::connect(window, &QWindow::screenChanged, window, [this](QScreen *screen) {
+    // QPlatformWindow is not a QObject in Qt 5.  The QWindow can outlive this
+    // platform window, so it is not a safe context object; the QObject member
+    // dies with us instead, and the handle is disconnected explicitly in the
+    // destructor before unmap() can emit further screen changes.
+    m_screenChangedConnection = QObject::connect(window, &QWindow::screenChanged, &m_connectionContext, [this](QScreen *screen) {
         handleScreenChanged(screen);
     });
 }
 
 Window::~Window()
 {
+    if (m_screenChangedConnection) {
+        QObject::disconnect(m_screenChangedConnection);
+        m_screenChangedConnection = QMetaObject::Connection();
+    }
     if (m_screenScaleConnection) {
         QObject::disconnect(m_screenScaleConnection);
+        m_screenScaleConnection = QMetaObject::Connection();
     }
     unmap();
 }
@@ -124,11 +131,11 @@ void Window::handleScreenChanged(QScreen *screen)
         return;
     }
     if (Screen *platformScreen = dynamic_cast<Screen *>(screen->handle())) {
-        // The connection must die with this window (a QPlatformWindow is not a
-        // QObject in Qt 5, so it cannot be a context object itself); store it
-        // and disconnect in the destructor, otherwise the slot runs on a
-        // dangling this after the window is destroyed.
-        m_screenScaleConnection = QObject::connect(platformScreen, &Screen::scaleChanged, platformScreen, [this]() {
+        // The connection must die with this window.  Use the member context so
+        // Qt removes it if the Screen or the QWindow is destroyed first; store
+        // the handle as well so the destructor can disconnect deterministically
+        // before unmap().
+        m_screenScaleConnection = QObject::connect(platformScreen, &Screen::scaleChanged, &m_connectionContext, [this]() {
             handleScreenScaleChanged();
         });
     }
