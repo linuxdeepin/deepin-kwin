@@ -728,6 +728,7 @@ MultitaskViewEffect::MultitaskViewEffect()
     connect(effects, &EffectsHandler::windowClosed, this, &MultitaskViewEffect::onWindowClosed);
     connect(effects, &EffectsHandler::screenAdded, this, [this] { onCloseEffect(true); });
     connect(effects, &EffectsHandler::screenRemoved, this, [this] { onCloseEffect(true); });
+    connect(workspace(), &Workspace::outputsChanged, this, [this] { onCloseEffect(true); });
 
     connect(_gsettings_dde_dock, &QGSettings::changed, this, &MultitaskViewEffect::onDockChange);
 
@@ -2546,11 +2547,23 @@ void MultitaskViewEffect::cleanup()
         manager->clearMotion();
     }
 
-    // The frames and background pixmaps are kept alive between activations and
-    // reused on the next one. Destroying and recreating them on every toggle
-    // allocates a fresh set of X pixmaps each time, so only drop the transient
-    // per-activation state here.
+    // Keep the cached frames and background pixmaps on exit to avoid allocating
+    // new X pixmaps on every toggle. The next activation reuses frames for the
+    // current output layout and discards frames for outputs no longer in it.
     m_maxHeight = 0;
+    m_screen = nullptr;
+    m_hoverDesktop = -1;
+    m_workspaceCloseBtnArea = QRect();
+    m_isShowPreview = false;
+    showWorkspacePreview(nullptr, QRect(), true);
+    m_addingDesktopTimer.stop();
+    m_aciveMoveDesktop = -1;
+    m_workspaceStatus = wpNone;
+    m_wasWorkspaceMove = false;
+    m_wasWindowMove = false;
+    m_workspaceSlidingStatus = false;
+    m_workspaceSlidingState = 0;
+    m_workspaceSlidingInfo.clear();
     m_windowMove = nullptr;
     m_hoverWin = nullptr;
     m_hoverWinBtn = nullptr;
@@ -3128,6 +3141,23 @@ void MultitaskViewEffect::initWorkspaceBackground()
 {
     getScreenInfo();
 
+    // In mirror mode, a connected screen can stop owning a workspace bar
+    // without being removed from effects->screens().
+    for (auto it = m_workspaceBackgrounds.begin(); it != m_workspaceBackgrounds.end();) {
+        EffectScreen *screen = it.key();
+        if (m_scale.contains(screen)) {
+            ++it;
+            continue;
+        }
+
+        effects->makeOpenGLContextCurrent();
+        qDeleteAll(it.value());
+        it = m_workspaceBackgrounds.erase(it);
+        delete m_addWorkspaceButton.take(screen);
+        m_tipFrames.erase(screen);
+        effects->doneOpenGLContextCurrent();
+    }
+
     int count = effects->numberOfDesktops();
     QHash<QString, ScreenInfo_st>::iterator it = m_screenInfoList.begin();
     for (; it != m_screenInfoList.end(); ++it) {
@@ -3306,6 +3336,7 @@ void MultitaskViewEffect::updateWorkspacePos(int removedesktop)
 void MultitaskViewEffect::getScreenInfo()
 {
     m_screenInfoList.clear();
+    m_scale.clear();
     m_allFullArea = effects->clientArea(FullArea, preferredScreen(), effects->currentDesktop()).toRect();
 
     // In mirror mode every output shares geometry; key the single background
