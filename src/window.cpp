@@ -5240,6 +5240,31 @@ void Window::setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview)
         Q_EMIT triggerSplitPreview(this);
 }
 
+// DDE-LOCAL: 把窗口平铺到 clientArea 的指定分数区域（0..1）
+void Window::setTileFractionFromMenu(qreal fx, qreal fy, qreal fw, qreal fh)
+{
+    if (fw <= 0 || fh <= 0) {
+        return;
+    }
+    if (maximizeMode() != MaximizeMode::MaximizeRestore) {
+        setMaximize(false, false, false);
+    }
+    setQuickTileMode(QuickTileMode(QuickTileFlag::None), false, false, LaunchTypeWindowButton);
+
+    // 用“窗口自己所在的输出”，不能用鼠标位置：快捷键唤出时鼠标可能停在另一块屏上
+    const QRect area = workspace()->clientArea(MaximizeArea, this,
+                                               frameGeometry().center().toPoint()).toRect();
+    const QRect target(area.x() + qRound(area.width() * fx),
+                       area.y() + qRound(area.height() * fy),
+                       qRound(area.width() * fw),
+                       qRound(area.height() * fh));
+    moveResize(QRectF(target), false);
+    if (workspace()->activeWindow() != this) {
+        workspace()->activateWindow(this, true);
+    }
+    Q_EMIT triggerSplitPreview(this);
+}
+
 void Window::broadcastDbusDestroySignal(int pid)
 {
     QDBusMessage message = QDBusMessage::createSignal("/KWin", "org.kde.KWin", "DestroyWindowChanged");

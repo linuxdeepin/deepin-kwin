@@ -9,6 +9,12 @@
 #include <QEvent>
 #include <QLoggingCategory>
 #include <QMouseEvent>
+#include <functional>
+#include <QVector>
+#include <QRectF>
+#include <KSharedConfig>
+#include <QCursor>
+#include <QElapsedTimer>
 #include <QPainter>
 #include <QPainterPath>
 #include <QScreen>
@@ -341,6 +347,221 @@ private:
 
 #endif // USE_V25_SPLITMENU
 
+#if USE_V25_SPLITMENU
+// DDE-LOCAL: Win11 风格布局面板 —— 6 种标准布局，每种里的每一块都可点
+class SnapLayoutPanel : public QWidget
+{
+public:
+    using Pick = std::function<void(const QRectF &)>;
+
+    struct Layout {
+        QByteArray name = QByteArrayLiteral("");
+        QVector<QRectF> zones;
+    };
+
+    SnapLayoutPanel(QWidget *parent, qreal scale, Pick pick)
+        : QWidget(parent), m_scale(scale), m_pick(std::move(pick))
+    {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setMouseTracking(true);
+        setAttribute(Qt::WA_Hover);
+        buildLayouts();
+        const int cols = 3;
+        const int rows = (m_layouts.size() + cols - 1) / cols;
+        setFixedSize(qRound(cols * (TILE_W + GAP) * m_scale + GAP * m_scale),
+                     qRound(rows * (TILE_H + GAP) * m_scale + GAP * m_scale));
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+
+        // 用分屏菜单自己的主题色，保证和 DDE 原生菜单一致
+        const auto &theme = getThemeColors(workspace()->isDarkTheme());
+        const QColor screenLine = theme.icon.normalBorder;
+        const QColor zoneIdle = theme.icon.normalBg;
+        const QColor zoneHover = theme.icon.hoverBorder;
+        const QColor zonePress = theme.icon.pressBorder;
+
+        for (int i = 0; i < m_layouts.size(); ++i) {
+            const QRectF tile = tileRect(i);
+            const QRectF screen = tile;
+            p.setPen(QPen(screenLine, 1.0 * m_scale));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(screen, 5 * m_scale, 5 * m_scale);
+
+            const auto &zones = m_layouts.at(i).zones;
+            for (int z = 0; z < zones.size(); ++z) {
+                const QRectF &zf = zones.at(z);
+                QRectF zr(screen.x() + zf.x() * screen.width() + 1.5 * m_scale,
+                          screen.y() + zf.y() * screen.height() + 1.5 * m_scale,
+                          zf.width() * screen.width() - 3 * m_scale,
+                          zf.height() * screen.height() - 3 * m_scale);
+                const bool hot = (i == m_hoverTile && z == m_hoverZone);
+                const bool press = hot && m_pressed;
+                p.setPen(QPen(hot ? zoneHover : screenLine, (hot ? 1.4 : 1.0) * m_scale));
+                p.setBrush(press ? zonePress : (hot ? zoneHover : zoneIdle));
+                p.drawRoundedRect(zr, 3 * m_scale, 3 * m_scale);
+            }
+
+
+        }
+    }
+
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        int t = -1, z = -1;
+        hitTest(e->position(), t, z);
+        if (t != m_hoverTile || z != m_hoverZone) {
+            m_hoverTile = t;
+            m_hoverZone = z;
+            update();
+            if (t >= 0) {
+                QToolTip::showText(mapToGlobal(e->position().toPoint()),
+                                   QString::fromUtf8(m_layouts.at(t).name), this);
+            } else {
+                QToolTip::hideText();
+            }
+        }
+        QWidget::mouseMoveEvent(e);
+    }
+
+    void leaveEvent(QEvent *e) override
+    {
+        m_hoverTile = m_hoverZone = -1;
+        update();
+        QWidget::leaveEvent(e);
+    }
+
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        if (e->button() == Qt::LeftButton) {
+            m_pressed = true;
+            update();
+        }
+        QWidget::mousePressEvent(e);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *e) override
+    {
+        m_pressed = false;
+        update();
+        if (e->button() == Qt::LeftButton) {
+            int t = -1, z = -1;
+            hitTest(e->position(), t, z);
+            if (t >= 0 && z >= 0 && m_pick) {
+                m_pick(m_layouts.at(t).zones.at(z));
+            }
+        }
+        QWidget::mouseReleaseEvent(e);
+    }
+
+private:
+    static constexpr qreal TILE_W = 132;
+    static constexpr qreal TILE_H = 82;
+    static constexpr qreal GAP = 12;
+    static constexpr qreal LABEL_H = 0;
+
+    // DDE-LOCAL: 支持从 kwinrc 读取自定义布局
+    // [Effect-splitscreen]
+    // CustomLayouts=名称:x,y,w,h;x,y,w,h|名称2:...
+    // 留空则使用下面的内置 6 种
+    void buildLayouts()
+    {
+        const KConfigGroup cfg = KSharedConfig::openConfig(QStringLiteral("kwinrc"))
+                                     ->group(QStringLiteral("Effect-splitscreen"));
+        const QString custom = cfg.readEntry("CustomLayouts", QString());
+        if (!custom.trimmed().isEmpty()) {
+            const QStringList parts = custom.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+            for (const QString &part : parts) {
+                const int colon = part.indexOf(QLatin1Char(':'));
+                if (colon <= 0) {
+                    continue;
+                }
+                Layout layout;
+                const QString name = part.left(colon).trimmed();
+                layout.name = name.toUtf8();
+                const QStringList zones = part.mid(colon + 1).split(QLatin1Char(';'), Qt::SkipEmptyParts);
+                for (const QString &z : zones) {
+                    const QStringList v = z.split(QLatin1Char(','));
+                    if (v.size() != 4) {
+                        continue;
+                    }
+                    bool ok[4] = {false, false, false, false};
+                    const qreal x = v.at(0).trimmed().toDouble(&ok[0]);
+                    const qreal y = v.at(1).trimmed().toDouble(&ok[1]);
+                    const qreal w = v.at(2).trimmed().toDouble(&ok[2]);
+                    const qreal h = v.at(3).trimmed().toDouble(&ok[3]);
+                    if (ok[0] && ok[1] && ok[2] && ok[3] && w > 0 && h > 0
+                        && x >= 0 && y >= 0 && x + w <= 1.0 && y + h <= 1.0) {
+                        layout.zones.append(QRectF(x, y, w, h));
+                    }
+                }
+                if (!layout.zones.isEmpty()) {
+                    m_names.append(name);
+                    m_layouts.append(layout);
+                }
+            }
+        }
+        if (!m_layouts.isEmpty()) {
+            return;
+        }
+        m_layouts = {
+            { "左右半屏", { QRectF(0, 0, 0.5, 1), QRectF(0.5, 0, 0.5, 1) } },
+            { "三等分",   { QRectF(0, 0, 1.0 / 3, 1), QRectF(1.0 / 3, 0, 1.0 / 3, 1), QRectF(2.0 / 3, 0, 1.0 / 3, 1) } },
+            { "左大右小", { QRectF(0, 0, 2.0 / 3, 1), QRectF(2.0 / 3, 0, 1.0 / 3, 1) } },
+            { "左小右大", { QRectF(0, 0, 1.0 / 3, 1), QRectF(1.0 / 3, 0, 2.0 / 3, 1) } },
+            { "四宫格",   { QRectF(0, 0, 0.5, 0.5), QRectF(0.5, 0, 0.5, 0.5), QRectF(0, 0.5, 0.5, 0.5), QRectF(0.5, 0.5, 0.5, 0.5) } },
+            { "左大+右上下", { QRectF(0, 0, 2.0 / 3, 1), QRectF(2.0 / 3, 0, 1.0 / 3, 0.5), QRectF(2.0 / 3, 0.5, 1.0 / 3, 0.5) } },
+        };
+    }
+
+    QRectF tileRect(int i) const
+    {
+        const int cols = 3;
+        const int col = i % cols, row = i / cols;
+        const qreal x = GAP * m_scale + col * (TILE_W + GAP) * m_scale;
+        const qreal y = GAP * m_scale + row * (TILE_H + GAP) * m_scale;
+        return QRectF(x, y, TILE_W * m_scale, TILE_H * m_scale);
+    }
+
+    void hitTest(const QPointF &pos, int &tile, int &zone) const
+    {
+        tile = zone = -1;
+        for (int i = 0; i < m_layouts.size(); ++i) {
+            const QRectF tile_ = tileRect(i);
+            const QRectF screen = tile_;
+            if (!screen.contains(pos)) {
+                continue;
+            }
+            const auto &zones = m_layouts.at(i).zones;
+            for (int z = 0; z < zones.size(); ++z) {
+                const QRectF &zf = zones.at(z);
+                const QRectF zr(screen.x() + zf.x() * screen.width(),
+                                screen.y() + zf.y() * screen.height(),
+                                zf.width() * screen.width(),
+                                zf.height() * screen.height());
+                if (zr.contains(pos)) {
+                    tile = i;
+                    zone = z;
+                    return;
+                }
+            }
+        }
+    }
+
+    qreal m_scale;
+    Pick m_pick;
+    QVector<Layout> m_layouts;
+    QStringList m_names;
+    int m_hoverTile = -1;
+    int m_hoverZone = -1;
+    bool m_pressed = false;
+};
+#endif // USE_V25_SPLITMENU
+
 SplitMenu *SplitMenu::instance()
 {
     static SplitMenu menu;
@@ -359,37 +580,52 @@ SplitMenu::SplitMenu()
     m_scale = QGuiApplication::primaryScreen()->logicalDotsPerInch() / 96;
     setWindowTitle("splitmenu");
 
-    const qreal icon_radius = INNER_RADIUS * m_scale;
-
 #if USE_V25_SPLITMENU
-    auto *leftIcon = new SplitIcon(this, icon_radius, m_scale);
-    auto *rightIcon = new SplitIcon(this, icon_radius, m_scale);
+    // DDE-LOCAL: Win11 风格布局面板（6 种内置布局，可用 kwinrc 覆盖）
+    auto *panel = new SnapLayoutPanel(this, m_scale, [this](const QRectF &zone) {
+        if (m_client) {
+            m_client->setTileFractionFromMenu(zone.x(), zone.y(), zone.width(), zone.height());
+        }
+        Hide(false, true);
+    });
+    auto *vbox = new QVBoxLayout(this);
+    const int vmargin = (BACKGROUND_MARGIN + CONTENT_MARGIN) * m_scale;
+    vbox->setContentsMargins(vmargin, vmargin, vmargin, vmargin);
+    vbox->addWidget(panel);
+    setLayout(vbox);
+    llabel = nullptr;
+    rlabel = nullptr;
+    clabel = nullptr;
+    layout = new QHBoxLayout();
 #else
+    const qreal icon_radius = INNER_RADIUS * m_scale;
     auto *leftIcon = new SplitIcon(this, icon_radius, m_scale, LEFT_NORMAL, LEFT_HOVER);
     auto *rightIcon = new SplitIcon(this, icon_radius, m_scale, RIGHT_NORMAL, RIGHT_HOVER);
     auto *centerIcon = new SplitIcon(this, icon_radius, m_scale, MAX_NORMAL, MAX_HOVER);
-#endif
-
     llabel = leftIcon;
     rlabel = rightIcon;
-#if USE_V25_SPLITMENU
-    clabel = nullptr;
-#else
     clabel = centerIcon;
-#endif
 
     layout = new QHBoxLayout();
     layout->setSpacing(LABEL_SPACING * m_scale);
-
     const int margin = (BACKGROUND_MARGIN + CONTENT_MARGIN) * m_scale;
     layout->setContentsMargins(margin, margin, margin, margin);
-
     layout->addWidget(llabel);
     layout->addWidget(rlabel);
-#if !USE_V25_SPLITMENU
     layout->addWidget(clabel);
-#endif
     setLayout(layout);
+
+    connect(llabel, &SplitIcon::clicked, this, [this] {
+        if (m_client)
+            m_client->setQuickTileFromMenu(QuickTileFlag::Left);
+        Hide(false, true);
+    });
+    connect(rlabel, &SplitIcon::clicked, this, [this] {
+        if (m_client)
+            m_client->setQuickTileFromMenu(QuickTileFlag::Right);
+        Hide(false, true);
+    });
+#endif
 
     connect(llabel, &SplitIcon::clicked, this, [this] {
         if (m_client)
@@ -414,6 +650,7 @@ SplitMenu::SplitMenu()
 #endif
 
     const qreal shadow_blur_radius = SHADOW_BLUR_RADIUS * m_scale;
+
     shadow = new QGraphicsDropShadowEffect(this);
     shadow->setOffset(SHADOW_OFFSET_X * m_scale, SHADOW_OFFSET_Y * m_scale);
     shadow->setColor(QColor(0, 0, 0, SHADOW_ALPHA * 255));
@@ -464,16 +701,26 @@ SplitMenu::~SplitMenu()
 
 void SplitMenu::Show(const QRect &button_rect, uint32_t client_id)
 {
-    if (m_isShow)
-        return;
+    if (m_isShow) {
+        // 已经为同一个窗口显示 → 什么都不做；为别的窗口显示 → 立刻切换
+        if (m_client && m_client->window() == client_id) {
+            return;
+        }
+        m_isShow = false;
+        m_client = nullptr;
+        hide();
+    }
     findClient(client_id);
     if (!m_client)
         return;
     stopTime();
 
     checkArea(button_rect);
+#if !USE_V25_SPLITMENU
+    // V25 用的是 SnapLayoutPanel，llabel/rlabel 为 null，不能在这里解引用
     llabel->setTooltipText(tr("Tile window to left of screen"));
     rlabel->setTooltipText(tr("Tile window to right of screen"));
+#endif
 
 #if !USE_V25_SPLITMENU
     bool maximized = m_client && m_client->maximizeMode() == MaximizeMode::MaximizeFull;
