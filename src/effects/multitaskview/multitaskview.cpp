@@ -655,14 +655,17 @@ void MultiViewWorkspace::updateGeometry(QRect rect)
     m_workspaceBgFrame->setGeometry(rect);
 }
 
-MultiViewWinFill::MultiViewWinFill(EffectScreen *screen, QRect rect, float radius, int maxHeight)
-    : m_rect(rect)
-    , m_screen(screen)
-    , m_maxHeight(maxHeight)
+MultiViewWinFill::MultiViewWinFill(const QRect &rect, float radius)
 {
     m_fillFrame = effectsEx->effectFrameEx("kwin/effects/multitaskview/qml/hoverbg.qml", false);
-    m_fillFrame->setGeometry(rect);
     m_fillFrame->setColor("#A0A0A0");
+    updateLayout(rect, radius);
+}
+
+void MultiViewWinFill::updateLayout(const QRect &rect, float radius)
+{
+    m_rect = rect;
+    m_fillFrame->setGeometry(rect);
     m_fillFrame->setRadius(radius);
 }
 
@@ -2977,14 +2980,15 @@ void MultitaskViewEffect::calculateWindowTransformationsClosest(EffectWindowList
 
         if (isReLayout) {
             motionManager.resetWindowFill(w);
-            removeBackgroundFill(w, desktop);
         }
 
         target->setRect(x, winYPos + (scaleHeight - height) / 2, width, height);
         if (isFill) {
             QRect rect(x, winYPos, width, scaleHeight);
             motionManager.setWindowFill(w, true, rect);
-            createBackgroundFill(w, rect, radius, desktop);
+            updateBackgroundFill(w, rect, radius, desktop);
+        } else if (isReLayout) {
+            removeBackgroundFill(w, desktop);
         }
         motionManager.setWindowRadius(w, radius);
         x += width;
@@ -3413,14 +3417,18 @@ bool MultitaskViewEffect::isExtensionMode() const
     return false;
 }
 
-void MultitaskViewEffect::createBackgroundFill(EffectWindow *w, QRect rect, float radius, int desktop)
+void MultitaskViewEffect::updateBackgroundFill(EffectWindow *w, const QRect &rect, float radius, int desktop)
 {
     MultiViewWinManager *wmobj = getWinManagerObject(desktop - 1);
-    if (!wmobj || wmobj->isHaveWinFill(w))
+    if (!wmobj) {
         return;
+    }
 
-    MultiViewWinFill *fill = new MultiViewWinFill(w->screen(), rect, radius, m_maxHeight);
-    wmobj->setWinFill(w, fill);
+    if (MultiViewWinFill *fill = wmobj->getWinFill(w)) {
+        fill->updateLayout(rect, radius);
+    } else {
+        wmobj->setWinFill(w, new MultiViewWinFill(rect, radius));
+    }
 }
 
 void MultitaskViewEffect::removeBackgroundFill(EffectWindow *w, int desktop)

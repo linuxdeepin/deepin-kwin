@@ -227,16 +227,16 @@ public:
 class MultiViewWinFill : public QObject
 {
 public:
-    MultiViewWinFill(EffectScreen *screen, QRect rect, float radius, int maxHeight);
+    MultiViewWinFill(const QRect &rect, float radius);
     ~MultiViewWinFill();
 
     QRect getRect() {return m_rect;}
     void render();
+    void updateLayout(const QRect &rect, float radius);
+
 private:
     std::unique_ptr<EffectFrameEx> m_fillFrame;
     QRect m_rect;
-    EffectScreen *m_screen;
-    int m_maxHeight;
 };
 
 class MultiViewWinManager : public QObject
@@ -422,8 +422,9 @@ public:
         m_windowFill[w] = fill;
     }
 
-    MultiViewWinFill *getWinFill(EffectWindow *w) {
-        return m_windowFill[w];
+    MultiViewWinFill *getWinFill(EffectWindow *w) const
+    {
+        return m_windowFill.value(w);
     }
 
     void removeWinFill(EffectWindow *w) {
@@ -506,7 +507,7 @@ private:
     void updateWorkspaceWinLayout(int numDesktops, int desktop);
     void workspaceWinRelayout(int desktop, EffectScreen *screen = nullptr);
     void removeWinAndRelayout(EffectWindow *w);
-    void createBackgroundFill(EffectWindow *w, QRect rect, float radius, int desktop);
+    void updateBackgroundFill(EffectWindow *w, const QRect &rect, float radius, int desktop);
     void removeBackgroundFill(EffectWindow *w, int desktop);
     void addNewDesktop();
     void removeDesktop(int desktop);
