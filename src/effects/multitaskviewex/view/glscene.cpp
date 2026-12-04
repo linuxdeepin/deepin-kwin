@@ -454,4 +454,14 @@ void GLScene::cancelPress()
     m_pressedControl = nullptr;
 }
 
+void GLScene::finishGhostReturn()
+{
+    const int cell = m_model ? m_model->dragPlaceholder() : -1;
+    m_ghostLayer.clear();
+    if (m_model) {
+        m_model->finishGhostReturn();
+    }
+    m_windowItemLayer.snapCellVisible(cell);
+}
+
 }

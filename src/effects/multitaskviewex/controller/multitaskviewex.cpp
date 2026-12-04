@@ -683,8 +683,7 @@ void MultitaskViewExEffect::postPaintScreen()
     const ScreenView *cursorView = viewAtGlobal(effects->cursorPos());
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         if (m_running && owned->model.ghostReturning() && !owned->scene->ghostLayer().animating()) {
-            owned->scene->ghostLayer().clear();
-            owned->model.finishGhostReturn();
+            owned->scene->finishGhostReturn();
             effects->addRepaintFull();
         }
         if (m_running) {

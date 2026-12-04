@@ -116,6 +116,9 @@ void SceneModel::dropWindow(EffectWindow *w)
             m_windowItems.removeAt(i);
         }
     }
+    if (m_dragPlaceholderWindow == w) {
+        m_dragPlaceholderWindow = nullptr;
+    }
 }
 
 QVector<EffectWindow *> SceneModel::takeFinishedRetiringWindows()
@@ -143,7 +146,22 @@ void SceneModel::syncCellItems(const QVector<QRectF> &cells, qreal rowHeight)
 
 void SceneModel::setDragPlaceholder(int index, bool active)
 {
-    m_dragPlaceholder = active ? index : -1;
+    m_dragPlaceholderWindow = (active && index >= 0 && index < m_windowItems.size())
+        ? m_windowItems.at(index).window
+        : nullptr;
+}
+
+int SceneModel::placeholderCellIndex() const
+{
+    if (!m_dragPlaceholderWindow) {
+        return -1;
+    }
+    for (const WindowItem &item : m_windowItems) {
+        if (item.window == m_dragPlaceholderWindow && !item.retiring) {
+            return item.cellIndex;
+        }
+    }
+    return -1;
 }
 
 void SceneModel::beginDrag(const QRectF &cell)
@@ -165,7 +183,7 @@ void SceneModel::endDrag()
 void SceneModel::finishGhostReturn()
 {
     m_ghostReturning = false;
-    m_dragPlaceholder = -1;
+    m_dragPlaceholderWindow = nullptr;
 }
 
 void SceneModel::finishRetiringWindow(EffectWindow *w)
@@ -184,7 +202,7 @@ void SceneModel::cancelDrag()
 {
     m_dragSession.end();
     m_ghostReturning = false;
-    m_dragPlaceholder = -1;
+    m_dragPlaceholderWindow = nullptr;
     m_draggedWindow = nullptr;
     m_lastDragPos = QPointF();
 }

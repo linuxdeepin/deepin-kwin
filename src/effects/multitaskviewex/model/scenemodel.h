@@ -378,15 +378,17 @@ public:
     void setDragPlaceholder(int index, bool active);
 
     /**
-     * @brief Returns the drag placeholder cell index.
-     * @return The placeholder index, or -1 when none.
+     * @brief Returns the cell index currently blocked by the drag placeholder.
+     *
+     * The placeholder follows the dragged window across window-list re-syncs: the index is
+     * resolved from the window captured at drag start, so a window that shifts into the old
+     * index is never hidden. Once the dragged window leaves the grid no cell is blocked.
+     *
+     * @return The placeholder cell, or -1 when no cell is blocked.
      */
     int dragPlaceholder() const
     {
-        // The placeholder may only outlive endDrag() while the ghost is still flying back to its
-        // cell. Once both are over it is stale state, and honouring it would keep a window hidden
-        // behind its cell cover for as long as the session holds that index.
-        return (m_dragSession.active() || m_ghostReturning) ? m_dragPlaceholder : -1;
+        return (m_dragSession.active() || m_ghostReturning) ? placeholderCellIndex() : -1;
     }
 
     /**
@@ -504,6 +506,7 @@ public:
 
 private:
     BarItem *itemForKey(const QString &key);
+    int placeholderCellIndex() const;
 
     QPointF m_origin;
     WorkspaceBarMetrics m_metrics;
@@ -523,7 +526,7 @@ private:
     qreal m_rowHeight = 0;
     QVector<WindowItem> m_windowItems;
     QVector<EffectWindow *> m_finishedRetiring;
-    int m_dragPlaceholder = -1;
+    EffectWindow *m_dragPlaceholderWindow = nullptr;
     WindowDragSession m_dragSession;
     QPointF m_lastDragPos;
 

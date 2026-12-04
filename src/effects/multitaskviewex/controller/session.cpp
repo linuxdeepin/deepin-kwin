@@ -306,7 +306,8 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         }
         syncSessionItems();
         const QRectF ghostNow = view.scene->ghostLayer().rect();
-        const QRectF cell = view.model.dragCell();
+        const WindowNode *dragNode = view.scene->windowItemLayer().nodeFor(view.model.draggedWindow());
+        const QRectF cell = dragNode && !dragNode->retiring ? dragNode->targetRect() : view.model.dragCell();
         const GhostDrop drop = ghostDropBehavior(movedAway, ghostNow, cell);
         view.scene->ghostLayer().setTarget(drop.rect, drop.opacity, resolveMs(drop.durationMs, m_config->motion().animationSpeedMultiplier), Easing::OutCubic);
         view.model.setGhostReturning(true);

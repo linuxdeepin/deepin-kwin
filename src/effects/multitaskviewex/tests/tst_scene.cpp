@@ -152,6 +152,7 @@ private Q_SLOTS:
     void placeholderHidesWindowCoverAndOverlay();
     void placeholderNeverOutlivesItsDrag();
     void exitDuringDragPutsTheWindowBack();
+    void ghostReturnHandsTheBodyOverImmediately();
     void windowPaintGeometryFollowsTheNodeNotTheScreen();
     void backgroundSlideProgressAndReset();
     void workspaceSlideKeepsWindowsInOwnCells();
@@ -1883,6 +1884,8 @@ void TestScene::coverVisibilityFollowsRowHeight()
     const qreal rowHeight = 705.0;
 
     scene.model()->syncCellItems(cells, rowHeight);
+    scene.model()->syncWindows({reinterpret_cast<EffectWindow *>(0x9100), reinterpret_cast<EffectWindow *>(0x9101)},
+                               {QRectF(0, 0, 1600, 900), QRectF(0, 0, 1600, 900)});
     scene.setGridScrollTarget(0.0);
     scene.advance(800);
 
@@ -2080,6 +2083,55 @@ void TestScene::exitDuringDragPutsTheWindowBack()
     QVERIFY2(node != nullptr, "the window must still own a node");
     QVERIFY2(node->opacity() > 0.99, "the window must be fully back after leaving the view");
     QCOMPARE(node->rect(), sources.at(1));
+}
+
+void TestScene::ghostReturnHandsTheBodyOverImmediately()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    sceneModel.syncScreen(QPointF(0, 0), QSizeF(1920, 1080), QRectF(0, 0, 1920, 1080),
+                          QRectF(0, 0, 1920, 1080), {});
+    scene.setEntered(true);
+
+    const QVector<QRectF> cells{QRectF(100, 300, 400, 300), QRectF(700, 300, 400, 300)};
+    const QVector<EffectWindow *> windows{reinterpret_cast<EffectWindow *>(0xF100),
+                                          reinterpret_cast<EffectWindow *>(0xF101)};
+    const QVector<QRectF> sources{QRectF(0, 0, 1600, 900), QRectF(0, 0, 1600, 900)};
+
+    scene.model()->syncCellItems(cells, 705.0);
+    scene.model()->syncWindows(windows, sources);
+    scene.syncWindowLayer();
+    scene.advance(800);
+
+    sceneModel.setDraggedWindow(windows.at(0));
+    sceneModel.beginDrag(cells.at(0));
+    sceneModel.setDragPlaceholder(0, true);
+    scene.ghostLayer().setSource(windows.at(0), sources.at(0));
+    scene.ghostLayer().snap(cells.at(0), 0.6);
+    scene.syncWindowLayer();
+    scene.advance(800);
+    QVERIFY(scene.windowItemLayer().nodeFor(windows.at(0))->opacity() < 0.01);
+
+    // Release: the ghost flies home while the placeholder keeps the body hidden.
+    scene.ghostLayer().setTarget(cells.at(0), 1.0, 400, Easing::OutCubic);
+    sceneModel.setGhostReturning(true);
+    sceneModel.setDraggedWindow(nullptr);
+    sceneModel.endDrag();
+    while (scene.ghostLayer().animating()) {
+        scene.syncWindowLayer();
+        scene.advance(16);
+    }
+
+    // postPaintScreen completes the handover; the body must be back in the very next frame
+    // instead of fading in from zero behind the cover.
+    scene.finishGhostReturn();
+    scene.syncWindowLayer();
+    scene.advance(16);
+    const WindowNode *node = scene.windowItemLayer().nodeFor(windows.at(0));
+    QVERIFY(node != nullptr);
+    QVERIFY2(node->opacity() > 0.99, "the body must not fade in after the ghost lands");
+    QVERIFY2(scene.windowCells()->coverVisibleAt(0), "the cover must be back behind the body");
 }
 
 void TestScene::windowPaintGeometryFollowsTheNodeNotTheScreen()

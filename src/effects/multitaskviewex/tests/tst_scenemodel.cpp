@@ -28,6 +28,12 @@ inline QVector<int> orderNums(const QVector<QPair<QString, int>> &kn)
     return nums;
 }
 
+inline void syncTwoWindows(SceneModel &model)
+{
+    model.syncWindows({reinterpret_cast<EffectWindow *>(0xA300), reinterpret_cast<EffectWindow *>(0xA400)},
+                      {QRectF(0, 0, 1600, 900), QRectF(100, 100, 1200, 800)});
+}
+
 class TestSceneModel : public QObject
 {
     Q_OBJECT
@@ -49,6 +55,8 @@ private Q_SLOTS:
     void sessionResetClearsPlaceholderAndEnterState();
     void dragSessionOwnsCellAndPos();
     void ghostReturnFinishClearsState();
+    void placeholderExpiresWhenItsWindowLeavesTheGrid();
+    void placeholderFollowsItsWindowWhenAnEarlierItemLeaves();
     void quickSwitchBackRevivesWindows();
     void windowOpsLeaveBarUntouched();
     void barOpsLeaveGridUntouched();
@@ -253,6 +261,7 @@ void TestSceneModel::placeholderHidesCoverThenRestores()
 {
     SceneModel model;
     model.syncCellItems(twoCells(), 705.0);
+    syncTwoWindows(model);
     // The placeholder only means something inside a drag session: outside one it is stale state
     // and must not hide a window behind its cell cover. Start from a drag already in flight.
     model.beginDrag(twoCells()[1]);
@@ -280,6 +289,7 @@ void TestSceneModel::restoreSnapsVisibleInSameFrame()
 {
     SceneModel model;
     model.syncCellItems(twoCells(), 705.0);
+    syncTwoWindows(model);
     model.beginDrag(twoCells()[0]);
     model.setDragPlaceholder(0, true);
 
@@ -299,6 +309,7 @@ void TestSceneModel::sessionResetClearsPlaceholderAndEnterState()
 {
     SceneModel model;
     model.syncCellItems(twoCells(), 705.0);
+    syncTwoWindows(model);
     model.beginDrag(twoCells()[0]);
     model.setDragPlaceholder(0, true);
 
@@ -364,6 +375,8 @@ void TestSceneModel::ghostReturnFinishClearsState()
 {
     SceneModel model;
     const QRectF cell(100, 100, 800, 600);
+    model.syncCellItems({cell}, 705.0);
+    syncTwoWindows(model);
     model.beginDrag(cell);
     model.dragTo(QPointF(500, 500));
     model.endDrag();
@@ -376,6 +389,48 @@ void TestSceneModel::ghostReturnFinishClearsState()
     model.finishGhostReturn();
     QVERIFY(!model.ghostReturning());
     QCOMPARE(model.dragPlaceholder(), -1);
+}
+
+void TestSceneModel::placeholderExpiresWhenItsWindowLeavesTheGrid()
+{
+    SceneModel model;
+    const QVector<QRectF> cells{QRectF(100, 400, 300, 300), QRectF(500, 400, 300, 300), QRectF(900, 400, 300, 300)};
+    const QVector<QRectF> sources{QRectF(0, 0, 300, 800), QRectF(0, 0, 300, 800), QRectF(0, 0, 300, 800)};
+    auto *a = reinterpret_cast<EffectWindow *>(0xB100);
+    auto *b = reinterpret_cast<EffectWindow *>(0xB101);
+    auto *c = reinterpret_cast<EffectWindow *>(0xB102);
+    model.syncCellItems(cells, 705.0);
+    model.syncWindows({a, b, c}, sources);
+    model.beginDrag(cells.at(1));
+    model.setDragPlaceholder(1, true);
+    QCOMPARE(model.dragPlaceholder(), 1);
+
+    // Dropping B on another workspace removes it from the grid; C shifts into cell 1 and must
+    // not inherit B's placeholder.
+    model.dropWindow(b);
+    model.syncWindows({a, c}, {sources.at(0), sources.at(2)});
+    QCOMPARE(model.dragPlaceholder(), -1);
+}
+
+void TestSceneModel::placeholderFollowsItsWindowWhenAnEarlierItemLeaves()
+{
+    SceneModel model;
+    const QVector<QRectF> cells{QRectF(100, 400, 300, 300), QRectF(500, 400, 300, 300), QRectF(900, 400, 300, 300)};
+    const QVector<QRectF> sources{QRectF(0, 0, 300, 800), QRectF(0, 0, 300, 800), QRectF(0, 0, 300, 800)};
+    auto *a = reinterpret_cast<EffectWindow *>(0xB200);
+    auto *b = reinterpret_cast<EffectWindow *>(0xB201);
+    auto *c = reinterpret_cast<EffectWindow *>(0xB202);
+    model.syncCellItems(cells, 705.0);
+    model.syncWindows({a, b, c}, sources);
+    model.beginDrag(cells.at(2));
+    model.setDragPlaceholder(2, true);
+    QCOMPARE(model.dragPlaceholder(), 2);
+
+    // Closing A shifts the dragged C to index 1: the placeholder must follow the window instead
+    // of staying behind and hiding B.
+    model.dropWindow(a);
+    model.syncWindows({b, c}, {sources.at(0), sources.at(1)});
+    QCOMPARE(model.dragPlaceholder(), 1);
 }
 
 void TestSceneModel::quickSwitchBackRevivesWindows()

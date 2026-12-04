@@ -164,6 +164,25 @@ public:
     }
 
     /**
+     * @brief Snaps the window body of a cell to fully visible without animating.
+     *
+     * The drag ghost and the window body hand over at the same cell; fading the body in after
+     * the ghost lands would blink the thumbnail. The body keeps the target geometry it already
+     * has and only drops the opacity transition.
+     *
+     * @param cellIndex Cell index.
+     */
+    void snapCellVisible(int cellIndex)
+    {
+        for (WindowNode &n : m_nodes) {
+            if (n.cellIndex == cellIndex && !n.retiring) {
+                n.interp.snap(VisualState{n.interp.to.x, n.interp.to.y, n.interp.to.w, n.interp.to.h, 1.0});
+                return;
+            }
+        }
+    }
+
+    /**
      * @brief Horizontal offsets of the two grids a workspace slide moves, in canvas coordinates.
      *
      * A workspace switch slides two grids past each other: the grid of the incoming workspace

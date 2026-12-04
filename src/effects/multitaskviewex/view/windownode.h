@@ -121,6 +121,15 @@ struct WindowNode
     }
 
     /**
+     * @brief Returns the rectangle the node is animating toward.
+     * @return The target rectangle.
+     */
+    QRectF targetRect() const
+    {
+        return QRectF(interp.to.x, interp.to.y, interp.to.w, interp.to.h);
+    }
+
+    /**
      * @brief Returns the current window opacity.
      * @return The current opacity.
      */

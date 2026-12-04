@@ -194,6 +194,15 @@ public:
     }
 
     /**
+     * @brief Completes the drag ghost return and hands the window body back.
+     *
+     * The ghost is cleared and the placeholder released in the same frame; the body of the cell
+     * the ghost lands on snaps to fully visible instead of fading in, so the cell never goes
+     * empty between the two.
+     */
+    void finishGhostReturn();
+
+    /**
      * @brief Starts the background wallpaper slide transition.
      * @param fromUri Wallpaper URI sliding out.
      * @param toUri Wallpaper URI sliding in.
