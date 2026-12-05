@@ -1536,6 +1536,9 @@ public:
     QRectF quickTileGeometry(QuickTileMode mode, const QPointF &pos) const;
 
     void setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview = true);
+    // DDE-LOCAL: 按「区域分数」平铺（fx/fy/fw/fh 均为 0..1 的比例），供分屏菜单调用
+    void setTileFractionFromMenu(qreal fx, qreal fy, qreal fw, qreal fh);
+
     void resizeSplitWindow(QPointF &pos);
     bool isSplitWindow();
     bool isExitSplitMode(QPointF, QRectF, QRectF);

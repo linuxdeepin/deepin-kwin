@@ -1264,6 +1264,17 @@ void Workspace::initShortcuts()
                  0, &Workspace::slotWindowShrinkHorizontal);
     initShortcut("Window Shrink Vertical", i18n("Shrink Window Vertically"),
                  0, &Workspace::slotWindowShrinkVertical);
+    // DDE-LOCAL: 用快捷键唤出分屏菜单（CSD 窗口没有 KWin 标题栏，悬停最大化按钮无法触发）
+    initShortcut("Window Snap Layout Menu", i18n("Show Snap Layout Menu"),
+                 Qt::META | Qt::Key_Space, [this] {
+                     Window *w = activeWindow();
+                     if (!w) {
+                         return;
+                     }
+                     const QRect g = w->frameGeometry().toRect();
+                     const QRect buttonRect(g.x() + g.width() - 110, g.y() + 2, 100, 34);
+                     showSplitMenu(buttonRect, w->window());
+                 });
     initShortcut("Window Quick Tile Left", i18n("Quick Tile Window to the Left"),
                  Qt::META | Qt::Key_Left, std::bind(&Workspace::quickTileWindow, this, QuickTileFlag::Left));
     initShortcut("Window Quick Tile Right", i18n("Quick Tile Window to the Right"),
