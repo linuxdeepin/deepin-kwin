@@ -655,14 +655,17 @@ void MultiViewWorkspace::updateGeometry(QRect rect)
     m_workspaceBgFrame->setGeometry(rect);
 }
 
-MultiViewWinFill::MultiViewWinFill(EffectScreen *screen, QRect rect, float radius, int maxHeight)
-    : m_rect(rect)
-    , m_screen(screen)
-    , m_maxHeight(maxHeight)
+MultiViewWinFill::MultiViewWinFill(const QRect &rect, float radius)
 {
     m_fillFrame = effectsEx->effectFrameEx("kwin/effects/multitaskview/qml/hoverbg.qml", false);
-    m_fillFrame->setGeometry(rect);
     m_fillFrame->setColor("#A0A0A0");
+    updateLayout(rect, radius);
+}
+
+void MultiViewWinFill::updateLayout(const QRect &rect, float radius)
+{
+    m_rect = rect;
+    m_fillFrame->setGeometry(rect);
     m_fillFrame->setRadius(radius);
 }
 
@@ -728,6 +731,7 @@ MultitaskViewEffect::MultitaskViewEffect()
     connect(effects, &EffectsHandler::windowClosed, this, &MultitaskViewEffect::onWindowClosed);
     connect(effects, &EffectsHandler::screenAdded, this, [this] { onCloseEffect(true); });
     connect(effects, &EffectsHandler::screenRemoved, this, [this] { onCloseEffect(true); });
+    connect(workspace(), &Workspace::outputsChanged, this, [this] { onCloseEffect(true); });
 
     connect(_gsettings_dde_dock, &QGSettings::changed, this, &MultitaskViewEffect::onDockChange);
 
@@ -1790,6 +1794,20 @@ void MultitaskViewEffect::onWindowDeleted(EffectWindow *w)
     // returns below, otherwise cleanup() will unref a dangling EffectWindow.
     m_windowVisibleRefs.remove(w);
 
+    if (m_hoverWin == w) {
+        m_hoverWin = nullptr;
+    }
+    if (m_hoverWinBtn == w) {
+        m_hoverWinBtn = nullptr;
+        m_winBtnArea.clear();
+    }
+    if (m_windowMove == w) {
+        m_windowMove = nullptr;
+        m_wasWindowMove = false;
+    }
+    m_flyingWinList.removeAll(w);
+    removeWinAndRelayout(w);
+
     if (w->isDock()) {
         m_dock = nullptr;
         m_dockRect.setSize(QSize(0, 0));
@@ -1809,7 +1827,6 @@ void MultitaskViewEffect::onWindowDeleted(EffectWindow *w)
         m_screenRecorderMenu = nullptr;
         return;
     } else {
-        removeWinAndRelayout(w);
         m_isShieldEvent = false;
         m_closingWindow = false;
     }
@@ -2533,11 +2550,23 @@ void MultitaskViewEffect::cleanup()
         manager->clearMotion();
     }
 
-    // The frames and background pixmaps are kept alive between activations and
-    // reused on the next one. Destroying and recreating them on every toggle
-    // allocates a fresh set of X pixmaps each time, so only drop the transient
-    // per-activation state here.
+    // Keep the cached frames and background pixmaps on exit to avoid allocating
+    // new X pixmaps on every toggle. The next activation reuses frames for the
+    // current output layout and discards frames for outputs no longer in it.
     m_maxHeight = 0;
+    m_screen = nullptr;
+    m_hoverDesktop = -1;
+    m_workspaceCloseBtnArea = QRect();
+    m_isShowPreview = false;
+    showWorkspacePreview(nullptr, QRect(), true);
+    m_addingDesktopTimer.stop();
+    m_aciveMoveDesktop = -1;
+    m_workspaceStatus = wpNone;
+    m_wasWorkspaceMove = false;
+    m_wasWindowMove = false;
+    m_workspaceSlidingStatus = false;
+    m_workspaceSlidingState = 0;
+    m_workspaceSlidingInfo.clear();
     m_windowMove = nullptr;
     m_hoverWin = nullptr;
     m_hoverWinBtn = nullptr;
@@ -2951,14 +2980,15 @@ void MultitaskViewEffect::calculateWindowTransformationsClosest(EffectWindowList
 
         if (isReLayout) {
             motionManager.resetWindowFill(w);
-            removeBackgroundFill(w, desktop);
         }
 
         target->setRect(x, winYPos + (scaleHeight - height) / 2, width, height);
         if (isFill) {
             QRect rect(x, winYPos, width, scaleHeight);
             motionManager.setWindowFill(w, true, rect);
-            createBackgroundFill(w, rect, radius, desktop);
+            updateBackgroundFill(w, rect, radius, desktop);
+        } else if (isReLayout) {
+            removeBackgroundFill(w, desktop);
         }
         motionManager.setWindowRadius(w, radius);
         x += width;
@@ -3114,6 +3144,23 @@ void MultitaskViewEffect::restoreWorkspacePos(int index, int num)
 void MultitaskViewEffect::initWorkspaceBackground()
 {
     getScreenInfo();
+
+    // In mirror mode, a connected screen can stop owning a workspace bar
+    // without being removed from effects->screens().
+    for (auto it = m_workspaceBackgrounds.begin(); it != m_workspaceBackgrounds.end();) {
+        EffectScreen *screen = it.key();
+        if (m_scale.contains(screen)) {
+            ++it;
+            continue;
+        }
+
+        effects->makeOpenGLContextCurrent();
+        qDeleteAll(it.value());
+        it = m_workspaceBackgrounds.erase(it);
+        delete m_addWorkspaceButton.take(screen);
+        m_tipFrames.erase(screen);
+        effects->doneOpenGLContextCurrent();
+    }
 
     int count = effects->numberOfDesktops();
     QHash<QString, ScreenInfo_st>::iterator it = m_screenInfoList.begin();
@@ -3293,6 +3340,7 @@ void MultitaskViewEffect::updateWorkspacePos(int removedesktop)
 void MultitaskViewEffect::getScreenInfo()
 {
     m_screenInfoList.clear();
+    m_scale.clear();
     m_allFullArea = effects->clientArea(FullArea, preferredScreen(), effects->currentDesktop()).toRect();
 
     // In mirror mode every output shares geometry; key the single background
@@ -3369,14 +3417,18 @@ bool MultitaskViewEffect::isExtensionMode() const
     return false;
 }
 
-void MultitaskViewEffect::createBackgroundFill(EffectWindow *w, QRect rect, float radius, int desktop)
+void MultitaskViewEffect::updateBackgroundFill(EffectWindow *w, const QRect &rect, float radius, int desktop)
 {
     MultiViewWinManager *wmobj = getWinManagerObject(desktop - 1);
-    if (!wmobj || wmobj->isHaveWinFill(w))
+    if (!wmobj) {
         return;
+    }
 
-    MultiViewWinFill *fill = new MultiViewWinFill(w->screen(), rect, radius, m_maxHeight);
-    wmobj->setWinFill(w, fill);
+    if (MultiViewWinFill *fill = wmobj->getWinFill(w)) {
+        fill->updateLayout(rect, radius);
+    } else {
+        wmobj->setWinFill(w, new MultiViewWinFill(rect, radius));
+    }
 }
 
 void MultitaskViewEffect::removeBackgroundFill(EffectWindow *w, int desktop)
@@ -3862,28 +3914,19 @@ void MultitaskViewEffect::desktopAboutToRemoved(int d, int num)
 void MultitaskViewEffect::removeWinAndRelayout(EffectWindow *w)
 {
     QMutexLocker locker(&m_mutex);
-    if (w->desktops().isEmpty()) {
-        for (int wi = 0; wi < m_workspaceWinMgr.size(); wi++) {
-            m_workspaceWinMgr[wi]->removeWin(w->screen(), w);
-        }
-        for (int i = 0; i < m_motionManagers.size(); i++) {
-            m_motionManagers[i]->removeWin(w->screen(), w);
-            WindowMotionManager *wmm;
-            if (m_motionManagers[i]->getMotion(i + 1, w->screen(), wmm)) {
-                calculateWindowTransformations(wmm->orderManagedWindows(), *wmm, i + 1, w->screen(), true);
-            }
-        }
+    // A window can still be managed on a previous desktop or output.
+    for (MultiViewWinManager *manager : m_workspaceWinMgr) {
+        manager->removeDeletedWindow(w);
+    }
 
-    } else {
-        int desktop = effects->currentDesktop();
-        MultiViewWinManager *wmobj = getWinManagerObject(desktop - 1);
-        MultiViewWinManager *wkmobj = getWorkspaceWinManagerObject(desktop - 1);
-        if (wmobj && wkmobj) {
-            wkmobj->removeWin(w->screen(), w);
-            wmobj->removeWin(w->screen(), w);
-            WindowMotionManager *wmm;
-            if (wmobj->getMotion(desktop, w->screen(), wmm)) {
-                calculateWindowTransformations(wmm->orderManagedWindows(), *wmm, desktop, w->screen(), true);
+    const auto screens = effects->screens();
+    for (int i = 0; i < m_motionManagers.size(); ++i) {
+        MultiViewWinManager *manager = m_motionManagers[i];
+        const auto affectedScreens = manager->removeDeletedWindow(w);
+        for (EffectScreen *screen : affectedScreens) {
+            WindowMotionManager *motion;
+            if (screens.contains(screen) && manager->getMotion(i + 1, screen, motion)) {
+                calculateWindowTransformations(motion->orderManagedWindows(), *motion, i + 1, screen, true);
             }
         }
     }

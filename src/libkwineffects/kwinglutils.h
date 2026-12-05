@@ -45,6 +45,8 @@ void KWINGLUTILS_EXPORT initGL(const std::function<resolveFuncPtr(const char *)>
 // Cleans up all resources hold by the GL Context
 void KWINGLUTILS_EXPORT cleanupGL();
 
+// Disables GL resource deletion until initGL() initializes the new context.
+void KWINGLUTILS_EXPORT invalidateGLContext();
 bool KWINGLUTILS_EXPORT hasGLContext();
 
 bool KWINGLUTILS_EXPORT hasGLVersion(int major, int minor, int release = 0);

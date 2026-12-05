@@ -46,6 +46,12 @@ public:
     CompositingType compositingType() const override final;
     bool checkGraphicsReset() override final;
 
+    // Prevent teardown from rebinding the lost GL context.
+    bool hasDetectedGraphicsReset() const
+    {
+        return m_graphicsResetDetected;
+    }
+
     virtual bool makeCurrent() = 0;
     virtual void doneCurrent() = 0;
 
@@ -184,6 +190,7 @@ private:
      * @brief Whether the initialization failed, of course default to @c false.
      */
     bool m_failed;
+    bool m_graphicsResetDetected = false;
     QList<QByteArray> m_extensions;
 };
 

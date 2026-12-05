@@ -227,16 +227,16 @@ public:
 class MultiViewWinFill : public QObject
 {
 public:
-    MultiViewWinFill(EffectScreen *screen, QRect rect, float radius, int maxHeight);
+    MultiViewWinFill(const QRect &rect, float radius);
     ~MultiViewWinFill();
 
     QRect getRect() {return m_rect;}
     void render();
+    void updateLayout(const QRect &rect, float radius);
+
 private:
     std::unique_ptr<EffectFrameEx> m_fillFrame;
     QRect m_rect;
-    EffectScreen *m_screen;
-    int m_maxHeight;
 };
 
 class MultiViewWinManager : public QObject
@@ -289,6 +289,19 @@ public:
             m_winManager[screen].unmanage(w);
         }
     }
+
+    QList<EffectScreen *> removeDeletedWindow(EffectWindow *window) {
+        QList<EffectScreen *> affectedScreens;
+        for (auto it = m_winManager.begin(); it != m_winManager.end(); ++it) {
+            if (it.value().isManaging(window)) {
+                it.value().unmanage(window);
+                affectedScreens.append(it.key());
+            }
+        }
+        removeWinFill(window);
+        return affectedScreens;
+    }
+
     void clearMotion() {
         QHash<EffectScreen *, WindowMotionManager>::iterator it;
         for (it = m_winManager.begin(); it != m_winManager.end();) {
@@ -409,14 +422,13 @@ public:
         m_windowFill[w] = fill;
     }
 
-    MultiViewWinFill *getWinFill(EffectWindow *w) {
-        return m_windowFill[w];
+    MultiViewWinFill *getWinFill(EffectWindow *w) const
+    {
+        return m_windowFill.value(w);
     }
 
     void removeWinFill(EffectWindow *w) {
-        delete m_windowFill[w];
-        m_windowFill[w] = nullptr;
-        m_windowFill.remove(w);
+        delete m_windowFill.take(w);
     }
 
 private:
@@ -495,7 +507,7 @@ private:
     void updateWorkspaceWinLayout(int numDesktops, int desktop);
     void workspaceWinRelayout(int desktop, EffectScreen *screen = nullptr);
     void removeWinAndRelayout(EffectWindow *w);
-    void createBackgroundFill(EffectWindow *w, QRect rect, float radius, int desktop);
+    void updateBackgroundFill(EffectWindow *w, const QRect &rect, float radius, int desktop);
     void removeBackgroundFill(EffectWindow *w, int desktop);
     void addNewDesktop();
     void removeDesktop(int desktop);

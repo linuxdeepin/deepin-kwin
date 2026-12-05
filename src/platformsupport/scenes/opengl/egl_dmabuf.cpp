@@ -128,8 +128,12 @@ void EglDmabufBuffer::setImages(const QVector<EGLImage> &images)
 
 void EglDmabufBuffer::removeImages()
 {
+    if (m_images.isEmpty()) {
+        return;
+    }
+
     AbstractEglBackend *backend = m_interfaceImpl->m_backend;
-    if (!eglGetCurrentContext()) {
+    if (!backend->hasDetectedGraphicsReset() && !eglGetCurrentContext()) {
         eglMakeCurrent(backend->eglDisplay(), backend->surface(), backend->surface(), backend->context());
     }
     for (auto image : std::as_const(m_images)) {

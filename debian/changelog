@@ -1,3 +1,35 @@
+kwin (4:6.1.66) unstable; urgency=medium
+
+  * fix: refresh cached multitask window fills
+  * fix: discard stale multitask workspace bars
+  * fix(xwayland): prevent stuck keys after focus changes
+  * fix: remove deleted windows from multitask caches
+  * fix: recover compositing after a GL reset
+  * feat(multitaskviewex): order windows by first opened
+  * feat: add always-visible window titles
+  * feat: Locate the pointer on Ctrl release
+  * fix(multitaskviewex): bind placeholder to window
+  * fix(multitaskviewex): hide drag & full-row covers
+  * fix(multitaskviewex): scale window hover icons
+  * fix: Skip Scale close animation when requested
+  * fix: restore and unregister appmenus after KWin restart
+  * fix(tabbox): guard setViewRect with KWIN_UNIT_TEST like its callee
+  * build(kdecoration): use the Qt major version for the test target
+  * build: enable the unit tests for developer builds
+  * fix(input): restore lock screen shortcut whitelist
+  * fix(multitaskviewex): restore add preview per view
+  * fix: avoid duplicate wallpapers for new workspaces
+  * fix(effect): exit the view after closing a window
+  * feat(multitaskviewex): report multitask view launch event
+  * fix(multitaskviewex): widen add-workspace drop area
+  * feat(multitaskviewex): add Meta+Shift+S toggle shortcut
+  * fix: stop hidden window flash on multitask exit
+  * fix(multitaskviewex): sync the current number on renumber
+  * feat: move the active window to the focus screen
+  * refactor(x11): use UACE for capture requests
+
+ -- lijunjie <lijunjie@uniontech.com>  Fri, 04 Dec 2026 17:13:33 +0800
+
 kwin (4:6.1.63) unstable; urgency=medium
 
   * fix: make the v20 interface build again

@@ -152,36 +152,42 @@ public:
             return;
         }
 
-        Window *window = workspace()->activeWindow();
-        if (window && window->isLockScreen()) {
+        auto xwaylandClient = waylandServer()->xWaylandConnection();
+        if (!xwaylandClient) {
+            m_pressedKeys.clear();
             return;
         }
 
+        const quint32 scanCode = event->nativeScanCode();
         // If there's an active keystroke, keep sending events regardless what the key filter says.
-        if (!m_pressedKeys.contains(event->nativeScanCode()) && (!m_filter || !m_filter(event->key(), event->modifiers()))) {
+        if (!m_pressedKeys.contains(scanCode) && (!m_filter || !m_filter(event->key(), event->modifiers()))) {
             return;
         }
 
-        if (event->type() == QEvent::KeyRelease) {
-            if (!m_pressedKeys.remove(event->nativeScanCode())) {
-                return;
-            }
+        const bool released = event->type() == QEvent::KeyRelease;
+        if (released && !m_pressedKeys.remove(scanCode)) {
+            return;
         }
 
         auto keyboard = waylandServer()->seat()->keyboard();
         auto surface = keyboard->focusedSurface();
-        if (!surface) {
+        const Window *activeWindow = workspace()->activeWindow();
+        if (!surface || (activeWindow && activeWindow->isLockScreen())) {
+            if (released) {
+                // Complete a previously forwarded press across a grab or lock screen.
+                keyboard->sendKey(scanCode, KWaylandServer::KeyboardKeyState::Released, xwaylandClient);
+            }
             return;
         }
 
         auto client = surface->client();
-        if (waylandServer()->xWaylandConnection() != client) {
+        if (xwaylandClient != client) {
             KWaylandServer::KeyboardKeyState state{event->type() == QEvent::KeyPress};
             if (event->type() == QEvent::KeyPress) {
-                if (m_pressedKeys.contains(event->nativeScanCode())) {
+                if (m_pressedKeys.contains(scanCode)) {
                     return;
                 }
-                m_pressedKeys.insert(event->nativeScanCode());
+                m_pressedKeys.insert(scanCode);
             }
 
             auto xkb = input()->keyboard()->xkb();
@@ -190,7 +196,7 @@ public:
                                     xkb->modifierState().locked,
                                     xkb->currentLayout());
 
-            waylandServer()->seat()->keyboard()->sendKey(event->nativeScanCode(), state, waylandServer()->xWaylandConnection());
+            keyboard->sendKey(scanCode, state, xwaylandClient);
         }
     }
 
