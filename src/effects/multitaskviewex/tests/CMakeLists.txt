@@ -93,6 +93,7 @@ add_executable(tst_multiscreen
     ${MTO_SRC}/view/backgroundcontrol.cpp
     ${MTO_SRC}/view/windowcellcontrol.cpp
     ${MTO_SRC}/view/windowoverlaycontrol.cpp
+    ${MTO_SRC}/view/windowiconcontrol.cpp
     ${MTO_SRC}/view/hintcontrol.cpp
     ${MTO_SRC}/view/workspacebarcontrol.cpp
     ${MTO_SRC}/view/dragghostcontrol.cpp
@@ -136,6 +137,7 @@ add_executable(tst_scene
     ${MTO_SRC}/view/backgroundcontrol.cpp
     ${MTO_SRC}/view/windowcellcontrol.cpp
     ${MTO_SRC}/view/windowoverlaycontrol.cpp
+    ${MTO_SRC}/view/windowiconcontrol.cpp
     ${MTO_SRC}/view/hintcontrol.cpp
     ${MTO_SRC}/view/workspacebarcontrol.cpp
     ${MTO_SRC}/view/imagedecoder.cpp

@@ -28,6 +28,7 @@
 #include "view/layers.h"
 #include "view/textutils.h"
 #include "view/windowcellcontrol.h"
+#include "view/windowiconcontrol.h"
 #include "view/windowoverlaycontrol.h"
 #include "view/workspacebarcontrol.h"
 #include "workspacemanager.h"
@@ -133,6 +134,16 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         return w ? TextUtils::effectiveText(w->caption(), w->windowClass()) : QString();
     });
     s->windowOverlay()->setHoverOutlineColor(activeOutlineColor());
+    s->windowOverlay()->setWindowIconEnabled(m_config->showWindowIcon());
+    s->windowIcons()->setImageProvider(m_imgProvider);
+    s->windowIcons()->setEnabled(m_config->showWindowIcon());
+    s->windowIcons()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
+    s->windowIcons()->setExitRequested(m_exitRequested);
+    s->windowOverlay()->setExitRequested(m_exitRequested);
+    s->dragGhost()->setImageProvider(m_imgProvider);
+    s->dragGhost()->setEnabled(m_config->showWindowIcon());
+    s->dragGhost()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
+    s->dragGhost()->setExitRequested(m_exitRequested);
     s->windowInfo()->setImageProvider(m_imgProvider);
     s->emptyHint()->setImageProvider(m_imgProvider);
 
@@ -557,7 +568,7 @@ void MultitaskViewExEffect::syncScreenItems(ScreenView &view, const QVector<Effe
     }
     qreal scaleH = 0;
     const QVector<QRectF> cells = layoutWindowGrid(naturals, gridArea, view.model.layout().fullRect.height(),
-                                                   view.model.metrics().spacingHeight(), view.model.metrics().spacingWidth(),
+                                                   view.model.metrics().rowSpacingHeight(), view.model.metrics().spacingWidth(),
                                                    &scaleH);
     qreal maxScroll = 0;
     if (!cells.isEmpty()) {
@@ -593,12 +604,20 @@ void MultitaskViewExEffect::refreshOsScale()
     }
     m_osScale = s;
     m_roles.setOsScale(s);
+    if (m_imgProvider) {
+        effects->makeOpenGLContextCurrent();
+        m_imgProvider->clearWindowIcons();
+    }
     qCDebug(KWIN_MTVEX) << "osScale changed:" << s;
     effects->addRepaintFull();
 }
 
 void MultitaskViewExEffect::setupSession()
 {
+    if (m_imgProvider) {
+        effects->makeOpenGLContextCurrent();
+        m_imgProvider->clearWindowIcons();
+    }
     refreshOsScale();
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.setOsScale(m_osScale);

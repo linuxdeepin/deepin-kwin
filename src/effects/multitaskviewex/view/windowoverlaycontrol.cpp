@@ -11,6 +11,8 @@
 #include "imageprovider.h"
 #include "model/scenemodel.h"
 #include "model/windowmetrics.h"
+#include "outgoinglayer.h"
+#include "windowiconcontrol.h"
 
 namespace KWin
 {
@@ -107,8 +109,20 @@ void WindowOverlayControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
     const QSize iconSize(qRound(kButtonIcon * s), qRound(kButtonIcon * s));
     const auto &nodes = m_layer->nodes();
     for (const WindowNode &n : nodes) {
-        if (n.retiring && n.window && n.opacity() > 0.01) {
+        if (n.retiring && n.window && n.opacity() > 0.01
+            && (!m_outgoing || !outgoingContainsWindow(*m_outgoing, n.window))) {
             ctx.drawEffectWindow(n.window, n.source, retiringRect(n), n.opacity() * fade);
+        }
+    }
+
+    if (m_windowIconEnabled && !m_exitRequested && !m_alwaysShowTitles && m_provider && m_model) {
+        const qreal scale = m_model->osScale();
+        for (const WindowNode &n : nodes) {
+            if (n.retiring && n.window
+                && (!m_outgoing || !outgoingContainsWindow(*m_outgoing, n.window))) {
+                drawWindowIcon(ctx, m_provider, n.window, retiringRect(n), n.opacity() * fade,
+                               scale);
+            }
         }
     }
 

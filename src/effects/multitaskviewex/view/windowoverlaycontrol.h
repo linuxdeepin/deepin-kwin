@@ -21,6 +21,7 @@ namespace KWin
 
 class EffectWindow;
 class ImageProvider;
+class OutgoingLayer;
 
 class WindowOverlayControl : public GLControl
 {
@@ -60,6 +61,33 @@ public:
     }
 
     /**
+     * @brief Sets whether the view is leaving.
+     * @param requested Whether the exit animation has started.
+     */
+    void setExitRequested(bool requested)
+    {
+        m_exitRequested = requested;
+    }
+
+    /**
+     * @brief Sets whether retiring window icons are painted.
+     * @param enabled Whether retiring window icons are painted.
+     */
+    void setWindowIconEnabled(bool enabled)
+    {
+        m_windowIconEnabled = enabled;
+    }
+
+    /**
+     * @brief Tests whether retiring window icons are painted.
+     * @return True when retiring window icons are painted.
+     */
+    bool windowIconEnabled() const
+    {
+        return m_windowIconEnabled;
+    }
+
+    /**
      * @brief Sets the color of the outline drawn around the hovered window.
      * @param color Outline color.
      */
@@ -78,6 +106,15 @@ public:
     void setWindowItemLayer(WindowItemLayer *layer)
     {
         m_layer = layer;
+    }
+
+    /**
+     * @brief Sets the outgoing layer used to keep retiring icons on one path.
+     * @param layer Outgoing layer.
+     */
+    void setOutgoingLayer(OutgoingLayer *layer)
+    {
+        m_outgoing = layer;
     }
 
     /**
@@ -187,10 +224,13 @@ Q_SIGNALS:
 private:
     ImageProvider *m_provider = nullptr;
     WindowItemLayer *m_layer = nullptr;
+    OutgoingLayer *m_outgoing = nullptr;
     SceneModel *m_model = nullptr;
     std::function<QString(EffectWindow *)> m_titleProvider;
     bool m_alwaysShowTitles = false;
     QColor m_hoverOutlineColor = defaultHoverOutlineColor();
+    bool m_windowIconEnabled = false;
+    bool m_exitRequested = false;
     int m_pressTop = -1;
     int m_pressClose = -1;
 };

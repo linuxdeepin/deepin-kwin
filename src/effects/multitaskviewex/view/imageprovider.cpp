@@ -14,6 +14,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QPainter>
+#include <QPixmap>
 #include <QScreen>
 #include <QThreadPool>
 #include <QtConcurrent>
@@ -214,6 +215,83 @@ ImageProvider::TextureInfo ImageProvider::textTexture(const QString &text, const
         it = m_resources.insert(key, std::move(res));
     }
     return publishImage(it.value());
+}
+
+ImageProvider::TextureInfo ImageProvider::iconTexture(const QString &windowId, const QIcon &icon,
+                                                       const QSize &targetSize, bool reuseCached)
+{
+    if (windowId.isEmpty() || targetSize.isEmpty()) {
+        return TextureInfo{};
+    }
+    const QString key = QStringLiteral("window-icon:%1@%2x%3")
+                            .arg(windowId)
+                            .arg(targetSize.width())
+                            .arg(targetSize.height());
+    auto it = m_resources.find(key);
+    if (icon.isNull()) {
+        if (!reuseCached) {
+            if (it != m_resources.end()) {
+                it.value().image = QImage();
+                it.value().imageSize = QSize();
+                it.value().textureSize = QSize();
+                it.value().iconCacheKey = 0;
+                it.value().texture.reset();
+                it.value().dirty = true;
+            }
+            return TextureInfo{};
+        }
+        if (it == m_resources.end() || it.value().image.isNull()) {
+            return TextureInfo{};
+        }
+        return publishImage(it.value());
+    }
+    const qint64 iconCacheKey = icon.cacheKey();
+    if (it == m_resources.end() || it.value().iconCacheKey != iconCacheKey) {
+        const QPixmap pixmap = icon.pixmap(targetSize);
+        if (pixmap.isNull()) {
+            if (it != m_resources.end()) {
+                it.value().image = QImage();
+                it.value().imageSize = QSize();
+                it.value().textureSize = QSize();
+                it.value().iconCacheKey = 0;
+                it.value().texture.reset();
+                it.value().dirty = true;
+            }
+            return TextureInfo{};
+        }
+        const QImage image = pixmap.toImage().convertToFormat(QImage::Format_RGBA8888);
+        if (it == m_resources.end()) {
+            Resource res;
+            res.source = key;
+            res.image = image;
+            res.imageSize = image.size();
+            res.textureSize = image.size();
+            res.iconCacheKey = iconCacheKey;
+            it = m_resources.insert(key, std::move(res));
+        } else {
+            it.value().image = image;
+            it.value().imageSize = image.size();
+            it.value().textureSize = image.size();
+            it.value().iconCacheKey = iconCacheKey;
+            it.value().dirty = true;
+        }
+    }
+    if (it == m_resources.end()) {
+        return TextureInfo{};
+    }
+    return publishImage(it.value());
+}
+
+void ImageProvider::clearWindowIcons()
+{
+    const QString prefix = QStringLiteral("window-icon:");
+    for (auto it = m_resources.begin(); it != m_resources.end();) {
+        if (it.value().source.startsWith(prefix)) {
+            it = m_resources.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void ImageProvider::invalidate()

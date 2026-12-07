@@ -67,6 +67,7 @@
 - 壁纸只走 DBus（`deepinwmrc` 已废弃）：端点是与旧插件 `src/effects/multitaskview` 一致的编译期常量（`model/wallpaperdata.h`）——v25 用 `org.deepin.dde.Appearance1`，v20 用 `com.deepin.daemon.Appearance`；外观服务空回复时回退 `file:///usr/share/wallpapers/deepin/desktop.jpg`。解析与缓存归 `WallpaperManager`。
 - 壁纸只有一处来源：`GetWorkspaceBackgroundForMonitor`（appearance，session bus）。缩略图/预览用 `WallpaperManager::clearPath`，全屏底/滑动过渡用 `WallpaperManager::backgroundFor`，两者都是清晰图；`BackgroundControl` 先按 `frame.enterProgress` 画不透明壁纸，再在其上叠一层黑色色罩（`kBackgroundMaskAlpha = 1 - kBackgroundBrightness`，0.4），把底图压到 `kBackgroundBrightness`（0.6）亮度。色罩只画在 `SceneLayer::Background`，网格（Cells/Windows）与工作区条（Bar）在更上层绘制，对比度不受影响。
 - 不依赖 ImageBlur（`ImageBlur1.Get`，system bus）：该 DBus 接口已不再使用。随机壁纸直接遍历 `/usr/share/wallpapers/deepin`。
+- 窗口应用图标（DConfig `showWindowIcon`）：纹理按 `window-icon:<internalId>@WxH` 存在 `ImageProvider`，按窗口身份保留，窗口删除后仍可绘制；缩放（osScale）变化时 `refreshOsScale()` 清空该缓存（键里带光栅化尺寸，旧键不会再被请求），会话结束由 `trimUnused()` 回收。`WindowIconControl::iconTargets()` 决定每帧画哪些窗口：跳过占位符单元格、悬停窗口与退场节点，outgoing 快照里没有活动节点的窗口才画；退出开始（`m_exitRequested`）与标题常显时不画。`OutgoingLayer` 内部用集合索引窗口，`containsWindow()` 为 O(1)。
 
 ## 代码约定
 

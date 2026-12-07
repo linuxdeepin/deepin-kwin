@@ -13,6 +13,17 @@
             "permissions": "readwrite",
             "visibility": "public"
         },
+        "showWindowIcon": {
+            "value": false,
+            "serial": 0,
+            "flags": [],
+            "name": "Show window icons",
+            "name[zh_CN]": "显示窗口图标",
+            "description": "Whether each window thumbnail shows its application icon centered on its bottom edge, overlapping the live content.",
+            "description[zh_CN]": "是否在每个窗口缩略图的底边中心显示应用图标（一半位于实时窗口内容内，一半位于缩略图外）。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
         "maxWorkspaces": {
             "value": 6,
             "serial": 0,

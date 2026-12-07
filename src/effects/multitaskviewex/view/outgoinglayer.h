@@ -11,6 +11,7 @@
 #include "outgoingwindowinput.h"
 
 #include <QRectF>
+#include <QSet>
 #include <QVector>
 
 namespace KWin
@@ -67,17 +68,40 @@ public:
     void removeWindow(EffectWindow *w);
 
     /**
+     * @brief Tests whether a window is part of an outgoing grid.
+     * @param window Window to look up.
+     * @return True when the window is part of an outgoing grid.
+     */
+    bool containsWindow(EffectWindow *window) const
+    {
+        return window && m_windows.contains(window);
+    }
+
+    /**
      * @brief Clears all outgoing grids and finished windows.
      */
     void clear()
     {
         m_grids.clear();
         m_finished.clear();
+        m_windows.clear();
     }
 
 private:
     QVector<OutgoingGrid> m_grids;
     QVector<EffectWindow *> m_finished;
+    QSet<EffectWindow *> m_windows;
 };
+
+/**
+ * @brief Tests whether an outgoing layer contains a window.
+ * @param layer Outgoing layer.
+ * @param window Window to look up.
+ * @return True when the window is part of an outgoing grid.
+ */
+inline bool outgoingContainsWindow(const OutgoingLayer &layer, EffectWindow *window)
+{
+    return layer.containsWindow(window);
+}
 
 }

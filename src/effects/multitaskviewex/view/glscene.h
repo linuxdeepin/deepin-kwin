@@ -38,6 +38,7 @@ class BackgroundControl;
 class WorkspaceBarControl;
 class WindowCellControl;
 class DragGhostControl;
+class WindowIconControl;
 class WorkspaceBarMetrics;
 
 class GLScene : public QObject
@@ -113,6 +114,24 @@ public:
     WindowOverlayControl *windowOverlay() const
     {
         return m_overlay.get();
+    }
+
+    /**
+     * @brief Returns the window application icon control.
+     * @return The window icon control.
+     */
+    WindowIconControl *windowIcons() const
+    {
+        return m_windowIcons.get();
+    }
+
+    /**
+     * @brief Returns the drag ghost control.
+     * @return The drag ghost control.
+     */
+    DragGhostControl *dragGhost() const
+    {
+        return m_ghost.get();
     }
 
     /**
@@ -553,6 +572,7 @@ private:
     std::unique_ptr<WindowCellControl> m_cells;
     std::unique_ptr<HintControl> m_emptyHint;
     std::unique_ptr<WorkspaceBarControl> m_bar;
+    std::unique_ptr<WindowIconControl> m_windowIcons;
     std::unique_ptr<DragGhostControl> m_ghost;
     std::unique_ptr<WindowOverlayControl> m_overlay;
     std::unique_ptr<HintControl> m_windowInfo;

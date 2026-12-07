@@ -70,6 +70,15 @@ public:
     }
 
     /**
+     * @brief Tests whether window thumbnails show their application icon.
+     * @return True when the application icon is shown.
+     */
+    bool showWindowIcon() const
+    {
+        return m_showWindowIcon;
+    }
+
+    /**
      * @brief Returns the maximum number of workspaces the view allows.
      * @return The workspace limit.
      */
@@ -108,6 +117,7 @@ private:
     bool m_useBlurEffect = false;
     bool m_windowTitleHintAlwaysVisible = false;
     bool m_windowOrderByFirstOpened = false;
+    bool m_showWindowIcon = false;
     int m_maxWorkspaces = kDefaultMaxWorkspaces;
     MotionOptions m_motion;
 };

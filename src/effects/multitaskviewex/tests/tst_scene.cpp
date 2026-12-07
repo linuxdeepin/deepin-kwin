@@ -27,11 +27,15 @@
 #include "view/screenview.h"
 #include "view/screenviewset.h"
 #include "view/windowcellcontrol.h"
+#include "view/windowiconcontrol.h"
 #include "view/windowoverlaycontrol.h"
 #include "view/windowpainttransform.h"
 #include "view/workspacebarcontrol.h"
 
 #include <QtTest>
+
+#include <QIcon>
+#include <QPixmap>
 
 #include <memory>
 #include <vector>
@@ -90,6 +94,24 @@ public:
         return false;
     }
 
+    QIcon icon(EffectWindow *w) const override
+    {
+        Q_UNUSED(w)
+        return QIcon();
+    }
+
+    bool isDeleted(EffectWindow *w) const override
+    {
+        Q_UNUSED(w)
+        return false;
+    }
+
+    QUuid internalId(EffectWindow *w) const override
+    {
+        Q_UNUSED(w)
+        return QUuid();
+    }
+
     mutable QVector<Draw> draws;
 };
 
@@ -135,6 +157,9 @@ private Q_SLOTS:
     void overlayButtonsSkipRetiring();
     void localCoordsOriginAndBarShiftY();
     void imageResourceCachesBySizeAndReleases();
+    void windowIconTextureSurvivesIconDestruction();
+    void windowIconTargetsFollowNodesAndSnapshot();
+    void windowIconTargetFollowsRetiringNodeInSnapshot();
     void imageResourcesReleaseOnSessionEnd();
     void resourcesSurviveSessionEndWithoutTrim();
     void pinnedResourcesSurviveTrimUntilUnpinned();
@@ -407,7 +432,7 @@ void TestScene::barAnimConvergesUnderPerFrameSync()
 void TestScene::sceneLayerOrderIsUniqueAndControlLayersMatch()
 {
     const auto order = sceneLayerOrder();
-    QCOMPARE(order.size(), 7u);
+    QCOMPARE(order.size(), 8u);
     for (size_t i = 1; i < order.size(); ++i) {
         QVERIFY2(layerZ(order[i - 1]) < layerZ(order[i]),
                  qPrintable(QStringLiteral("layer order is not strictly ascending: %1 >= %2")
@@ -420,7 +445,8 @@ void TestScene::sceneLayerOrderIsUniqueAndControlLayersMatch()
         }
     }
     QVERIFY(layerZ(SceneLayer::Cells) < layerZ(SceneLayer::Windows));
-    QVERIFY(layerZ(SceneLayer::Windows) < layerZ(SceneLayer::Hint));
+    QVERIFY(layerZ(SceneLayer::Windows) < layerZ(SceneLayer::WindowIcons));
+    QVERIFY(layerZ(SceneLayer::WindowIcons) < layerZ(SceneLayer::Hint));
     QVERIFY(layerZ(SceneLayer::Hint) < layerZ(SceneLayer::Bar));
     QVERIFY(layerZ(SceneLayer::Bar) < layerZ(SceneLayer::Overlay));
     QVERIFY(layerZ(SceneLayer::Overlay) < layerZ(SceneLayer::Ghost));
@@ -430,10 +456,17 @@ void TestScene::sceneLayerOrderIsUniqueAndControlLayersMatch()
     scene.setModel(&sceneModel);
     QCOMPARE(scene.background()->layer(), SceneLayer::Background);
     QCOMPARE(scene.windowCells()->layer(), SceneLayer::Cells);
+    QCOMPARE(scene.windowIcons()->layer(), SceneLayer::WindowIcons);
     QCOMPARE(scene.emptyHint()->layer(), SceneLayer::Hint);
     QCOMPARE(scene.workspaceBar()->layer(), SceneLayer::Bar);
     QCOMPARE(scene.windowOverlay()->layer(), SceneLayer::Overlay);
     QCOMPARE(scene.windowInfo()->layer(), SceneLayer::Hint);
+    QCOMPARE(scene.windowOverlay()->windowIconEnabled(), false);
+    QCOMPARE(scene.windowIcons()->enabled(), false);
+    scene.windowIcons()->setEnabled(true);
+    QCOMPARE(scene.windowIcons()->enabled(), true);
+    QVERIFY(scene.windowIcons()->z() > scene.windowCells()->z());
+    QVERIFY(scene.windowIcons()->z() < scene.emptyHint()->z());
     QVERIFY(scene.emptyHint()->z() > scene.windowCells()->z());
     QVERIFY(scene.windowInfo()->z() > scene.windowCells()->z());
     QVERIFY(scene.workspaceBar()->z() > scene.emptyHint()->z());
@@ -443,6 +476,7 @@ void TestScene::sceneLayerOrderIsUniqueAndControlLayersMatch()
     QVERIFY(scene.windowOverlay()->z() > scene.windowInfo()->z());
     QCOMPARE(scene.background()->z(), layerZ(SceneLayer::Background));
     QCOMPARE(scene.windowCells()->z(), layerZ(SceneLayer::Cells));
+    QCOMPARE(scene.windowIcons()->z(), layerZ(SceneLayer::WindowIcons));
     QCOMPARE(scene.emptyHint()->z(), layerZ(SceneLayer::Hint));
     QCOMPARE(scene.workspaceBar()->z(), layerZ(SceneLayer::Bar));
     QCOMPARE(scene.windowOverlay()->z(), layerZ(SceneLayer::Overlay));
@@ -1093,6 +1127,166 @@ void TestScene::imageResourceCachesBySizeAndReleases()
     provider.releaseTexture(big, bg);
     provider.trimUnused();
     QCOMPARE(provider.cachedCount(), 0);
+}
+
+void TestScene::windowIconTextureSurvivesIconDestruction()
+{
+    ImageProvider provider;
+    QPixmap pixmap(16, 16);
+    pixmap.fill(Qt::red);
+    const QIcon icon(pixmap);
+    const QString windowId = QStringLiteral("window-1");
+    const QSize size(24, 24);
+
+    const auto first = provider.iconTexture(windowId, icon, size, false);
+    QVERIFY(!first.imageSize.isEmpty());
+
+    QVERIFY(provider.iconTexture(windowId, QIcon(), size, false).imageSize.isEmpty());
+    QVERIFY(provider.iconTexture(windowId, QIcon(), size, true).imageSize.isEmpty());
+
+    const auto cachedAgain = provider.iconTexture(windowId, icon, size, false);
+    QVERIFY(!cachedAgain.imageSize.isEmpty());
+    const auto afterIconDestroyed = provider.iconTexture(windowId, QIcon(), size, true);
+    QCOMPARE(afterIconDestroyed.imageSize, cachedAgain.imageSize);
+
+    provider.clearWindowIcons();
+    QVERIFY(provider.iconTexture(windowId, QIcon(), size, true).imageSize.isEmpty());
+}
+
+void TestScene::windowIconTargetsFollowNodesAndSnapshot()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    sceneModel.syncScreen(QPointF(0, 0), QSizeF(1920, 1080), QRectF(0, 0, 1920, 1080),
+                          QRectF(0, 0, 1920, 1080), {});
+    scene.setEntered(true);
+
+    const QVector<QRectF> cells{QRectF(100, 300, 400, 300), QRectF(700, 300, 400, 300)};
+    const QVector<EffectWindow *> windows{reinterpret_cast<EffectWindow *>(0xE200),
+                                          reinterpret_cast<EffectWindow *>(0xE201)};
+    const QVector<QRectF> sources{QRectF(0, 0, 1600, 900), QRectF(300, 200, 1200, 800)};
+    scene.model()->syncCellItems(cells, 300.0);
+    scene.model()->syncWindows(windows, sources);
+    scene.syncWindowLayer();
+    scene.advance(800);
+
+    WindowIconControl *icons = scene.windowIcons();
+    QVERIFY2(icons->iconTargets().isEmpty(), "icons must stay off until the switch is enabled");
+
+    icons->setEnabled(true);
+    QVector<WindowIconTarget> targets = icons->iconTargets();
+    QCOMPARE(targets.size(), 2);
+    const WindowNode *firstNode = scene.windowItemLayer().nodeFor(windows.at(0));
+    QVERIFY2(firstNode != nullptr, "a live window must have a node");
+    QCOMPARE(targets.at(0).window, windows.at(0));
+    QCOMPARE(targets.at(0).rect, scene.windowItemLayer().paintedRect(*firstNode));
+
+    icons->setHoveredWindow(windows.at(0));
+    targets = icons->iconTargets();
+    QCOMPARE(targets.size(), 1);
+    QCOMPARE(targets.at(0).window, windows.at(1));
+    icons->setHoveredWindow(nullptr);
+
+    icons->setExitRequested(true);
+    QVERIFY2(icons->iconTargets().isEmpty(), "icons must be gone as soon as the exit starts");
+    icons->setExitRequested(false);
+
+    icons->setAlwaysShowTitles(true);
+    QVERIFY2(icons->iconTargets().isEmpty(), "always visible titles must take priority over icons");
+    icons->setAlwaysShowTitles(false);
+
+    OutgoingWindowInput liveInSnapshot;
+    liveInSnapshot.window = windows.at(0);
+    liveInSnapshot.source = sources.at(0);
+    liveInSnapshot.cur = sources.at(0);
+    liveInSnapshot.op = 1.0;
+    OutgoingWindowInput onlyInSnapshot;
+    onlyInSnapshot.window = reinterpret_cast<EffectWindow *>(0xE202);
+    onlyInSnapshot.source = QRectF(200, 100, 900, 600);
+    onlyInSnapshot.cur = onlyInSnapshot.source;
+    onlyInSnapshot.op = 1.0;
+    scene.startSlide(QStringLiteral("a.png"), QStringLiteral("b.png"), 1);
+    scene.snapshotOutgoing({liveInSnapshot, onlyInSnapshot});
+    scene.advance(150);
+
+    QVERIFY2(scene.outgoingLayer().containsWindow(onlyInSnapshot.window),
+             "a snapshot window must be found in the outgoing layer");
+    targets = icons->iconTargets();
+    QCOMPARE(targets.size(), 3);
+    int liveTargets = 0;
+    int snapshotOnlyTargets = 0;
+    for (const WindowIconTarget &target : targets) {
+        if (target.window == windows.at(0) || target.window == windows.at(1)) {
+            liveTargets++;
+        } else if (target.window == onlyInSnapshot.window) {
+            snapshotOnlyTargets++;
+        }
+    }
+    QCOMPARE(liveTargets, 2);
+    QCOMPARE(snapshotOnlyTargets, 1);
+
+    scene.advance(2000);
+    QVERIFY2(!scene.outgoingLayer().containsWindow(onlyInSnapshot.window),
+             "a window must leave the outgoing layer once its grid is gone");
+
+    scene.model()->beginDrag(cells.at(0));
+    scene.model()->setDragPlaceholder(0, true);
+    scene.setGridScrollTarget(0.0);
+    scene.syncWindowLayer();
+    scene.advance(800);
+    targets = icons->iconTargets();
+    QCOMPARE(targets.size(), 1);
+    QCOMPARE(targets.at(0).window, windows.at(1));
+}
+
+void TestScene::windowIconTargetFollowsRetiringNodeInSnapshot()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    sceneModel.syncScreen(QPointF(0, 0), QSizeF(1920, 1080), QRectF(0, 0, 1920, 1080),
+                          QRectF(0, 0, 1920, 1080), {});
+    scene.setEntered(true);
+
+    const QVector<QRectF> cells{QRectF(100, 300, 400, 300), QRectF(700, 300, 400, 300)};
+    const QVector<EffectWindow *> windows{reinterpret_cast<EffectWindow *>(0xE300),
+                                          reinterpret_cast<EffectWindow *>(0xE301)};
+    const QVector<QRectF> sources{QRectF(0, 0, 1600, 900), QRectF(300, 200, 1200, 800)};
+    scene.model()->syncCellItems(cells, 300.0);
+    scene.model()->syncWindows(windows, sources);
+    scene.syncWindowLayer();
+    scene.advance(800);
+
+    OutgoingWindowInput leaving;
+    leaving.window = windows.at(1);
+    leaving.source = sources.at(1);
+    leaving.cur = sources.at(1);
+    leaving.op = 1.0;
+    scene.startSlide(QStringLiteral("a.png"), QStringLiteral("b.png"), 1);
+    scene.snapshotOutgoing({leaving});
+
+    scene.model()->syncWindows({windows.at(0)}, {sources.at(0)});
+    scene.syncWindowLayer();
+    scene.advance(16);
+
+    const WindowNode *retiringNode = scene.windowItemLayer().nodeFor(windows.at(1));
+    QVERIFY2(retiringNode != nullptr && retiringNode->retiring,
+             "a window dropped while its grid leaves must be a retiring node");
+    QVERIFY2(scene.outgoingLayer().containsWindow(windows.at(1)),
+             "the same window must still be part of the leaving grid");
+
+    WindowIconControl *icons = scene.windowIcons();
+    icons->setEnabled(true);
+    const QVector<WindowIconTarget> targets = icons->iconTargets();
+    QCOMPARE(targets.size(), 2);
+    int retiringTargets = 0;
+    for (const WindowIconTarget &target : targets) {
+        if (target.window == windows.at(1)) {
+            retiringTargets++;
+        }
+    }
+    QCOMPARE(retiringTargets, 1);
 }
 
 void TestScene::imageResourcesReleaseOnSessionEnd()

@@ -78,6 +78,11 @@ void OutgoingLayer::snapshot(qreal slideOffsetX, const QVector<OutgoingWindowInp
     }
 
     if (!snap.empty()) {
+        for (const OutgoingWindow &w : std::as_const(snap.windows)) {
+            if (w.window) {
+                m_windows.insert(w.window);
+            }
+        }
         m_grids.append(snap);
     }
 }
@@ -94,6 +99,7 @@ void OutgoingLayer::advance(int dtMs)
             for (const OutgoingWindow &w : std::as_const(snap.windows)) {
                 if (w.window) {
                     m_finished.append(w.window);
+                    m_windows.remove(w.window);
                 }
             }
             m_grids.removeAt(i);
@@ -128,6 +134,7 @@ void OutgoingLayer::removeWindow(EffectWindow *w)
         }
     }
     m_finished.removeAll(w);
+    m_windows.remove(w);
 }
 
 }

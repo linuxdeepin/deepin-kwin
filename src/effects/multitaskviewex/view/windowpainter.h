@@ -6,9 +6,11 @@
 
 #pragma once
 
+#include <QIcon>
 #include <QMatrix4x4>
 #include <QPointF>
 #include <QRectF>
+#include <QUuid>
 
 namespace KWin
 {
@@ -68,6 +70,27 @@ public:
      * @return True when the window is kept above.
      */
     virtual bool isKeepAbove(EffectWindow *w) const = 0;
+
+    /**
+     * @brief Returns the application icon of a window.
+     * @param w Window to query.
+     * @return The icon, or a null icon when unavailable.
+     */
+    virtual QIcon icon(EffectWindow *w) const = 0;
+
+    /**
+     * @brief Tests whether a window is a deleted-window snapshot.
+     * @param w Window to query.
+     * @return True when the window has been deleted.
+     */
+    virtual bool isDeleted(EffectWindow *w) const = 0;
+
+    /**
+     * @brief Returns the stable identity of a window.
+     * @param w Window to query.
+     * @return The window identity, or a null UUID when unavailable.
+     */
+    virtual QUuid internalId(EffectWindow *w) const = 0;
 };
 
 }

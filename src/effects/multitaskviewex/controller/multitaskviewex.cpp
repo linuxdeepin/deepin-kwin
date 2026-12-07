@@ -14,12 +14,14 @@
 #include "model/keynav.h"
 #include "model/scenemodel.h"
 #include "view/backgroundcontrol.h"
+#include "view/dragghostcontrol.h"
 #include "view/glpaintrenderer.h"
 #include "view/imageprovider.h"
 #include "view/layers.h"
 #include "view/pointerrouter.h"
 #include "view/textutils.h"
 #include "view/windowcellcontrol.h"
+#include "view/windowiconcontrol.h"
 #include "view/windowpainttransform.h"
 #include "view/workspacebarcontrol.h"
 #include "wallpapermanager.h"
@@ -416,6 +418,9 @@ void MultitaskViewExEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono
             v.scene->syncBarLayer(barOrder(), workspaces()->currentNumber(),
                                   v.scene->workspaceBar()->hoveredSlot());
             v.scene->syncWindowLayer();
+            v.scene->windowIcons()->setExitRequested(m_exitRequested);
+            v.scene->windowOverlay()->setExitRequested(m_exitRequested);
+            v.scene->dragGhost()->setExitRequested(m_exitRequested);
             v.scene->advance(delta);
             updateEmptyHint(v);
             updateWindowInfoHint(v);
@@ -477,6 +482,7 @@ void MultitaskViewExEffect::updateEmptyHint(ScreenView &view)
 void MultitaskViewExEffect::updateWindowInfoHint(ScreenView &view)
 {
     HintControl *hint = view.scene->windowInfo();
+    view.scene->windowIcons()->setHoveredWindow(nullptr);
     if (m_config->windowTitleHintAlwaysVisible()) {
         hint->setText(QString());
         return;
@@ -513,6 +519,7 @@ void MultitaskViewExEffect::updateWindowInfoHint(ScreenView &view)
     hint->setText(text);
     hint->setAnchor(QPointF(hovered->rect().center().x(),
                             hovered->rect().bottom() - kWindowInfoBottomCenterOffset * s));
+    view.scene->windowIcons()->setHoveredWindow(hovered->window);
 }
 
 namespace
@@ -541,6 +548,21 @@ public:
     bool isKeepAbove(EffectWindow *w) const override
     {
         return w && w->keepAbove();
+    }
+
+    QIcon icon(EffectWindow *w) const override
+    {
+        return w ? w->icon() : QIcon();
+    }
+
+    bool isDeleted(EffectWindow *w) const override
+    {
+        return w && w->isDeleted();
+    }
+
+    QUuid internalId(EffectWindow *w) const override
+    {
+        return w ? w->internalId() : QUuid();
     }
 
 private:
@@ -1143,6 +1165,11 @@ void MultitaskViewExEffect::applyConfigToViews()
         owned->model.setMaxWorkspaces(m_config->maxWorkspaces());
         owned->model.setMotionOptions(m_config->motion());
         owned->scene->windowOverlay()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
+        owned->scene->windowOverlay()->setWindowIconEnabled(m_config->showWindowIcon());
+        owned->scene->windowIcons()->setEnabled(m_config->showWindowIcon());
+        owned->scene->windowIcons()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
+        owned->scene->dragGhost()->setEnabled(m_config->showWindowIcon());
+        owned->scene->dragGhost()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
     }
     if (m_running) {
         syncSessionItems();

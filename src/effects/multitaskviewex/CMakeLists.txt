@@ -26,6 +26,7 @@ set(multitaskviewex_SOURCES
     view/workspacebarcontrol.cpp
     view/windowcellcontrol.cpp
     view/windowoverlaycontrol.cpp
+    view/windowiconcontrol.cpp
     view/hintcontrol.cpp
     view/dragghostcontrol.cpp
     view/imageprovider.cpp

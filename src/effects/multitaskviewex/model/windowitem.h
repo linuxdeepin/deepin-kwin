@@ -14,6 +14,24 @@ namespace KWin
 inline constexpr qreal kButtonSize = 48.0;
 inline constexpr qreal kButtonIcon = 24.0;
 inline constexpr qreal kButtonIconCenterOffsetY = 2.0;
+inline constexpr qreal kWindowIconSize = 48.0;
+
+/**
+ * @brief Returns the application icon rectangle centered on a thumbnail's bottom edge.
+ * @param thumbnail Thumbnail rectangle.
+ * @param osScale System scale factor.
+ * @return The icon rectangle whose center lies on the thumbnail's bottom edge, shrunk to fit
+ *         a small thumbnail.
+ */
+inline QRectF windowIconRect(const QRectF &thumbnail, qreal osScale)
+{
+    if (thumbnail.isEmpty()) {
+        return QRectF();
+    }
+    const qreal side = qMin(kWindowIconSize * osScale, qMin(thumbnail.width(), thumbnail.height()));
+    return QRectF(thumbnail.center().x() - side / 2.0, thumbnail.bottom() - side / 2.0,
+                  side, side);
+}
 
 /**
  * @brief Returns the scaled icon rectangle for a button rectangle.

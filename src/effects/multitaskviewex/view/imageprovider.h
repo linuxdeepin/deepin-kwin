@@ -11,6 +11,7 @@
 #include <QColor>
 #include <QFont>
 #include <QFutureSynchronizer>
+#include <QIcon>
 #include <QThreadPool>
 #include <QHash>
 #include <QImage>
@@ -85,6 +86,26 @@ public:
      * @return The text texture info.
      */
     TextureInfo textTexture(const QString &text, const QFont &font, const QColor &color);
+
+    /**
+     * @brief Returns a texture for a window's application icon.
+     *
+     * Keeps the rendered icon reachable by window identity so a retiring or deleted window can
+     * still be painted after its own QIcon has been destroyed.
+     *
+     * @param windowId Stable identity of the window that owns the icon.
+     * @param icon Current icon, or a null icon to reuse the cached one.
+     * @param targetSize Requested icon size in pixels.
+     * @param reuseCached Whether a null icon may reuse the cached texture.
+     * @return The icon texture info; texture is nullptr when no icon is cached.
+     */
+    TextureInfo iconTexture(const QString &windowId, const QIcon &icon, const QSize &targetSize,
+                            bool reuseCached);
+
+    /**
+     * @brief Drops every cached window icon.
+     */
+    void clearWindowIcons();
 
     /**
      * @brief Drops every cached GL texture, keeping the decoded images for re-upload.
@@ -197,6 +218,7 @@ private:
         int useCount = 0;
         bool dirty = true;
         bool pinned = false;
+        qint64 iconCacheKey = 0;
     };
 
     TextureInfo publishImage(Resource &res);

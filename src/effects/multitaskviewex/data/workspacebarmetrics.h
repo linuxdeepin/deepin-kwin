@@ -73,6 +73,15 @@ public:
     }
 
     /**
+     * @brief Returns the vertical gap between window grid rows.
+     * @return Scaled row spacing.
+     */
+    qreal rowSpacingHeight() const
+    {
+        return m_size.height() * 40.0 / 1080.0;
+    }
+
+    /**
      * @brief Returns the horizontal gap between adjacent workspace slots.
      * @return Scaled slot spacing.
      */

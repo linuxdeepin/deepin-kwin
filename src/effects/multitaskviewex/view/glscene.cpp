@@ -11,6 +11,7 @@
 #include "model/bardraglayout.h"
 #include "model/bardragmodel.h"
 #include "windowcellcontrol.h"
+#include "windowiconcontrol.h"
 #include "workspacebarcontrol.h"
 
 #include <algorithm>
@@ -30,9 +31,10 @@ GLScene::GLScene(QObject *parent)
     , m_cells(new WindowCellControl)
     , m_emptyHint(new HintControl)
     , m_bar(new WorkspaceBarControl)
+    , m_windowIcons(new WindowIconControl)
+    , m_ghost(new DragGhostControl)
     , m_overlay(new WindowOverlayControl)
     , m_windowInfo(new HintControl)
-    , m_ghost(new DragGhostControl)
 {
     m_background->setParent(this);
     m_cells->setParent(this);
@@ -40,6 +42,7 @@ GLScene::GLScene(QObject *parent)
     m_overlay->setParent(this);
     m_windowInfo->setParent(this);
     m_bar->setParent(this);
+    m_windowIcons->setParent(this);
     m_ghost->setParent(this);
 }
 
@@ -55,6 +58,9 @@ void GLScene::setModel(SceneModel *model)
     m_bar->setBarLayer(&m_barLayer);
     m_ghost->setGhostLayer(&m_ghostLayer);
     m_overlay->setWindowItemLayer(&m_windowItemLayer);
+    m_overlay->setOutgoingLayer(&m_outgoingLayer);
+    m_windowIcons->setWindowItemLayer(&m_windowItemLayer);
+    m_windowIcons->setOutgoingLayer(&m_outgoingLayer);
     m_cells->setWindowItemLayer(&m_windowItemLayer);
     m_cells->setOutgoingLayer(&m_outgoingLayer);
     m_cells->setScene(this);
@@ -64,7 +70,7 @@ GLScene::~GLScene() = default;
 
 std::vector<GLControl *> GLScene::renderQueue() const
 {
-    std::vector<GLControl *> queue = {m_background.get(), m_cells.get(), m_emptyHint.get(), m_windowInfo.get(), m_bar.get(), m_overlay.get(), m_ghost.get()};
+    std::vector<GLControl *> queue = {m_background.get(), m_cells.get(), m_emptyHint.get(), m_windowInfo.get(), m_bar.get(), m_windowIcons.get(), m_overlay.get(), m_ghost.get()};
     std::sort(queue.begin(), queue.end(), [](GLControl *a, GLControl *b) {
         return a->z() < b->z();
     });

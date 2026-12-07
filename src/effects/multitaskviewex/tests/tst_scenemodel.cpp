@@ -4,6 +4,7 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
+#include "data/workspacebarmetrics.h"
 #include "model/hintvisibility.h"
 #include "model/keynav.h"
 #include "model/scenemodel.h"
@@ -39,6 +40,8 @@ class TestSceneModel : public QObject
     Q_OBJECT
 private Q_SLOTS:
     void hoverButtonsAnchorAtWindowCorners();
+    void windowIconRectSitsOnBottomCenter();
+    void rowAndBarSpacingBaselines();
     void windowLayerPaintOrder();
     void wallpaperCacheMergeKeepsMissingEntries();
     void wallpaperSnapshotDebounceSkipsUnchanged();
@@ -88,6 +91,37 @@ void TestSceneModel::hoverButtonsAnchorAtWindowCorners()
     QCOMPARE(buttonIconRect(top2, 2.0).center(), top2.center() + QPointF(0.0, 4.0));
     QCOMPARE(buttonIconRect(close2, 2.0).center(), close2.center() + QPointF(0.0, 4.0));
     QCOMPARE(node.overlayRect(2.0).size(), QSizeF(812.0, 612.0));
+}
+
+void TestSceneModel::windowIconRectSitsOnBottomCenter()
+{
+    const QRectF thumbnail(100, 200, 800, 600);
+    const QRectF icon = windowIconRect(thumbnail, 1.0);
+    QCOMPARE(icon.size(), QSizeF(48.0, 48.0));
+    QCOMPARE(icon.center(), QPointF(thumbnail.center().x(), thumbnail.bottom()));
+
+    const QRectF scaled = windowIconRect(thumbnail, 2.0);
+    QCOMPARE(scaled.size(), QSizeF(96.0, 96.0));
+    QCOMPARE(scaled.center(), QPointF(thumbnail.center().x(), thumbnail.bottom()));
+
+    const QRectF tiny(0, 0, 20, 30);
+    const QRectF tinyIcon = windowIconRect(tiny, 1.0);
+    QCOMPARE(tinyIcon.size(), QSizeF(20.0, 20.0));
+    QCOMPARE(tinyIcon.center(), QPointF(tiny.center().x(), tiny.bottom()));
+
+    QVERIFY(windowIconRect(QRectF(), 1.0).isEmpty());
+}
+
+void TestSceneModel::rowAndBarSpacingBaselines()
+{
+    WorkspaceBarMetrics metrics;
+    metrics.setSize(QSizeF(1920, 1080));
+    QCOMPARE(metrics.rowSpacingHeight(), 40.0);
+    QCOMPARE(metrics.spacingHeight(), 20.0);
+
+    metrics.setSize(QSizeF(3840, 2160));
+    QCOMPARE(metrics.rowSpacingHeight(), 80.0);
+    QCOMPARE(metrics.spacingHeight(), 40.0);
 }
 
 void TestSceneModel::windowLayerPaintOrder()

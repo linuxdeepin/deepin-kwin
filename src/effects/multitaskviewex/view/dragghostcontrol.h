@@ -12,6 +12,8 @@
 namespace KWin
 {
 
+class ImageProvider;
+
 class DragGhostControl : public GLControl
 {
     Q_OBJECT
@@ -23,12 +25,39 @@ public:
     explicit DragGhostControl(QObject *parent = nullptr);
 
     /**
-     * @brief The drag ghost has no model-backed state.
-     * @param model Ignored.
+     * @brief Attaches the scene model.
+     * @param model Scene model.
      */
-    void attachModel(SceneModel &model) override
+    void attachModel(SceneModel &model) override;
+
+    /**
+     * @brief Sets the image provider used to rasterize application icons.
+     * @param provider Image provider.
+     */
+    void setImageProvider(ImageProvider *provider);
+
+    /**
+     * @brief Enables or disables application icon painting on the ghost.
+     * @param enabled Whether icons are painted.
+     */
+    void setEnabled(bool enabled);
+
+    /**
+     * @brief Sets whether titles are always visible and therefore take priority over icons.
+     * @param enabled Whether titles are always visible.
+     */
+    void setAlwaysShowTitles(bool enabled)
     {
-        Q_UNUSED(model)
+        m_alwaysShowTitles = enabled;
+    }
+
+    /**
+     * @brief Sets whether the view is leaving.
+     * @param requested Whether the exit animation has started.
+     */
+    void setExitRequested(bool requested)
+    {
+        m_exitRequested = requested;
     }
 
     /**
@@ -48,7 +77,12 @@ public:
     void paint(GLPaintContext &ctx, const SceneFrame &frame) override;
 
 private:
+    ImageProvider *m_provider = nullptr;
+    SceneModel *m_model = nullptr;
     GhostLayer *m_layer = nullptr;
+    bool m_enabled = false;
+    bool m_alwaysShowTitles = false;
+    bool m_exitRequested = false;
 };
 
 }

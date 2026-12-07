@@ -85,6 +85,36 @@ public:
         return m_painter && m_painter->isKeepAbove(w);
     }
 
+    /**
+     * @brief Returns the application icon of a window.
+     * @param w Window to query.
+     * @return The icon, or a null icon when unavailable.
+     */
+    QIcon icon(EffectWindow *w) const
+    {
+        return m_painter ? m_painter->icon(w) : QIcon();
+    }
+
+    /**
+     * @brief Tests whether a window is a deleted-window snapshot.
+     * @param w Window to query.
+     * @return True when the window has been deleted.
+     */
+    bool isDeleted(EffectWindow *w) const
+    {
+        return m_painter && m_painter->isDeleted(w);
+    }
+
+    /**
+     * @brief Returns the stable identity of a window.
+     * @param w Window to query.
+     * @return The window identity, or a null UUID when unavailable.
+     */
+    QUuid internalId(EffectWindow *w) const
+    {
+        return m_painter ? m_painter->internalId(w) : QUuid();
+    }
+
 private:
     QMatrix4x4 m_projection;
     const WindowPainter *m_painter;
