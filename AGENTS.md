@@ -14,6 +14,15 @@ KWin 是 KDE 窗口管理器，deepin 版本维护在 `develop/snipe` 分支（G
 | [pkg-spec](.agents/skills/pkg-spec/SKILL.md) | Debian 打包规范 | 打包构建 .deb 前 |
 | [logging-spec](.agents/skills/logging-spec/SKILL.md) | Qt Category Logging 规范 | 增加日志打印前 |
 
+## Docs
+
+| 文档 | 用途 |
+|-------|------|
+| [instant-scale-design](.agents/docs/instant-scale-design.md) | 实时缩放需求、Wayland/Xwayland 设计与约束 |
+| [fractional-scale-upstream-report](.agents/docs/fractional-scale-upstream-report.md) | 上游分数缩放协议职责分工与机制调研 |
+| [realtimescale-port-report](.agents/docs/realtimescale-port-report.md) | realtimescale 回合方案、实施结果与 X11 回归审计 |
+| [scale-pitfalls](.agents/docs/scale-pitfalls.md) | 实时缩放注意事项与现场问题排查记录 |
+
 ## 仓库概况
 
 - **语言**: C++20（`CMAKE_CXX_STANDARD 20`）
