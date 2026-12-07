@@ -24,6 +24,9 @@ EffectWindow *MultitaskViewExEffect::hoverWindow(ScreenView &view) const
 
 void MultitaskViewExEffect::setHoverWindow(ScreenView &view, EffectWindow *w)
 {
+    if (m_views.anyWindowDragActive()) {
+        return;
+    }
     view.model.setHoverCell(view.model.windows().indexOf(w));
     effects->addRepaintFull();
 }

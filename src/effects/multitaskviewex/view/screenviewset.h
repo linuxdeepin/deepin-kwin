@@ -157,6 +157,20 @@ public:
     }
 
     /**
+     * @brief Tests whether any view is running a window drag.
+     * @return True while a window drag is in progress on any view.
+     */
+    bool anyWindowDragActive() const
+    {
+        for (const std::unique_ptr<ScreenView> &owned : m_views) {
+            if (owned->model.dragActive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * @brief Returns all views in insertion order.
      * @return The view list.
      */

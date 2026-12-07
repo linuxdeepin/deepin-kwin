@@ -161,6 +161,7 @@ private Q_SLOTS:
     void ensureIsIdempotentAndPreservesState();
     void keyboardNavigationIsPerScreen();
     void clearingHoverCellsKeepsOnlyRequestedView();
+    void anyWindowDragActiveTracksEveryView();
     void paintTargetsCoverRenderTargetIntersection();
     void sessionEnterExitIteratesAllViews();
     void pointerScreenPinsTheActivePress();
@@ -334,6 +335,28 @@ void TestMultiScreen::clearingHoverCellsKeepsOnlyRequestedView()
     QVERIFY(set.clearHoverCells());
     QCOMPARE(a->model.hoverCell(), -1);
     QCOMPARE(b->model.hoverCell(), -1);
+}
+
+void TestMultiScreen::anyWindowDragActiveTracksEveryView()
+{
+    ScreenViewSet set;
+    ScreenView *a = set.ensure(screenKey(0xA000));
+    ScreenView *b = set.ensure(screenKey(0xB000));
+    QVERIFY(a && b);
+    QVERIFY(!set.anyWindowDragActive());
+
+    a->model.beginDrag(QRectF(0, 0, 100, 100));
+    QVERIFY(set.anyWindowDragActive());
+    QVERIFY(!b->model.dragActive());
+
+    a->model.endDrag();
+    QVERIFY(!set.anyWindowDragActive());
+
+    b->model.beginDrag(QRectF(0, 0, 100, 100));
+    QVERIFY(set.anyWindowDragActive());
+
+    b->model.cancelDrag();
+    QVERIFY(!set.anyWindowDragActive());
 }
 
 void TestMultiScreen::paintTargetsCoverRenderTargetIntersection()

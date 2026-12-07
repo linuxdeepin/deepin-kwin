@@ -175,6 +175,7 @@ private Q_SLOTS:
     void windowInGridCoverDerivesFromWindow();
     void coverVisibilityFollowsRowHeight();
     void placeholderHidesWindowCoverAndOverlay();
+    void dragSuppressesHoverOverlay();
     void placeholderNeverOutlivesItsDrag();
     void exitDuringDragPutsTheWindowBack();
     void ghostReturnHandsTheBodyOverImmediately();
@@ -2163,6 +2164,39 @@ void TestScene::placeholderHidesWindowCoverAndOverlay()
     QCOMPARE(scene.windowCells()->cellAt(cells.at(0).center()), 0);
     QCOMPARE(gridState(scene).value(QStringLiteral("cell.0.visible")), QStringLiteral("0"));
     QCOMPARE(gridState(scene).value(QStringLiteral("cell.1.visible")), QStringLiteral("1"));
+}
+
+void TestScene::dragSuppressesHoverOverlay()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    scene.setEntered(true);
+    const QVector<QRectF> cells{QRectF(100, 400, 800, 300), QRectF(1000, 400, 800, 300)};
+    const QVector<EffectWindow *> wins{reinterpret_cast<EffectWindow *>(0xB100),
+                                       reinterpret_cast<EffectWindow *>(0xB200)};
+    const QVector<QRectF> sources{QRectF(0, 0, 1600, 900), QRectF(100, 100, 1200, 800)};
+
+    scene.model()->syncCellItems(cells, 705.0);
+    scene.model()->syncWindows(wins, sources);
+    scene.model()->setHoverCell(1);
+    scene.syncWindowLayer();
+    scene.advance(800);
+    QCOMPARE(scene.windowItemLayer().nodes().size(), 2);
+    QVERIFY2(scene.windowItemLayer().nodes().at(1).overlayOpacity() > 0.99,
+             "precondition: the hovered window shows its overlay");
+
+    scene.model()->beginDrag(cells.at(0));
+    scene.syncWindowLayer();
+    scene.advance(800);
+    QVERIFY2(scene.windowItemLayer().nodes().at(1).overlayOpacity() < 0.01,
+             "a window drag must suppress the hover overlay");
+
+    scene.model()->endDrag();
+    scene.syncWindowLayer();
+    scene.advance(800);
+    QVERIFY2(scene.windowItemLayer().nodes().at(1).overlayOpacity() > 0.99,
+             "the overlay follows the hover cell again once the drag has ended");
 }
 
 void TestScene::placeholderNeverOutlivesItsDrag()

@@ -266,6 +266,9 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             const QRectF cell = view.model.baseCells().value(index);
             view.scene->ghostLayer().snap(cell, 0.6);
             view.model.setDragPlaceholder(index, true);
+            if (m_views.clearHoverCells()) {
+                effects->addRepaintFull();
+            }
         }
     });
     connect(view.scene->windowCells(), &WindowCellControl::cellDragMoved, view.scene.get(), [this, &view](const QPointF &pos) {
@@ -300,8 +303,12 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         effects->addRepaintFull();
     });
     connect(view.scene->windowCells(), &WindowCellControl::cellDragFinished, view.scene.get(), [this, &view](const QPointF &pos) {
-        if (!view.model.draggedWindow())
+        if (!view.model.draggedWindow()) {
+            m_hoverSwitchTimer.stop();
+            m_hoverSwitchSlot = -1;
+            view.model.endDrag();
             return;
+        }
         m_hoverSwitchTimer.stop();
         m_hoverSwitchSlot = -1;
         const int slot = view.scene->workspaceBar()->slotAt(pos);
@@ -802,8 +809,12 @@ void MultitaskViewExEffect::slideByWheel(int wheelY)
 void MultitaskViewExEffect::gridScrollBy(ScreenView &view, qreal angleDeltaY)
 {
     view.scene->setGridScrollTarget(qBound<qreal>(0.0, view.scene->gridScrollTarget() - angleDeltaY / 120.0 * 60.0, view.scene->gridMaxScroll()));
-    const QPointF pos = QPointF(effects->cursorPos()) - view.model.origin();
-    view.model.setHoverCell(view.scene->windowCells()->cellAt(pos));
+    if (m_views.anyWindowDragActive()) {
+        m_views.clearHoverCells();
+    } else {
+        const QPointF pos = QPointF(effects->cursorPos()) - view.model.origin();
+        view.model.setHoverCell(view.scene->windowCells()->cellAt(pos));
+    }
     effects->addRepaintFull();
 }
 

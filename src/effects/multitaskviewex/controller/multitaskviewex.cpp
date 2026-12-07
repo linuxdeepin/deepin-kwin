@@ -910,11 +910,16 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
         break;
     case QEvent::MouseMove: {
         router.move(globalPos);
-        bool hoverChanged = m_views.clearHoverCells(view);
-        const int cell = view->scene->windowCells()->cellAt(pos);
-        if (cell != view->model.hoverCell()) {
-            view->model.setHoverCell(cell);
-            hoverChanged = true;
+        bool hoverChanged = false;
+        if (m_views.anyWindowDragActive()) {
+            hoverChanged = m_views.clearHoverCells();
+        } else {
+            hoverChanged = m_views.clearHoverCells(view);
+            const int cell = view->scene->windowCells()->cellAt(pos);
+            if (cell != view->model.hoverCell()) {
+                view->model.setHoverCell(cell);
+                hoverChanged = true;
+            }
         }
         if (hoverChanged) {
             effects->addRepaintFull();

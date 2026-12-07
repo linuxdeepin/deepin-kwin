@@ -426,7 +426,7 @@ void GLScene::syncWindowLayer()
     WindowItemLayer::AlignInput in;
     in.cellBase = &m_model->cellBase();
     in.scrollOffset = m_gridScrollTarget;
-    in.hoveredIndex = m_model->hoverCell();
+    in.hoveredIndex = m_model->dragActive() ? -1 : m_model->hoverCell();
     in.entered = entered();
     in.placeholderCell = m_model->dragPlaceholder();
     const MotionOptions motion = motionOf(m_model);
