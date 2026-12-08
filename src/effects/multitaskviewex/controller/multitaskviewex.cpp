@@ -15,6 +15,7 @@
 #include "model/scenemodel.h"
 #include "view/backgroundcontrol.h"
 #include "view/dragghostcontrol.h"
+#include "view/ghostlayer.h"
 #include "view/glpaintrenderer.h"
 #include "view/imageprovider.h"
 #include "view/layers.h"
@@ -312,6 +313,7 @@ void MultitaskViewExEffect::setRunning(bool run)
         return;
     }
     m_running = run;
+    m_ghostView = nullptr;
     // Start the repaint clock here rather than in prePaintScreen: on an idle desktop no frame is
     // being painted at all, so a request made from inside the paint pass would never be reached.
     if (run) {
@@ -709,6 +711,9 @@ void MultitaskViewExEffect::postPaintScreen()
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         if (m_running && owned->model.ghostReturning() && !owned->scene->ghostLayer().animating()) {
             owned->scene->finishGhostReturn();
+            if (m_ghostView == owned.get()) {
+                m_ghostView = nullptr;
+            }
             effects->addRepaintFull();
         }
         if (m_running) {
@@ -718,6 +723,15 @@ void MultitaskViewExEffect::postPaintScreen()
                                         !owned->scene->barLayer().animating())) {
                 owned->model.setBarPreview(true, m_newWorkspaceWallpaper);
                 effects->addRepaintFull();
+            }
+        }
+    }
+    for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+        const GhostLayer &ghost = owned->scene->ghostLayer();
+        if (ghost.active() && !ghost.animating() && ghost.opacity() <= 0.01) {
+            owned->scene->ghostLayer().clear();
+            if (m_ghostView == owned.get()) {
+                m_ghostView = nullptr;
             }
         }
     }

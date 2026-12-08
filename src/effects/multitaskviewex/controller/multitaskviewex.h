@@ -176,6 +176,7 @@ private:
         return m_dragView;
     }
     ScreenView *m_dragView = nullptr;
+    ScreenView *m_ghostView = nullptr;
 
     void acquireBackground(const QString &uri);
     void acquireBackground(ScreenView &view, const QString &uri);
@@ -204,6 +205,7 @@ private:
     void syncSessionItems();
     void syncScreenItems(ScreenView &view, const QVector<EffectWindow *> &wins,
                          const QVector<QRectF> &absDocks);
+    void clearGhostFor(EffectWindow *w);
     void setupSession();
     void teardownSession();
     void endSessionVisibility();

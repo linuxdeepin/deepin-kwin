@@ -261,10 +261,15 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             view.model.beginDrag(view.model.baseCells().value(index));
             m_hoverSwitchTimer.stop();
             m_hoverSwitchSlot = -1;
+            if (m_ghostView && m_ghostView != &view) {
+                m_ghostView->scene->ghostLayer().clear();
+            }
+            view.model.setGhostReturning(false);
             const QRectF src = dragItem->source;
             view.scene->ghostLayer().setSource(view.model.draggedWindow(), src);
             const QRectF cell = view.model.baseCells().value(index);
             view.scene->ghostLayer().snap(cell, 0.6);
+            m_ghostView = &view;
             view.model.setDragPlaceholder(index, true);
             if (m_views.clearHoverCells()) {
                 effects->addRepaintFull();
@@ -272,6 +277,17 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         }
     });
     connect(view.scene->windowCells(), &WindowCellControl::cellDragMoved, view.scene.get(), [this, &view](const QPointF &pos) {
+        if (!view.model.draggedWindow()) {
+            return;
+        }
+        const int srcIndex = m_views.index(&view);
+        const int at = pointerScreen(m_views.screenRects(), -1, pos + view.model.origin());
+        if (at < 0) {
+            m_hoverSwitchTimer.stop();
+            m_hoverSwitchSlot = -1;
+            view.model.dragTo(pos);
+            return;
+        }
         view.model.dragTo(pos);
         const int hoverSlot = view.scene->workspaceBar()->slotAt(pos);
         if (hoverSlot != m_hoverSwitchSlot) {
@@ -299,7 +315,26 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             const qreal k = dragGhostScale(pos.y(), barBottom);
             target = dragGhostRect(cell, pos, k);
         }
-        view.scene->ghostLayer().setTarget(target, 0.6, dur, Easing::OutCubic);
+        ScreenView *ghostOwner = (at == srcIndex) ? &view : m_views.at(at);
+        const QPointF shift = view.model.origin() - ghostOwner->model.origin();
+        if (ghostOwner != m_ghostView) {
+            QRectF prevGlobal;
+            qreal prevOpacity = 0.0;
+            if (m_ghostView) {
+                prevGlobal = m_ghostView->scene->ghostLayer().rect().translated(m_ghostView->model.origin());
+                prevOpacity = m_ghostView->scene->ghostLayer().opacity();
+                m_ghostView->scene->ghostLayer().clear();
+            }
+            m_ghostView = ghostOwner;
+            ghostOwner->model.setGhostReturning(false);
+            const WindowItem *item = view.model.windowItemFor(view.model.draggedWindow());
+            ghostOwner->scene->ghostLayer().setSource(view.model.draggedWindow(),
+                                                      item ? item->source.translated(shift) : QRectF());
+            if (!prevGlobal.isEmpty()) {
+                ghostOwner->scene->ghostLayer().snap(prevGlobal.translated(-ghostOwner->model.origin()), prevOpacity);
+            }
+        }
+        ghostOwner->scene->ghostLayer().setTarget(target.translated(shift), 0.6, dur, Easing::OutCubic);
         effects->addRepaintFull();
     });
     connect(view.scene->windowCells(), &WindowCellControl::cellDragFinished, view.scene.get(), [this, &view](const QPointF &pos) {
@@ -317,6 +352,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         const DropTarget target = dropTargetFor(slot, onAddArea,
                                                 showAddButton(workspaces()->count(), m_config->maxWorkspaces()));
         bool movedAway = false;
+        bool crossedScreen = false;
         if (target == DropTarget::DesktopItem) {
             const int num = workspaces()->numAt(slot);
             if (num > 0) {
@@ -345,17 +381,37 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             if (EffectScreen *droppedOn = m_views.at(screen)->model.screen()) {
                 effects->windowToScreen(view.model.draggedWindow(), droppedOn);
                 movedAway = true;
+                crossedScreen = true;
             }
         }
         if (movedAway && view.model.draggedWindow()) {
             view.model.dropWindow(view.model.draggedWindow());
         }
         syncSessionItems();
-        const QRectF ghostNow = view.scene->ghostLayer().rect();
-        const WindowNode *dragNode = view.scene->windowItemLayer().nodeFor(view.model.draggedWindow());
-        const QRectF cell = dragNode && !dragNode->retiring ? dragNode->targetRect() : view.model.dragCell();
-        const GhostDrop drop = ghostDropBehavior(movedAway, ghostNow, cell);
-        view.scene->ghostLayer().setTarget(drop.rect, drop.opacity, resolveMs(drop.durationMs, m_config->motion().animationSpeedMultiplier), Easing::OutCubic);
+        if (crossedScreen && m_ghostView && m_ghostView != &view) {
+            view.scene->ghostLayer().clear();
+            const GhostDrop drop = ghostDropBehavior(true, m_ghostView->scene->ghostLayer().rect(), QRectF());
+            m_ghostView->scene->ghostLayer().setTarget(drop.rect, drop.opacity,
+                                                       resolveMs(drop.durationMs, m_config->motion().animationSpeedMultiplier),
+                                                       Easing::OutCubic);
+        } else {
+            if (m_ghostView && m_ghostView != &view) {
+                const QRectF prevGlobal = m_ghostView->scene->ghostLayer().rect().translated(m_ghostView->model.origin());
+                const qreal prevOpacity = m_ghostView->scene->ghostLayer().opacity();
+                m_ghostView->scene->ghostLayer().clear();
+                m_ghostView = &view;
+                const WindowItem *item = view.model.windowItemFor(view.model.draggedWindow());
+                view.scene->ghostLayer().setSource(view.model.draggedWindow(), item ? item->source : QRectF());
+                view.scene->ghostLayer().snap(prevGlobal.translated(-view.model.origin()), prevOpacity);
+            } else if (!m_ghostView) {
+                m_ghostView = &view;
+            }
+            const QRectF ghostNow = view.scene->ghostLayer().rect();
+            const WindowNode *dragNode = view.scene->windowItemLayer().nodeFor(view.model.draggedWindow());
+            const QRectF cell = dragNode && !dragNode->retiring ? dragNode->targetRect() : view.model.dragCell();
+            const GhostDrop drop = ghostDropBehavior(movedAway, ghostNow, cell);
+            view.scene->ghostLayer().setTarget(drop.rect, drop.opacity, resolveMs(drop.durationMs, m_config->motion().animationSpeedMultiplier), Easing::OutCubic);
+        }
         view.model.setGhostReturning(true);
         view.model.setDraggedWindow(nullptr);
         view.model.endDrag();
@@ -394,6 +450,9 @@ void MultitaskViewExEffect::syncViews()
             if (m_running) {
                 effects->defineCursor(Qt::ArrowCursor);
             }
+        }
+        if (m_ghostView == view) {
+            m_ghostView = nullptr;
         }
         restoreWindowRoles();
         releaseBackground(*view);
@@ -948,6 +1007,18 @@ void MultitaskViewExEffect::onWindowHidden(EffectWindow *w)
     }
 }
 
+void MultitaskViewExEffect::clearGhostFor(EffectWindow *w)
+{
+    for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+        if (owned->scene->ghostLayer().window() == w) {
+            owned->scene->ghostLayer().clear();
+            if (m_ghostView == owned.get()) {
+                m_ghostView = nullptr;
+            }
+        }
+    }
+}
+
 void MultitaskViewExEffect::onWindowClosed(EffectWindow *w)
 {
     if (!w) {
@@ -990,6 +1061,7 @@ void MultitaskViewExEffect::onWindowClosed(EffectWindow *w)
     if (m_selectedWindow == w) {
         m_selectedWindow = nullptr;
     }
+    clearGhostFor(w);
     syncSessionItems();
     view->model.setHoverCell(view->model.windows().indexOf(hovered));
     view->scene->syncWindowLayer();
@@ -999,6 +1071,7 @@ void MultitaskViewExEffect::onWindowClosed(EffectWindow *w)
 void MultitaskViewExEffect::onWindowDeleted(EffectWindow *w)
 {
     m_captureWindowsHidden.remove(w);
+    clearGhostFor(w);
     reconcileCaptureWindows();
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.dropWindow(w);
