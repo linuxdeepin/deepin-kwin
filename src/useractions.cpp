@@ -1546,6 +1546,16 @@ void Workspace::slotActivateAttentionWindow()
 
 #define USABLE_ACTIVE_WINDOW (m_activeWindow && !(m_activeWindow->isDesktop() || m_activeWindow->isDock()))
 
+static bool isMultitaskViewActive()
+{
+    if (!effects) {
+        return false;
+    }
+    auto *handler = static_cast<EffectsHandlerImpl *>(effects);
+    return handler->isEffectActived(QStringLiteral("multitaskview"))
+        || handler->isEffectActived(QStringLiteral("multitaskviewex"));
+}
+
 void Workspace::slotWindowToDesktop(VirtualDesktop *desktop)
 {
     if (USABLE_ACTIVE_WINDOW) {
@@ -1677,6 +1687,9 @@ void Workspace::slotWindowToNextScreen()
  */
 void Workspace::slotWindowMaximize()
 {
+    if (isMultitaskViewActive()) {
+        return;
+    }
     if (USABLE_ACTIVE_WINDOW && m_activeWindow->isMaximizable()) {
         if (m_activeWindow->maximizeMode() != MaximizeFull) {
             resetInteractiveMoveResize();
@@ -1687,6 +1700,9 @@ void Workspace::slotWindowMaximize()
 
 void Workspace::slotWindowUnMaximize()
 {
+    if (isMultitaskViewActive()) {
+        return;
+    }
     if (USABLE_ACTIVE_WINDOW) {
         resetInteractiveMoveResize();
         performWindowOperation(m_activeWindow, Options::RestoreOp);
@@ -1695,6 +1711,9 @@ void Workspace::slotWindowUnMaximize()
 
 void Workspace::slotToggleWindowMaximize()
 {
+    if (isMultitaskViewActive()) {
+        return;
+    }
     if (USABLE_ACTIVE_WINDOW && m_activeWindow->isMaximizable()) {
         resetInteractiveMoveResize();
         performWindowOperation(m_activeWindow, m_activeWindow->maximizeMode() == MaximizeFull ? Options::RestoreOp : Options::MaximizeOp);
@@ -1706,6 +1725,9 @@ void Workspace::slotToggleWindowMaximize()
  */
 void Workspace::slotWindowMaximizeVertical()
 {
+    if (isMultitaskViewActive()) {
+        return;
+    }
     if (USABLE_ACTIVE_WINDOW) {
         resetInteractiveMoveResize();
         performWindowOperation(m_activeWindow, Options::VMaximizeOp);
@@ -1717,6 +1739,9 @@ void Workspace::slotWindowMaximizeVertical()
  */
 void Workspace::slotWindowMaximizeHorizontal()
 {
+    if (isMultitaskViewActive()) {
+        return;
+    }
     if (USABLE_ACTIVE_WINDOW) {
         resetInteractiveMoveResize();
         performWindowOperation(m_activeWindow, Options::HMaximizeOp);
