@@ -532,6 +532,8 @@ void MultitaskViewExEffect::syncSessionItems()
     }
     const QVector<QVector<int>> perScreen = groupIndicesByScreen(screens.size(), candidateScreen);
 
+    QVector<EffectWindow *> sessionWins;
+    sessionWins.reserve(candidates.size());
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         const int si = screens.indexOf(owned->model.screen());
         const QVector<int> &group = (si >= 0 && si < perScreen.size()) ? perScreen.at(si) : QVector<int>();
@@ -541,7 +543,15 @@ void MultitaskViewExEffect::syncSessionItems()
             wins.append(candidates.at(index));
         }
         wins = orderWindowsForGrid(wins, openOrder, m_config->windowOrderByFirstOpened());
+        sessionWins += wins;
         syncScreenItems(*owned, wins, docks.value(owned->model.screen()));
+    }
+    for (auto it = m_gridMinimizeRefs.begin(); it != m_gridMinimizeRefs.end();) {
+        if (!sessionWins.contains(it.key())) {
+            it = m_gridMinimizeRefs.erase(it);
+        } else {
+            ++it;
+        }
     }
     reconcileCaptureWindows();
 }
@@ -557,13 +567,6 @@ void MultitaskViewExEffect::syncScreenItems(ScreenView &view, const QVector<Effe
     for (EffectWindow *w : wins) {
         if (w && !m_gridMinimizeRefs.contains(w)) {
             m_gridMinimizeRefs.insert(w, EffectWindowVisibleRef(w, EffectWindow::PAINT_DISABLED_BY_MINIMIZE));
-        }
-    }
-    for (auto it = m_gridMinimizeRefs.begin(); it != m_gridMinimizeRefs.end();) {
-        if (!wins.contains(it.key())) {
-            it = m_gridMinimizeRefs.erase(it);
-        } else {
-            ++it;
         }
     }
 
