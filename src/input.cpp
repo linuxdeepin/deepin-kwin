@@ -43,18 +43,19 @@
 #include "popup_input_filter.h"
 #include "screenedge.h"
 #include "unmanaged.h"
+#include "useractions.h"
+#include "utils/xcbutils.h"
 #include "virtualdesktops.h"
+#include "wayland/ddeseat_interface.h"
 #include "wayland/display.h"
 #include "wayland/inputmethod_v1_interface.h"
 #include "wayland/seat_interface.h"
-#include "wayland/ddeseat_interface.h"
 #include "wayland/shmclientbuffer.h"
 #include "wayland/surface_interface.h"
 #include "wayland/tablet_v2_interface.h"
 #include "wayland/xwaylandkeyboardgrab_v1_interface.h"
 #include "wayland_server.h"
 #include "workspace.h"
-#include "useractions.h"
 #include "xkb.h"
 #include "xwayland/xwayland_interface.h"
 
@@ -2932,7 +2933,10 @@ public:
                     if (client && client->hitTest(event->globalPos())){
                         input_window = client;
                         if (!qobject_cast<XwaylandWindow*>(input_window)) {
-                            xcb_test_fake_input(conn,XCB_MOTION_NOTIFY,0,XCB_CURRENT_TIME,XCB_NONE,event->globalPos().x(),event->globalPos().y(),0);
+                            const QPoint nativePos(Xcb::toXNative(event->globalPos().x()),
+                                                   Xcb::toXNative(event->globalPos().y()));
+                            xcb_test_fake_input(conn, XCB_MOTION_NOTIFY, 0, XCB_CURRENT_TIME,
+                                                XCB_NONE, nativePos.x(), nativePos.y(), 0);
                         }
                         break;
                     }
