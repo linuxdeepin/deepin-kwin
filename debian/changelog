@@ -1,3 +1,13 @@
+kwin (4:6.1.67+scale) unstable; urgency=medium
+
+  * fix: avoid multitask view crash in mirror mode
+  * fix(input): scale wemeet XTest motion coords
+  * fix(qpa): disconnect screen signals when the platform window dies
+  * fix(workspace): ignore maximize in multitask view
+  * fix(workspace): lower X11 connection log level
+
+ -- Yixue Wang <wangyixue@uniontech.com>  Wed, 09 Dec 2026 14:18:44 +0800
+
 kwin (4:6.1.65+scale) unstable; urgency=medium
 
   * refactor(xwayland): use QRect for sent geometry
