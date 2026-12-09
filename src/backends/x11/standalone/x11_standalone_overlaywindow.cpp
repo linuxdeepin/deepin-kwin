@@ -41,6 +41,11 @@ OverlayWindowX11::~OverlayWindowX11()
 
 bool OverlayWindowX11::create()
 {
+    return create(true);
+}
+
+bool OverlayWindowX11::create(bool resizeToWorkspace)
+{
     Q_ASSERT(m_window == XCB_WINDOW_NONE);
     if (!Xcb::Extensions::self()->isCompositeOverlayAvailable()) {
         return false;
@@ -57,7 +62,9 @@ bool OverlayWindowX11::create()
     if (m_window == XCB_WINDOW_NONE) {
         return false;
     }
-    resize(workspace()->geometry().size());
+    if (resizeToWorkspace) {
+        resize(workspace()->geometry().size());
+    }
     return true;
 #else
     return false;
@@ -66,12 +73,16 @@ bool OverlayWindowX11::create()
 
 void OverlayWindowX11::setup(xcb_window_t window)
 {
+    setup(window, QRect(QPoint(), workspace()->geometry().size()));
+}
+
+void OverlayWindowX11::setup(xcb_window_t window, const QRect &shape)
+{
     Q_ASSERT(m_window != XCB_WINDOW_NONE);
     Q_ASSERT(Xcb::Extensions::self()->isShapeInputAvailable());
     setNoneBackgroundPixmap(m_window);
-    m_shape = QRegion();
-    const QSize &s = workspace()->geometry().size();
-    setShape(QRect(0, 0, s.width(), s.height()));
+    m_defaultShape = shape;
+    setShape(m_defaultShape);
     if (window != XCB_WINDOW_NONE) {
         setNoneBackgroundPixmap(window);
         setupInputShape(window);
@@ -107,8 +118,7 @@ void OverlayWindowX11::hide()
     Q_ASSERT(m_window != XCB_WINDOW_NONE);
     xcb_unmap_window(connection(), m_window);
     m_shown = false;
-    const QSize &s = workspace()->geometry().size();
-    setShape(QRect(0, 0, s.width(), s.height()));
+    setShape(m_defaultShape);
 }
 
 void OverlayWindowX11::setShape(const QRegion &reg)
@@ -132,7 +142,8 @@ void OverlayWindowX11::resize(const QSize &size)
         static_cast<uint32_t>(size.width()),
         static_cast<uint32_t>(size.height())};
     xcb_configure_window(connection(), m_window, XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, geometry);
-    setShape(QRegion(0, 0, size.width(), size.height()));
+    m_defaultShape = QRect(QPoint(), size);
+    setShape(m_defaultShape);
 }
 
 bool OverlayWindowX11::isVisible() const
@@ -160,6 +171,8 @@ void OverlayWindowX11::destroy()
 #endif
     m_window = XCB_WINDOW_NONE;
     m_shown = false;
+    m_shape = QRegion();
+    m_defaultShape = QRect();
 }
 
 xcb_window_t OverlayWindowX11::window() const

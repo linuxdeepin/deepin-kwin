@@ -1100,7 +1100,8 @@ void Compositor::composite(RenderLoop *renderLoop)
                 // The first capture may need pixels the display back buffer has not retained.
                 bufferDamage += captureDamage;
             }
-            bufferDamage &= superLayer->rect();
+            const bool x11 = kwinApp()->operationMode() == Application::OperationModeX11;
+            bufferDamage &= x11 ? superLayer->geometry() : superLayer->rect();
             primaryLayer->aboutToStartPainting(bufferDamage);
 
             // TODO: fixme
@@ -1197,7 +1198,8 @@ void Compositor::preparePaintPass(RenderLayer *layer, QRegion *repaint)
 
 void Compositor::paintPass(RenderLayer *layer, RenderTarget *target, const QRegion &region)
 {
-    layer->delegate()->paint(target, region);
+    const bool x11 = kwinApp()->operationMode() == Application::OperationModeX11;
+    layer->delegate()->paint(target, x11 ? layer->mapFromGlobal(region) : region);
 
     const bool isSuperLayer = layer == m_superlayers.value(layer->loop());
     // Capture the frame before the cursor layer is composited, so the stream stays cursor-free.
@@ -1360,6 +1362,8 @@ void Compositor::updateCaptureFrame(Output *output, RenderTarget *target, const 
     QRegion copyRegion;
     if (frame.generation != m_captureGeneration) {
         copyRegion = bounds;
+    } else if (hasX11Capture()) {
+        copyRegion = m_scene->renderer()->mapToRenderTarget(region) & bounds;
     } else {
         for (const QRect &rect : region) {
             copyRegion += scaledRect(rect, m_scene->renderer()->renderTargetScale()).toAlignedRect() & bounds;

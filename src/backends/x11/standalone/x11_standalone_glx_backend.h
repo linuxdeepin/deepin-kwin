@@ -30,6 +30,7 @@ class GlxPixmapTexturePrivate;
 class VsyncMonitor;
 class X11StandaloneBackend;
 class GlxBackend;
+class OverlayWindowX11;
 
 // GLX_MESA_swap_interval
 using glXSwapIntervalMESA_func = int (*)(unsigned int interval);
@@ -113,7 +114,7 @@ private:
     /**
      * @brief The OverlayWindow used by this Backend.
      */
-    std::unique_ptr<OverlayWindow> m_overlayWindow;
+    std::unique_ptr<OverlayWindowX11> m_overlayWindow;
     ::Window window;
     GLXFBConfig fbconfig;
     GLXWindow glxWindow;

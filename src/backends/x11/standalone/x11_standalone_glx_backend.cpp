@@ -447,7 +447,8 @@ bool GlxBackend::initBuffer()
         return false;
     }
 
-    if (overlayWindow()->create()) {
+    // Keep the server-sized overlay so it can contain a child at a nonzero origin.
+    if (m_overlayWindow->create(false)) {
         xcb_connection_t *const c = connection();
 
         // Try to create double-buffered window in the overlay
@@ -462,15 +463,15 @@ bool GlxBackend::initBuffer()
         m_colormap = xcb_generate_id(c);
         xcb_create_colormap(c, false, m_colormap, rootWindow(), visual);
 
-        const QSize size = workspace()->geometry().size();
+        const QRect geometry = workspace()->geometry();
 
         window = xcb_generate_id(c);
         xcb_create_window(c, visualDepth(visual), window, overlayWindow()->window(),
-                          0, 0, size.width(), size.height(), 0, XCB_WINDOW_CLASS_INPUT_OUTPUT,
+                          geometry.x(), geometry.y(), geometry.width(), geometry.height(), 0, XCB_WINDOW_CLASS_INPUT_OUTPUT,
                           visual, XCB_CW_COLORMAP, &m_colormap);
 
         glxWindow = glXCreateWindow(display(), fbconfig, window, nullptr);
-        overlayWindow()->setup(window);
+        m_overlayWindow->setup(window, geometry);
     } else {
         qCCritical(KWIN_X11STANDALONE) << "Failed to create overlay window";
         return false;
@@ -767,16 +768,17 @@ void GlxBackend::present(const QRegion &damage)
 
 void GlxBackend::screenGeometryChanged()
 {
-    const QSize size = workspace()->geometry().size();
+    const QRect geometry = workspace()->geometry();
     doneCurrent();
 
-    XMoveResizeWindow(display(), window, 0, 0, size.width(), size.height());
-    overlayWindow()->setup(window);
+    XMoveResizeWindow(display(), window, geometry.x(), geometry.y(), geometry.width(), geometry.height());
+    m_overlayWindow->setup(window, geometry);
     Xcb::sync();
 
     // The back buffer contents are now undefined
     m_bufferAge = 0;
-    m_fbo = std::make_unique<GLFramebuffer>(0, size);
+    m_damageJournal.clear();
+    m_fbo = std::make_unique<GLFramebuffer>(0, geometry.size());
 }
 
 std::unique_ptr<SurfaceTexture> GlxBackend::createSurfaceTextureX11(SurfacePixmapX11 *pixmap)
@@ -820,12 +822,14 @@ void GlxBackend::present(Output *output)
 
     const QRect displayRect = workspace()->geometry();
 
-    QRegion effectiveRenderedRegion = m_lastRenderedRegion;
-    if (!supportsBufferAge() && options->glPreferBufferSwap() == Options::CopyFrontBuffer && m_lastRenderedRegion != displayRect) {
+    // The render loop provides root coordinates, but GLX copies use drawable-local coordinates.
+    const QRect localRect(QPoint(), displayRect.size());
+    QRegion effectiveRenderedRegion = (m_lastRenderedRegion & displayRect).translated(-displayRect.topLeft());
+    if (!supportsBufferAge() && options->glPreferBufferSwap() == Options::CopyFrontBuffer && effectiveRenderedRegion != localRect) {
         glReadBuffer(GL_FRONT);
-        copyPixels(QRegion(displayRect) - m_lastRenderedRegion, displayRect.size());
+        copyPixels(QRegion(localRect) - effectiveRenderedRegion, localRect.size());
         glReadBuffer(GL_BACK);
-        effectiveRenderedRegion = displayRect;
+        effectiveRenderedRegion = localRect;
     }
 
     present(effectiveRenderedRegion);

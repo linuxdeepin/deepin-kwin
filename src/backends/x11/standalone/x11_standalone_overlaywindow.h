@@ -21,8 +21,10 @@ public:
     ~OverlayWindowX11() override;
     /// Creates XComposite overlay window, call initOverlay() afterwards
     bool create() override;
+    bool create(bool resizeToWorkspace);
     /// Init overlay and the destination window in it
     void setup(xcb_window_t window) override;
+    void setup(xcb_window_t window, const QRect &shape);
     void show() override;
     void hide() override; // hides and resets overlay window
     void setShape(const QRegion &reg) override;
@@ -41,6 +43,7 @@ private:
     bool m_visible;
     bool m_shown; // For showOverlay()
     QRegion m_shape;
+    QRect m_defaultShape;
     xcb_window_t m_window;
 };
 } // namespace
