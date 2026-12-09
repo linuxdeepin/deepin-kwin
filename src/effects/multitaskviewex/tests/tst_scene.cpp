@@ -188,6 +188,7 @@ private Q_SLOTS:
     void outgoingGridsShareOneMotion();
     void barThumbnailIsSizedFromTheFullScreen();
     void trimKeepsPredecodedImages();
+    void retainDecodedKeepsOnlyLiveKeys();
 };
 
 void TestScene::hitRangeUsesCellNotCover()
@@ -620,6 +621,35 @@ void TestScene::trimKeepsPredecodedImages()
     // the decode that survived the trim.
     const auto info = provider.textureForReady(path, size);
     QVERIFY2(info.imageSize == size, "the surviving decode must answer the paint side");
+}
+
+void TestScene::retainDecodedKeepsOnlyLiveKeys()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString livePath = dir.filePath(QStringLiteral("live.png"));
+    const QString deadPath = dir.filePath(QStringLiteral("dead.png"));
+    QImage liveImg(80, 40, QImage::Format_RGB32);
+    liveImg.fill(QColor(20, 160, 90));
+    QVERIFY(liveImg.save(livePath));
+    QImage deadImg(80, 40, QImage::Format_RGB32);
+    deadImg.fill(QColor(200, 40, 60));
+    QVERIFY(deadImg.save(deadPath));
+
+    ImageProvider provider;
+    const QSize size(40, 20);
+    provider.predecode({livePath, deadPath}, size);
+    QTRY_COMPARE(provider.decodedCount(), 2);
+
+    QSet<QString> liveKeys;
+    liveKeys.insert(ImageProvider::decodeKey(livePath, size));
+    provider.retainDecoded(liveKeys);
+    QCOMPARE(provider.decodedCount(), 1);
+
+    const auto live = provider.textureForReady(livePath, size, false);
+    QVERIFY2(!live.imageSize.isEmpty(), "a decode the paint side can still ask for must survive");
+    const auto dead = provider.textureForReady(deadPath, size, false);
+    QVERIFY2(dead.imageSize.isEmpty(), "a decode nothing can ask for must be dropped");
 }
 
 void TestScene::imageDecoderDecodesAtTheRequestedSize()
