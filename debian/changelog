@@ -1,3 +1,18 @@
+kwin (4:6.1.67) unstable; urgency=medium
+
+  * fix(workspace): lower X11 connection log level
+  * fix: follow the pointer with the drag ghost across screens
+  * fix: keep minimize refs for every screen in overview
+  * fix(multitaskviewex): suppress hover during drag
+  * feat(multitaskviewex): show app icons on window thumbnails
+  * feat(multitaskviewex): draw active-color hover outline
+  * fix(workspace): ignore maximize in multitask view
+  * fix(input): scale wemeet XTest motion coords
+  * fix: avoid multitask view crash in mirror mode
+  * fix: Handle XWayland clipboard source changes safely
+
+ -- justforlxz <justforlxz@gmail.com>  Wed, 09 Dec 2026 13:03:18 +0800
+
 kwin (4:6.1.66) unstable; urgency=medium
 
   * fix: refresh cached multitask window fills
