@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Six-armed snow crystals fall across the screen and are pushed aside by the mouse pointer",
+        "Description[zh_CN]": "六角雪花全屏飘落，鼠标划过会拨动雪花",
+        "EnabledByDefault": false,
+        "Id": "snow",
+        "License": "GPL",
+        "Name": "Snow",
+        "Name[zh_CN]": "落雪"
+    }
+}

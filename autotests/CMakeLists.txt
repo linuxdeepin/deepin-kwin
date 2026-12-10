@@ -291,3 +291,34 @@ target_link_libraries(testSwitcherRestore
 )
 add_test(NAME kwin-testSwitcherRestore COMMAND testSwitcherRestore)
 ecm_mark_as_test(testSwitcherRestore)
+
+########################################################
+# Test snow flake motion
+########################################################
+set(testSnowFlake_SRCS
+    ../src/effects/snow/snowflake.cpp
+    ../src/effects/snow/snowsettings.cpp
+    test_snow_flake.cpp
+)
+add_executable(testSnowFlake ${testSnowFlake_SRCS})
+target_include_directories(testSnowFlake PRIVATE ../src/effects/snow)
+target_link_libraries(testSnowFlake
+    Qt${QT_MAJOR_VERSION}::Test
+)
+add_test(NAME kwin-testSnowFlake COMMAND testSnowFlake)
+ecm_mark_as_test(testSnowFlake)
+
+########################################################
+# Test snow settings mapping and clamping
+########################################################
+set(testSnowSettings_SRCS
+    ../src/effects/snow/snowsettings.cpp
+    test_snow_settings.cpp
+)
+add_executable(testSnowSettings ${testSnowSettings_SRCS})
+target_include_directories(testSnowSettings PRIVATE ../src/effects/snow)
+target_link_libraries(testSnowSettings
+    Qt${QT_MAJOR_VERSION}::Test
+)
+add_test(NAME kwin-testSnowSettings COMMAND testSnowSettings)
+ecm_mark_as_test(testSnowSettings)

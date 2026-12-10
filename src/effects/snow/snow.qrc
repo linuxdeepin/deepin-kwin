@@ -1,0 +1,7 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/effects/snow">
+        <file>snowshader.frag</file>
+        <file>snowshader_core.frag</file>
+    </qresource>
+</RCC>

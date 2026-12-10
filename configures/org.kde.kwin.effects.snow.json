@@ -1,0 +1,138 @@
+{
+    "magic": "dsg.config.meta",
+    "version": "1.0",
+    "contents": {
+        "snowDensity": {
+            "value": 1,
+            "serial": 0,
+            "flags": [],
+            "name": "Snow amount",
+            "name[zh_CN]": "雪花数量",
+            "description": "0 = low (140 particles on 1920x1080), 1 = medium (300), 2 = high (560). Large screens get proportionally more particles so the density stays the same.",
+            "description[zh_CN]": "0 = 少（1920x1080 下 140 片），1 = 中（300 片），2 = 多（560 片）。更大的屏幕按面积等比增加，视觉密度不变。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "snowSize": {
+            "value": 1,
+            "serial": 0,
+            "flags": [],
+            "name": "Snowflake size",
+            "name[zh_CN]": "雪花大小",
+            "description": "0 = low (6 px logical radius), 1 = medium (9 px), 2 = high (14 px). Scaled by the screen scale factor, so the apparent size is the same on HiDPI screens.",
+            "description[zh_CN]": "0 = 小（逻辑半径 6px），1 = 中（9px），2 = 大（14px）。会按屏幕缩放比换算，高分屏下观感一致。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "fallSpeed": {
+            "value": 76.0,
+            "serial": 0,
+            "flags": [],
+            "name": "Fall speed",
+            "name[zh_CN]": "下落速度",
+            "description": "Base falling speed in logical pixels per second (15-190). Each snowflake deviates by a factor of 0.64 to 1.35.",
+            "description[zh_CN]": "基础下落速度，单位逻辑像素/秒（15-190）。每片雪花再乘 0.64~1.35 的个体系数。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "rotationSpeed": {
+            "value": 0.65,
+            "serial": 0,
+            "flags": [],
+            "name": "Rotation speed",
+            "name[zh_CN]": "旋转速度",
+            "description": "Global multiplier for the rotation of snow particles (0-2.5). Each particle also has its own direction and rate.",
+            "description[zh_CN]": "雪花整体旋转速度的倍率（0-2.5），每片雪花还有自己的方向与系数。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "snowOpacity": {
+            "value": 0.9,
+            "serial": 0,
+            "flags": [],
+            "name": "Snow opacity",
+            "name[zh_CN]": "雪花不透明度",
+            "description": "Overall opacity (0-1). Setting it to 0 stops the effect from painting and from requesting repaints.",
+            "description[zh_CN]": "整体不透明度（0-1）。设为 0 时既不绘制也不再请求重绘。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "branchLength": {
+            "value": 0.22,
+            "serial": 0,
+            "flags": [],
+            "name": "Branch length",
+            "name[zh_CN]": "侧枝长度",
+            "description": "Length of the six side branches, relative to the flake radius (0.08-0.34).",
+            "description[zh_CN]": "六条侧枝的长度，相对雪花半径（0.08-0.34）。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "branchWidth": {
+            "value": 0.045,
+            "serial": 0,
+            "flags": [],
+            "name": "Branch width",
+            "name[zh_CN]": "枝杈粗细",
+            "description": "Line width of the crystal arms, relative to the flake radius (0.018-0.085).",
+            "description[zh_CN]": "雪晶枝杈的线条粗细，相对雪花半径（0.018-0.085）。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "glow": {
+            "value": 0.22,
+            "serial": 0,
+            "flags": [],
+            "name": "Glow strength",
+            "name[zh_CN]": "柔光强度",
+            "description": "Soft halo around the crystal (0-0.8).",
+            "description[zh_CN]": "雪晶外围的柔光强度（0-0.8）。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "ambientWind": {
+            "value": 8.0,
+            "serial": 0,
+            "flags": [],
+            "name": "Ambient wind",
+            "name[zh_CN]": "环境横风",
+            "description": "Constant horizontal wind in logical pixels per second (-120 to 120).",
+            "description[zh_CN]": "常驻的横向风，单位逻辑像素/秒（-120~120）。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "mouseWind": {
+            "value": 210.0,
+            "serial": 0,
+            "flags": [],
+            "name": "Mouse wind",
+            "name[zh_CN]": "鼠标风力",
+            "description": "Strength of the wind produced by moving the pointer (0-480).",
+            "description[zh_CN]": "鼠标移动产生的风力强度（0-480）。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "windRadius": {
+            "value": 190.0,
+            "serial": 0,
+            "flags": [],
+            "name": "Wind radius",
+            "name[zh_CN]": "风场影响半径",
+            "description": "Radius of the gaussian wind field around the pointer in logical pixels (50-480).",
+            "description[zh_CN]": "鼠标周围高斯风场的影响半径，单位逻辑像素（50-480）。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "clusterChance": {
+            "value": 0.28,
+            "serial": 0,
+            "flags": [],
+            "name": "Cluster chance",
+            "name[zh_CN]": "成簇概率",
+            "description": "Probability that a particle is a cluster of 2 to 4 crystals (0-1).",
+            "description[zh_CN]": "一个粒子由 2~4 片雪花黏连而成的概率（0-1）。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        }
+    }
+}
