@@ -1,3 +1,10 @@
+kwin (4:6.1.68) unstable; urgency=medium
+
+  * fix: align the GLX window with the X11 workspace
+  * fix(multitaskviewex): keep the add preview decode alive
+
+ -- lijunjie <lijunjie@uniontech.com>  Thu, 10 Dec 2026 14:22:22 +0800
+
 kwin (4:6.1.67) unstable; urgency=medium
 
   * fix(workspace): lower X11 connection log level
