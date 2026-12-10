@@ -497,6 +497,8 @@ private:
     // Workspace::outputAt() tie-breaking so windows and the background table
     // land on the same screen.
     EffectScreen *preferredScreen() const;
+    EffectScreen *layoutScreen(EffectScreen *screen) const;
+    QList<EffectScreen *> layoutScreens() const;
     QVector<int>desktopList(const EffectWindow *w) const;
 
     void renderWorkspaceMove(KWin::ScreenPaintData &data);
