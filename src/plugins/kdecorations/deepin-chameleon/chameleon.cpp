@@ -419,6 +419,8 @@ void Chameleon::initButtons()
 {
     m_leftButtons = new KDecoration2::DecorationButtonGroup(KDecoration2::DecorationButtonGroup::Position::Left, this, &ChameleonButton::create);
     m_rightButtons = new KDecoration2::DecorationButtonGroup(KDecoration2::DecorationButtonGroup::Position::Right, this, &ChameleonButton::create);
+    connect(settings().data(), &KDecoration2::DecorationSettings::decorationButtonsLeftChanged,
+            this, &Chameleon::updateButtonsGeometry, Qt::QueuedConnection);
     connect(m_rightButtons, &KDecoration2::DecorationButtonGroup::geometryChanged,
             this, &Chameleon::updateTitleBarArea, Qt::QueuedConnection);
 }
@@ -433,12 +435,18 @@ void Chameleon::updateButtonsGeometry()
 
     const int bWidth = 50 * m_theme->windowPixelRatio();
 
+    if (m_leftButtons->buttons().isEmpty()) {
+        m_leftButtons->addButton(ChameleonButton::create(KDecoration2::DecorationButtonType::Menu, this, m_leftButtons));
+    }
+
     for (const QPointer<KDecoration2::DecorationButton> &button : m_leftButtons->buttons() + m_rightButtons->buttons()) {
         button.data()->setGeometry(QRectF(QPoint(0, 0), QSizeF(bWidth, bHeight)));
     }
 
     // left buttons
-    if (!m_leftButtons->buttons().isEmpty()) {
+    if (m_leftButtons->hasButton(KDecoration2::DecorationButtonType::Menu)) {
+        m_leftButtons->setPos(QPointF(c->isMaximizedHorizontally() ? 0 : borderLeft(), 0));
+    } else {
         // spacing
         m_leftButtons->setSpacing(0);
 

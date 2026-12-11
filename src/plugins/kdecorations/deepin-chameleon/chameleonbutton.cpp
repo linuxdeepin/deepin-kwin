@@ -96,6 +96,9 @@ void ChameleonButton::paint(QPainter *painter, const QRect &repaintRegion)
     {
         // move to center
         QRectF rf(rect);
+        if (type() == KDecoration2::DecorationButtonType::Menu) {
+            rf.setSize(QSizeF(decoration->menuIconWidth(), decoration->menuIconHeight()));
+        }
         rf.moveCenter(geometry().center());
         rect = rf.toRect();
     }
