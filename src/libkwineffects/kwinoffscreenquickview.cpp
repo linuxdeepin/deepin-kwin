@@ -22,9 +22,11 @@
 #include <QQuickView>
 #include <QStyleHints>
 
+#include <QGuiApplication>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
+#include <QScreen>
 #include <QTimer>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QQuickGraphicsDevice>
@@ -36,22 +38,46 @@
 namespace KWin
 {
 
+static QScreen *screenForGeometry(const QRect &rect)
+{
+    if (QScreen *screen = QGuiApplication::screenAt(rect.center())) {
+        return screen;
+    }
+    QScreen *best = nullptr;
+    qint64 bestDistance = 0;
+    const auto screens = QGuiApplication::screens();
+    for (QScreen *screen : screens) {
+        const QRect geometry = screen->geometry();
+        if (geometry.isEmpty()) {
+            continue;
+        }
+        const QPoint delta = geometry.center() - rect.center();
+        const qint64 distance = qint64(delta.x()) * delta.x() + qint64(delta.y()) * delta.y();
+        if (!best || distance < bestDistance) {
+            best = screen;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
 class EffectQuickRenderControl : public QQuickRenderControl
 {
     Q_OBJECT
 
 public:
-    explicit EffectQuickRenderControl(OffscreenQuickView *view, QWindow *renderWindow)
+    explicit EffectQuickRenderControl(OffscreenQuickView *view, QWindow *renderWindow, bool scaleOnly = false)
         : QQuickRenderControl(view)
         , m_view(view)
         , m_renderWindow(renderWindow)
+        , m_scaleOnly(scaleOnly)
     {
     }
 
     QWindow *renderWindow(QPoint *offset) override
     {
         if (offset) {
-            if (m_renderWindow) {
+            if (m_renderWindow && !m_scaleOnly) {
                 *offset = m_renderWindow->mapFromGlobal(m_view->geometry().topLeft());
             } else {
                 *offset = QPoint(0, 0);
@@ -63,6 +89,7 @@ public:
 private:
     OffscreenQuickView *m_view;
     QPointer<QWindow> m_renderWindow;
+    bool m_scaleOnly;
 };
 
 class Q_DECL_HIDDEN OffscreenQuickView::Private
@@ -70,6 +97,7 @@ class Q_DECL_HIDDEN OffscreenQuickView::Private
 public:
     std::unique_ptr<QQuickWindow> m_view;
     std::unique_ptr<QQuickRenderControl> m_renderControl;
+    std::unique_ptr<QWindow> m_scaleWindow;
     std::unique_ptr<QOffscreenSurface> m_offscreenSurface;
     std::unique_ptr<QOpenGLContext> m_glcontext;
     std::unique_ptr<QOpenGLFramebufferObject> m_fbo;
@@ -132,7 +160,14 @@ OffscreenQuickView::OffscreenQuickView(QObject *parent, QWindow *renderWindow, E
     : QObject(parent)
     , d(new OffscreenQuickView::Private)
 {
-    d->m_renderControl = std::make_unique<EffectQuickRenderControl>(this, renderWindow);
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Qt 5 renders at DPR 1 without a render window
+    if (!renderWindow) {
+        d->m_scaleWindow = std::make_unique<QWindow>();
+        renderWindow = d->m_scaleWindow.get();
+    }
+#endif
+    d->m_renderControl = std::make_unique<EffectQuickRenderControl>(this, renderWindow, d->m_scaleWindow != nullptr);
 
     d->m_view = std::make_unique<QQuickWindow>(d->m_renderControl.get());
     d->m_view->setFlags(Qt::FramelessWindowHint);
@@ -540,6 +575,12 @@ void OffscreenQuickView::setGeometry(const QRect &rect)
 {
     const QRect oldGeometry = d->m_view->geometry();
     d->m_view->setGeometry(rect);
+    if (d->m_scaleWindow) {
+        QScreen *screen = screenForGeometry(rect);
+        if (screen && screen != d->m_scaleWindow->screen()) {
+            d->m_scaleWindow->setScreen(screen);
+        }
+    }
     Q_EMIT geometryChanged(oldGeometry, rect);
 }
 

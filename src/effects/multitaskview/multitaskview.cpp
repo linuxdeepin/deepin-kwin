@@ -115,7 +115,7 @@ const char screen_recorder[] = "deepin-screen-recorder deepin-screen-recorder";
 const char split_outline[] = "kwin_x11 kwin";
 const char fallback_background_name[] = "file:///usr/share/wallpapers/deepin/desktop.jpg";
 const char previous_default_background_name[] = "file:///usr/share/backgrounds/default_background.jpg";
-const char add_workspace_png[] = ":/effects/multitaskview/buttons/add-light.png";//":/resources/themes/add-light.svg";
+const char add_workspace_svg[] = ":/effects/multitaskview/buttons/add-light.svg";
 const char delete_workspace_png[] = ":/effects/multitaskview/buttons/workspace_delete.svg";
 const char defaultSecondBackgroundUri[] = "francesco-ungaro-1fzbUyzsHV8-unsplash";
 
@@ -281,34 +281,56 @@ static QString convertPath(const QString &path)
     return res;
 }
 
-QPixmap MultiViewBackgroundManager::cutBackgroundPix(const QSize &size, const QString &file)
+static QSize toNativeSize(const QSize &size, qreal scale)
 {
+    return (QSizeF(size) * scale).toSize();
+}
+
+static qreal backgroundScale(EffectScreen *screen)
+{
+    if (!effects->waylandDisplay() || !screen) {
+        return 1.0;
+    }
+    const qreal scale = screen->devicePixelRatio();
+    return scale > 0 ? scale : 1.0;
+}
+
+QPixmap MultiViewBackgroundManager::cutBackgroundPix(const QSize &size, const QString &file, qreal scale)
+{
+    const QSize nativeSize = toNativeSize(size, scale);
+
     QImageReader imageReader;
     imageReader.setFileName(file);
     imageReader.setAutoTransform(true);
     auto imageSize = imageReader.size();
-    auto targetScaleSize = imageSize.scaled(size, Qt::KeepAspectRatioByExpanding);
+    auto targetScaleSize = imageSize.scaled(nativeSize, Qt::KeepAspectRatioByExpanding);
 
     imageReader.setScaledSize(targetScaleSize);
     QPixmap pixmap = QPixmap::fromImageReader(&imageReader);
 
-    if(pixmap.width() > size.width() || pixmap.height() > size.height()) {
-        pixmap = pixmap.copy(QRect(static_cast<int>((pixmap.width() - size.width()) / 2.0),
-                                    static_cast<int>((pixmap.height() - size.height()) / 2.0), size.width(), size.height()));
+    if (pixmap.width() > nativeSize.width() || pixmap.height() > nativeSize.height()) {
+        pixmap = pixmap.copy(QRect(static_cast<int>((pixmap.width() - nativeSize.width()) / 2.0),
+                                   static_cast<int>((pixmap.height() - nativeSize.height()) / 2.0),
+                                   nativeSize.width(), nativeSize.height()));
     }
+    pixmap.setDevicePixelRatio(scale);
 
     return pixmap;
 }
 
-QPixmap MultiViewBackgroundManager::getCachePix(const QSize &size, QPair<QSize, QPixmap> &pair)
+QPixmap MultiViewBackgroundManager::getCachePix(const QSize &size, qreal scale, QPair<QSize, QPixmap> &pair)
 {
-    if (pair.first == size) {
+    const QSize nativeSize = toNativeSize(size, scale);
+    if (pair.first == nativeSize) {
+        pair.second.setDevicePixelRatio(scale);
         return pair.second;
-    } else if (pair.first.width() > size.width() && pair.first.height() > size.height()) {
-        pair.first = size;
-        pair.second = pair.second.scaled(size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-        pair.second = pair.second.copy(QRect(static_cast<int>((pair.second.width() - size.width()) / 2.0),
-                                       static_cast<int>((pair.second.height() - size.height()) / 2.0), size.width(), size.height()));
+    } else if (pair.first.width() > nativeSize.width() && pair.first.height() > nativeSize.height()) {
+        pair.first = nativeSize;
+        pair.second = pair.second.scaled(nativeSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        pair.second = pair.second.copy(QRect(static_cast<int>((pair.second.width() - nativeSize.width()) / 2.0),
+                                             static_cast<int>((pair.second.height() - nativeSize.height()) / 2.0),
+                                             nativeSize.width(), nativeSize.height()));
+        pair.second.setDevicePixelRatio(scale);
         return pair.second;
     }
     return QPixmap();
@@ -325,11 +347,11 @@ void MultiViewBackgroundManager::getWorkspaceBgPath(BgInfo_st &st, QPixmap &desk
     backgroundUri = toRealPath(backgroundUri);
     if (m_wpCachedPixmaps.contains(backgroundUri + strBackgroundPath)) {
         auto& p = m_wpCachedPixmaps[backgroundUri + strBackgroundPath];
-        workspaceBg = getCachePix(st.workspaceSize, p);
+        workspaceBg = getCachePix(st.workspaceSize, st.scale, p);
     }
     if (workspaceBg.isNull()) {
-        QPixmap pixmap = cutBackgroundPix(st.workspaceSize, backgroundUri);
-        m_wpCachedPixmaps[backgroundUri + strBackgroundPath] = qMakePair(st.workspaceSize, pixmap);
+        QPixmap pixmap = cutBackgroundPix(st.workspaceSize, backgroundUri, st.scale);
+        m_wpCachedPixmaps[backgroundUri + strBackgroundPath] = qMakePair(toNativeSize(st.workspaceSize, st.scale), pixmap);
         workspaceBg = pixmap;
     }
 
@@ -342,11 +364,11 @@ void MultiViewBackgroundManager::getWorkspaceBgPath(BgInfo_st &st, QPixmap &desk
 
     if (m_bgCachedPixmaps.contains(backgroundUri + strBackgroundPath)) {
         auto& p = m_bgCachedPixmaps[backgroundUri + strBackgroundPath];
-        desktopBg = getCachePix(st.desktopSize, p);
+        desktopBg = getCachePix(st.desktopSize, st.scale, p);
     }
     if (desktopBg.isNull()) {
-        QPixmap pixmap = cutBackgroundPix(st.desktopSize, backgroundUri);
-        m_bgCachedPixmaps[backgroundUri + strBackgroundPath] = qMakePair(st.desktopSize, pixmap);
+        QPixmap pixmap = cutBackgroundPix(st.desktopSize, backgroundUri, st.scale);
+        m_bgCachedPixmaps[backgroundUri + strBackgroundPath] = qMakePair(toNativeSize(st.desktopSize, st.scale), pixmap);
         desktopBg = pixmap;
     }
 
@@ -363,10 +385,10 @@ void MultiViewBackgroundManager::cacheWorkspaceBg(BgInfo_st &st)
 
         if (!backgroundUri.isEmpty()) {
             backgroundUri = toRealPath(backgroundUri);
-            QPixmap pixmap = cutBackgroundPix(st.desktopSize, backgroundUri);
-            m_bgCachedPixmaps[backgroundUri + strBackgroundPathkey] = qMakePair(st.desktopSize, pixmap);
-            pixmap = cutBackgroundPix(st.workspaceSize, backgroundUri);
-            m_wpCachedPixmaps[backgroundUri + strBackgroundPathkey] = qMakePair(st.workspaceSize, pixmap);
+            QPixmap pixmap = cutBackgroundPix(st.desktopSize, backgroundUri, st.scale);
+            m_bgCachedPixmaps[backgroundUri + strBackgroundPathkey] = qMakePair(toNativeSize(st.desktopSize, st.scale), pixmap);
+            pixmap = cutBackgroundPix(st.workspaceSize, backgroundUri, st.scale);
+            m_wpCachedPixmaps[backgroundUri + strBackgroundPathkey] = qMakePair(toNativeSize(st.workspaceSize, st.scale), pixmap);
         }
     }
 }
@@ -465,7 +487,7 @@ void MultiViewBackgroundManager::getPreviewBackground(QSize size, QPixmap &works
     m_previewScreen = screen;
     m_previewFile = getRandBackground();
     QString rfile = toRealPath(m_previewFile);
-    workspaceBg = cutBackgroundPix(size, rfile);
+    workspaceBg = cutBackgroundPix(size, rfile, backgroundScale(screen));
 }
 
 void MultiViewBackgroundManager::setNewBackground(BgInfo_st &st, QPixmap &desktopBg, QPixmap &workspaceBg)
@@ -494,16 +516,16 @@ void MultiViewBackgroundManager::setNewBackground(BgInfo_st &st, QPixmap &deskto
 
     file = toRealPath(file);
 
-    workspaceBg = cutBackgroundPix(st.workspaceSize, file);
-    m_wpCachedPixmaps[file + strBackgroundPath] = qMakePair(st.workspaceSize, workspaceBg);
+    workspaceBg = cutBackgroundPix(st.workspaceSize, file, st.scale);
+    m_wpCachedPixmaps[file + strBackgroundPath] = qMakePair(toNativeSize(st.workspaceSize, st.scale), workspaceBg);
 
     QDBusInterface imageBlurInterface(DBUS_IMAGEEFFECT_SERVICE, DBUS_BLUR_OBJ, DBUS_BLUR_INTF, QDBusConnection::systemBus());
     imageBlurInterface.setTimeout(100);
     QDBusReply<QString> blurReply = imageBlurInterface.call("Get", file);
     if (!blurReply.value().isEmpty())
         file = toRealPath(QString(blurReply.value()));
-    desktopBg = cutBackgroundPix(st.desktopSize, file);
-    m_bgCachedPixmaps[file + strBackgroundPath] = qMakePair(st.desktopSize, desktopBg);
+    desktopBg = cutBackgroundPix(st.desktopSize, file, st.scale);
+    m_bgCachedPixmaps[file + strBackgroundPath] = qMakePair(toNativeSize(st.desktopSize, st.scale), desktopBg);
 }
 
 void MultiViewBackgroundManager::setMonitorInfo(QList<QMap<QString,QVariant>> monitorInfoList)
@@ -3089,6 +3111,7 @@ void MultitaskViewEffect::initWorkspaceBackground()
             st.screenName = it.value().name;
             st.desktopSize = it.value().screenrect.size();
             st.workspaceSize = rect.size();
+            st.scale = backgroundScale(it.value().screen);
             QPixmap bgPix, wpPix;
             MultiViewBackgroundManager::instance()->getWorkspaceBgPath(st, bgPix, wpPix);
             b->setArea(it.value().rect, it.value().screenrect);
@@ -3119,7 +3142,7 @@ void MultitaskViewEffect::initWorkspaceBackground()
                              it.value().rect.y() + it.value().rect.height() * ADDBTN_H_SCALE,
                              it.value().rect.width() * ADDBTN_SIZE_SCALE,
                              it.value().rect.width() * ADDBTN_SIZE_SCALE);
-            QString buttonImage = QLatin1String(add_workspace_png);
+            QString buttonImage = QLatin1String(add_workspace_svg);
             addButton->setArea(it.value().rect, it.value().screenrect);
             addButton->setMaxHeight(m_maxHeight);
             addButton->setImage(buttonImage, buttonRect);
@@ -3205,6 +3228,7 @@ void MultitaskViewEffect::cacheWorkspaceBackground()
             st.screenName = it.value().name;
             st.desktopSize = it.value().screenrect.size();
             st.workspaceSize = rect.size();
+            st.scale = backgroundScale(it.value().screen);
             CustomThread *thread = new CustomThread(st);
             connect(thread, &QThread::finished, thread, &QObject::deleteLater);
             thread->start();
@@ -3377,6 +3401,7 @@ void MultitaskViewEffect::addNewDesktop()
         bgst.screenName = screenName;
         bgst.desktopSize = st.screenrect.size();
         bgst.workspaceSize = rect.size();
+        bgst.scale = backgroundScale(st.screen);
         QPixmap bgPix, wpPix;
         MultiViewBackgroundManager::instance()->setNewBackground(bgst, bgPix, wpPix);
         MultiViewWorkspace *b = new MultiViewWorkspace();
