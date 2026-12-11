@@ -1357,7 +1357,13 @@ void X11Window::setClientFrameExtents(const NETStrut &strut)
     // several configure requests to the application upon restoring it from the
     // maximized or fullscreen state. Notice that a client-side decorated client
     // cannot be shaded, therefore it's okay not to use the adjusted size here.
-    moveResize(moveResizeGeometry());
+    const QRectF requestedFrame = moveResizeGeometry();
+    if (Xcb::toXNative(frameRectToClientRect(requestedFrame)).isValid()) {
+        moveResize(requestedFrame);
+    } else if (Xcb::toXNative(m_clientGeometry).isValid()) {
+        // Keep the client geometry if the new extents would make its size invalid.
+        moveResize(clientRectToFrameRect(m_clientGeometry));
+    }
 
     if (wasClientSideDecorated != isClientSideDecorated()) {
         Q_EMIT clientSideDecoratedChanged();
