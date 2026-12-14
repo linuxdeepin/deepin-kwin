@@ -26,12 +26,27 @@ namespace KWin
 
 class BackgroundEffectItem;
 
+struct BlurCacheState
+{
+    bool valid = false;
+    QRegion blurShape;
+    qreal scale = 1.0;
+    // The capture holds the window itself while it is almost opaque.
+    qreal opacity = 1.0;
+    // X11 shares the render target between outputs.
+    EffectScreen *output = nullptr;
+};
+
 struct BlurRenderData
 {
     /// Temporary render targets needed for the Dual Kawase algorithm, the first texture
     /// contains not blurred background behind the window, it's cached.
     std::vector<std::unique_ptr<GLTexture>> textures;
     std::vector<std::unique_ptr<GLFramebuffer>> framebuffers;
+    // The upsample pass overwrites its inputs, so it writes into these instead.
+    std::vector<std::unique_ptr<GLTexture>> upTextures;
+    std::vector<std::unique_ptr<GLFramebuffer>> upFramebuffers;
+    BlurCacheState cache;
 };
 
 struct BlurEffectData
@@ -41,6 +56,9 @@ struct BlurEffectData
 
     /// Scene item tracking the blur region for damage expansion
     std::unique_ptr<BackgroundEffectItem> effectItem;
+
+    QRegion ownDamage;
+    QRegion belowDamage;
 
     /// Keep ordinary and protected background caches separate for each screen.
     std::unordered_map<EffectScreen *, std::array<BlurRenderData, 2>> render;
@@ -142,9 +160,10 @@ private:
 
     bool m_valid = false;
     long net_wm_blur_region = 0;
-    QRegion m_paintedArea; // keeps track of all painted areas (from bottom to top)
     QRegion m_currentBlur; // keeps track of the currently blured area of the windows(from bottom to top)
     EffectScreen *m_currentScreen = nullptr;
+    EffectScreen *m_currentOutput = nullptr;
+    QRegion m_frameDamage;
 
     int m_iterationCount; // number of times the texture will be downsized to half size
     int m_offset;
