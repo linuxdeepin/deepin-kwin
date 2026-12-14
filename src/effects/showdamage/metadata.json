@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Tools",
+        "Description": "Highlight the damage regions reported by clients",
+        "Description[zh_CN]": "显示窗口真正上报的 damage 区域",
+        "EnabledByDefault": false,
+        "Id": "showdamage",
+        "License": "GPL",
+        "Name": "Show Damage",
+        "Name[zh_CN]": "显示窗口 damage"
+    }
+}
