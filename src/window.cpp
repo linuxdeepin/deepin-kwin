@@ -5247,13 +5247,17 @@ void Window::setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview)
 // DDE-LOCAL: 把窗口平铺到 clientArea 的指定分数区域（0..1）
 void Window::setTileFractionFromMenu(qreal fx, qreal fy, qreal fw, qreal fh)
 {
-    // 先按“当前”输出确定目标屏：随后 setMaximize/setQuickTileMode 会让 Electron 应用
-    // 恢复自己记忆的位置（可能在另一块屏），那时再算就晚了。
-    const QRect area = workspace()->clientArea(MaximizeArea, this).toRect();
-
+    // 与 setQuickTileMode 的资格检查保持一致：不可缩放 / 小程序弹窗不参与分屏
+    if (!isResizable() || isAppletPopup()) {
+        return;
+    }
     if (fw <= 0 || fh <= 0) {
         return;
     }
+
+    // 先按“当前”输出确定目标屏：随后 setMaximize/setQuickTileMode 会让 Electron 应用
+    // 恢复自己记忆的位置（可能在另一块屏），那时再算就晚了。
+    const QRect area = workspace()->clientArea(MaximizeArea, this).toRect();
     if (maximizeMode() != MaximizeMode::MaximizeRestore) {
         setMaximize(false, false, false);
     }
@@ -5269,7 +5273,9 @@ void Window::setTileFractionFromMenu(qreal fx, qreal fy, qreal fw, qreal fh)
     if (workspace()->activeWindow() != this) {
         workspace()->activateWindow(this, true);
     }
-    Q_EMIT triggerSplitPreview(this);
+    // 分数区域分屏结束后 quickTileMode 已被清空，SplitPreviewEffect::toggle()
+    // 会因 getQuickTileMode(w)==0 直接返回，触发预览不会产生任何效果。
+    // 因此这里不再发 triggerSplitPreview（等预览路径支持分数区域后再接回）。
 }
 
 void Window::broadcastDbusDestroySignal(int pid)

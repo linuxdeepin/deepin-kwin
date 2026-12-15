@@ -5,22 +5,24 @@
 #include "workspace.h"
 #include "wayland_server.h"
 
+#include <KSharedConfig>
+
 #include <QCoreApplication>
+#include <QCursor>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QLoggingCategory>
 #include <QMouseEvent>
-#include <functional>
-#include <QVector>
-#include <QRectF>
-#include <KSharedConfig>
-#include <QCursor>
-#include <QElapsedTimer>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRectF>
 #include <QScreen>
 #include <QSvgRenderer>
 #include <QToolTip>
 #include <QTranslator>
+#include <QVector>
+
+#include <functional>
 
 
 #ifdef BUILD_ON_V25
@@ -355,8 +357,8 @@ public:
     using Pick = std::function<void(const QRectF &)>;
 
     struct Layout {
-        QByteArray name = QByteArrayLiteral("");
-        QVector<QRectF> zones;
+        QByteArray m_name = QByteArrayLiteral("");
+        QVector<QRectF> m_zones;
     };
 
     SnapLayoutPanel(QWidget *parent, qreal scale, Pick pick)
@@ -392,7 +394,7 @@ protected:
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(screen, 5 * m_scale, 5 * m_scale);
 
-            const auto &zones = m_layouts.at(i).zones;
+            const auto &zones = m_layouts.at(i).m_zones;
             for (int z = 0; z < zones.size(); ++z) {
                 const QRectF &zf = zones.at(z);
                 QRectF zr(screen.x() + zf.x() * screen.width() + 1.5 * m_scale,
@@ -420,7 +422,7 @@ protected:
             update();
             if (t >= 0) {
                 QToolTip::showText(mapToGlobal(e->position().toPoint()),
-                                   QString::fromUtf8(m_layouts.at(t).name), this);
+                                   QString::fromUtf8(m_layouts.at(t).m_name), this);
             } else {
                 QToolTip::hideText();
             }
@@ -452,7 +454,7 @@ protected:
             int t = -1, z = -1;
             hitTest(e->position(), t, z);
             if (t >= 0 && z >= 0 && m_pick) {
-                m_pick(m_layouts.at(t).zones.at(z));
+                m_pick(m_layouts.at(t).m_zones.at(z));
             }
         }
         QWidget::mouseReleaseEvent(e);
@@ -482,7 +484,7 @@ private:
                 }
                 Layout layout;
                 const QString name = part.left(colon).trimmed();
-                layout.name = name.toUtf8();
+                layout.m_name = name.toUtf8();
                 const QStringList zones = part.mid(colon + 1).split(QLatin1Char(';'), Qt::SkipEmptyParts);
                 for (const QString &z : zones) {
                     const QStringList v = z.split(QLatin1Char(','));
@@ -496,10 +498,10 @@ private:
                     const qreal h = v.at(3).trimmed().toDouble(&ok[3]);
                     if (ok[0] && ok[1] && ok[2] && ok[3] && w > 0 && h > 0
                         && x >= 0 && y >= 0 && x + w <= 1.0 && y + h <= 1.0) {
-                        layout.zones.append(QRectF(x, y, w, h));
+                        layout.m_zones.append(QRectF(x, y, w, h));
                     }
                 }
-                if (!layout.zones.isEmpty()) {
+                if (!layout.m_zones.isEmpty()) {
                     m_names.append(name);
                     m_layouts.append(layout);
                 }
@@ -536,7 +538,7 @@ private:
             if (!screen.contains(pos)) {
                 continue;
             }
-            const auto &zones = m_layouts.at(i).zones;
+            const auto &zones = m_layouts.at(i).m_zones;
             for (int z = 0; z < zones.size(); ++z) {
                 const QRectF &zf = zones.at(z);
                 const QRectF zr(screen.x() + zf.x() * screen.width(),
@@ -626,17 +628,6 @@ SplitMenu::SplitMenu()
         Hide(false, true);
     });
 #endif
-
-    connect(llabel, &SplitIcon::clicked, this, [this] {
-        if (m_client)
-            m_client->setQuickTileFromMenu(QuickTileFlag::Left);
-        Hide(false, true);
-    });
-    connect(rlabel, &SplitIcon::clicked, this, [this] {
-        if (m_client)
-            m_client->setQuickTileFromMenu(QuickTileFlag::Right);
-        Hide(false, true);
-    });
 
 #if !USE_V25_SPLITMENU
     connect(clabel, &SplitIcon::clicked, this, [this] {
