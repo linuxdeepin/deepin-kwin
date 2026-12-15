@@ -4371,15 +4371,18 @@ void Window::setElectricBorderMaximizing(bool maximizing)
 
 QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos) const
 {
+    return quickTileGeometry(mode, pos, workspace()->outputAt(pos));
+}
+
+QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos, Output *output) const
+{
     if (mode == QuickTileMode(QuickTileFlag::Maximize)) {
         if (requestedMaximizeMode() == MaximizeFull) {
             return geometryRestore();
         } else {
-            return workspace()->clientArea(MaximizeArea, this, pos);
+            return workspace()->clientArea(MaximizeArea, this, output);
         }
     }
-
-    Output *output = workspace()->outputAt(pos);
 
     if (mode & QuickTileFlag::Custom) {
         Tile *tile = workspace()->tileManager(output)->bestTileForPosition(pos);
@@ -4394,7 +4397,7 @@ QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos) const
     if (tile) {
         return tile->windowGeometry();
     }
-    return workspace()->clientArea(MaximizeArea, this, pos);
+    return workspace()->clientArea(MaximizeArea, this, output);
 }
 
 void Window::updateElectricGeometryRestore()
@@ -4485,7 +4488,7 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
             setMaximize(false, false, false);
 
-            moveResize(quickTileGeometry(mode, tileReferencePoint));
+            moveResize(quickTileGeometry(mode, tileReferencePoint, tileOutput));
             // Store the mode change
             m_quickTileMode = mode;
         } else {
@@ -4584,8 +4587,10 @@ QRectF Window::ensureSpecialStateGeometry(const QRectF &geometry)
 {
     if (isRequestedFullScreen()) {
         return workspace()->clientArea(FullScreenArea, this, geometry.center());
-    } else if (requestedMaximizeMode() != MaximizeRestore) {
-        const QRectF maximizeArea = workspace()->clientArea(MaximizeArea, this, geometry.center());
+    }
+    Output *output = workspace()->outputAt(geometry.center());
+    if (requestedMaximizeMode() != MaximizeRestore) {
+        const QRectF maximizeArea = workspace()->clientArea(MaximizeArea, this, output);
         QRectF ret = geometry;
         if (requestedMaximizeMode() & MaximizeHorizontal) {
             ret.setX(maximizeArea.x());
@@ -4597,7 +4602,7 @@ QRectF Window::ensureSpecialStateGeometry(const QRectF &geometry)
         }
         return ret;
     } else if (quickTileMode() != QuickTileMode(QuickTileFlag::None)) {
-        return quickTileGeometry(quickTileMode(), geometry.center());
+        return quickTileGeometry(quickTileMode(), geometry.center(), output);
     } else {
         return geometry;
     }
@@ -5242,10 +5247,9 @@ void Window::setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview)
 // DDE-LOCAL: 把窗口平铺到 clientArea 的指定分数区域（0..1）
 void Window::setTileFractionFromMenu(qreal fx, qreal fy, qreal fw, qreal fh)
 {
-    // 先按“当前”几何确定目标屏：随后 setMaximize/setQuickTileMode 会让 Electron 应用
+    // 先按“当前”输出确定目标屏：随后 setMaximize/setQuickTileMode 会让 Electron 应用
     // 恢复自己记忆的位置（可能在另一块屏），那时再算就晚了。
-    const QRect area = workspace()->clientArea(MaximizeArea, this,
-                                                   frameGeometry().center().toPoint()).toRect();
+    const QRect area = workspace()->clientArea(MaximizeArea, this).toRect();
 
     if (fw <= 0 || fh <= 0) {
         return;

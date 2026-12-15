@@ -1534,6 +1534,7 @@ public:
     KWaylandServer::deepinKwinStrut strut() const {return m_strutArea; }
 
     QRectF quickTileGeometry(QuickTileMode mode, const QPointF &pos) const;
+    QRectF quickTileGeometry(QuickTileMode mode, const QPointF &pos, Output *output) const;
 
     void setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview = true);
     // DDE-LOCAL: 按「区域分数」平铺（fx/fy/fw/fh 均为 0..1 的比例），供分屏菜单调用
