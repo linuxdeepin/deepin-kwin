@@ -59,6 +59,7 @@ struct BlurEffectData
 
     QRegion ownDamage;
     QRegion belowDamage;
+    bool transformed = false;
 
     /// Keep ordinary and protected background caches separate for each screen.
     std::unordered_map<EffectScreen *, std::array<BlurRenderData, 2>> render;
@@ -108,6 +109,7 @@ private:
     QRegion blurRegion(EffectWindow *w) const;
     QRegion decorationBlurRegion(const EffectWindow *w) const;
     bool decorationSupportsBlurBehind(const EffectWindow *w) const;
+    bool hasBlur(const EffectWindow *w) const;
     bool shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const;
     void updateBlurRegion(EffectWindow *w);
     void blur(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
@@ -164,6 +166,7 @@ private:
     EffectScreen *m_currentScreen = nullptr;
     EffectScreen *m_currentOutput = nullptr;
     QRegion m_frameDamage;
+    EffectWindowList m_stackingOrder;
 
     int m_iterationCount; // number of times the texture will be downsized to half size
     int m_offset;

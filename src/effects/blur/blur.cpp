@@ -575,6 +575,7 @@ void BlurEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseco
     m_currentScreen = effects->waylandDisplay() ? data.screen : nullptr;
     m_currentOutput = data.screen;
     m_frameDamage = QRegion();
+    m_stackingOrder = effects->stackingOrder();
 
     effects->prePaintScreen(data, presentTime);
 }
@@ -602,6 +603,9 @@ void BlurEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::
     const QRegion blurArea = region.boundingRect();
 
     auto it = m_windows.find(w);
+    if (it != m_windows.end()) {
+        it->second.transformed = data.mask & PAINT_WINDOW_TRANSFORMED;
+    }
     if (it != m_windows.end() && !blurArea.isEmpty()) {
         const int slot = effects->captureFrameGeneration() ? 1 : 0;
         BlurCacheState &cache = it->second.render[m_currentScreen][slot].cache;
@@ -620,7 +624,7 @@ void BlurEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::
     m_currentBlur |= blurArea;
 }
 
-bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const
+bool BlurEffect::hasBlur(const EffectWindow *w) const
 {
     for (const auto &data : effects->blockEffects()) {
         if (data.effect == "blur" && data.window == w) {
@@ -640,6 +644,15 @@ bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintDa
     // window kind (docks, dialogs, ...) keeps the blur the user asked for, and
     // a fullscreen effect forcing the blur role still wins.
     if (m_disableNormalWindowBlur && w->isNormalWindow() && !w->data(WindowForceBlurRole).toBool()) {
+        return false;
+    }
+
+    return true;
+}
+
+bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintData &data) const
+{
+    if (!hasBlur(w)) {
         return false;
     }
 
@@ -743,9 +756,36 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         renderInfo.cache.valid = false;
     }
 
+    // covered[i] is the area covered by at least i + 1 blur layers above.
+    QRegion skip;
+    if (!transformed && !blurInfo.transformed) {
+        QRegion covered[3];
+        for (auto stacked = m_stackingOrder.crbegin(); stacked != m_stackingOrder.crend();
+             ++stacked) {
+            EffectWindow *other = *stacked;
+            if (other == w) {
+                skip = blurShape & covered[2];
+                break;
+            }
+            auto found = m_windows.find(other);
+            if (found == m_windows.end() || found->second.transformed || !other->isVisible()
+                || !hasBlur(other)) {
+                continue;
+            }
+            const QRegion shape = blurRegion(other).translated(other->pos().toPoint()) & screen;
+            covered[2] |= covered[1] & shape;
+            covered[1] |= covered[0] & shape;
+            covered[0] |= shape;
+        }
+    }
+
     // Get the effective shape that will be actually blurred. It's possible that all of it will be clipped.
-    const QRegion effectiveShape = blurShape & region;
+    const QRegion effectiveShape = (blurShape & region) - skip;
     if (effectiveShape.isEmpty()) {
+        // Skip frames do not refresh the cache.
+        if (!skip.isEmpty()) {
+            renderInfo.cache.valid = false;
+        }
         return;
     }
 
@@ -824,6 +864,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     if (!cacheFrame || !reusable) {
         captureRegion = region & backgroundRect;
     } else {
+        // blurShape, skipped part included: the cache covers the whole shape.
         const QRegion dirty = ((region - blurInfo.ownDamage) | blurInfo.belowDamage) & blurShape;
         if (dirty.isEmpty()) {
             hit = true;
