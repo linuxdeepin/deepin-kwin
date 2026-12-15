@@ -4442,6 +4442,14 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
     workspace()->updateFocusMousePosition(Cursors::self()->mouse()->pos()); // may cause leave event
 
+    // DDE-LOCAL: resolve the target screen once, before this function changes any
+    // window state. Clients (Electron/Chromium) may restore their remembered
+    // geometry on unmaximize, which would move the window - and therefore any
+    // later geometry-based screen lookup - onto a different output.
+    const QPointF tileReferencePoint = keyboard ? moveResizeGeometry().center()
+                                               : Cursors::self()->mouse()->pos();
+    Output *tileOutput = workspace()->outputAt(tileReferencePoint);
+
     GeometryUpdatesBlocker blocker(this);
 
     setTile(nullptr);
@@ -4477,7 +4485,7 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
             setMaximize(false, false, false);
 
-            moveResize(quickTileGeometry(mode, keyboard ? moveResizeGeometry().center() : Cursors::self()->mouse()->pos()));
+            moveResize(quickTileGeometry(mode, tileReferencePoint));
             // Store the mode change
             m_quickTileMode = mode;
         } else {
@@ -4487,7 +4495,7 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
         doSetQuickTileMode();
         if (isSplitWindow()) {
-            Tile *tile = workspace()->tileManager(output())->quickTile(QuickTileFlag(m_quickTileMode));
+            Tile *tile = workspace()->tileManager(tileOutput)->quickTile(QuickTileFlag(m_quickTileMode));
             setTile(tile);
         }
         Q_EMIT quickTileModeChanged(launchType);
@@ -4495,7 +4503,6 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
         return;
     }
 
-    QPointF whichScreen = keyboard ? moveResizeGeometry().center() : Cursors::self()->mouse()->pos();
     if (mode != QuickTileMode(QuickTileFlag::None)) {
         // If trying to tile to the side that the window is already tiled to move the window to the next
         // screen near the tile if it exists and swap the tile side, otherwise toggle the mode (set QuickTileFlag::None)
@@ -4518,18 +4525,10 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
         }
         checkWorkspacePosition(); // Just in case it's a different screen
     } else if (mode == QuickTileMode(QuickTileFlag::Custom)) {
-        Tile *tile = nullptr;
-        if (keyboard) {
-            tile = workspace()->tileManager(output())->bestTileForPosition(moveResizeGeometry().center());
-        } else {
-            Output *output = workspace()->outputAt(Cursors::self()->mouse()->pos());
-            tile = workspace()->tileManager(output)->bestTileForPosition(Cursors::self()->mouse()->pos());
-        }
+        Tile *tile = workspace()->tileManager(tileOutput)->bestTileForPosition(tileReferencePoint);
         setTile(tile);
     } else {
-        // Use whichScreen to move to next screen when retiling to the same edge as the old behavior
-        Output *output = workspace()->outputAt(whichScreen);
-        Tile *tile = workspace()->tileManager(output)->quickTile(mode);
+        Tile *tile = workspace()->tileManager(tileOutput)->quickTile(mode);
         setTile(tile);
     }
 
