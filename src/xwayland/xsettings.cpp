@@ -228,14 +228,24 @@ void X11XSettings::setScale(qreal scale, int cursorThemeSize)
     // (the same convention as Qt's QXcbXSettings and GTK's X11 backend, which
     // both divide it by 1024).
     const int dpi = qRound(scale * 96.0 * 1024.0);
-    const int integerScale = qMax(1, int(std::ceil(scale)));
+    // GDK's window scale is an integer. For an integer scale it carries the
+    // whole scale, while Gdk/UnscaledDPI keeps the unscaled font DPI; GTK then
+    // derives the font DPI as Gdk/WindowScalingFactor * Gdk/UnscaledDPI. A
+    // fractional scale cannot be expressed by that integer, so keep the window
+    // scale at 1 and let the DPI carry the fraction. This does not scale every
+    // widget proportionally, but it avoids GTK reading a DPI that contradicts
+    // the Xwayland scale.
+    const bool hasIntegerScale = std::floor(scale) == std::ceil(scale);
+    const int gdkWindowScale = hasIntegerScale ? qMax(1, int(std::round(scale))) : 1;
+    const int gdkUnscaledDpi = hasIntegerScale ? 96 * 1024 : dpi;
     // GTK resolves the cursor size from Gtk/CursorThemeSize and hands it to
     // XcursorSetDefaultSize(), which then wins over the Xcursor.size X resource.
     // Published unscaled, the key would pin every GTK client to a small cursor
     // bitmap whatever Xcursor.size says, so it carries the scale here.
     const int scaledCursorThemeSize = qMax(1, qRound(cursorThemeSize * scale));
     m_dpi = dpi;
-    m_integerScale = integerScale;
+    m_gdkWindowScale = gdkWindowScale;
+    m_gdkUnscaledDpi = gdkUnscaledDpi;
     m_scaledCursorThemeSize = scaledCursorThemeSize;
     // writeSettings() itself skips the write when nothing changed, so the
     // settings are only published when the scale actually changes.
@@ -458,9 +468,9 @@ QByteArray X11XSettings::buildOwnBlob() const
     appendSetting(data, m_serial, QByteArrayLiteral("Xft/DPI"), TypeInteger,
                   toLe32(quint32(m_dpi)));
     appendSetting(data, m_serial, QByteArrayLiteral("Gdk/WindowScalingFactor"), TypeInteger,
-                  toLe32(quint32(m_integerScale)));
+                  toLe32(quint32(m_gdkWindowScale)));
     appendSetting(data, m_serial, QByteArrayLiteral("Gdk/UnscaledDPI"), TypeInteger,
-                  toLe32(quint32(96 * 1024)));
+                  toLe32(quint32(m_gdkUnscaledDpi)));
     return data;
 }
 
@@ -487,7 +497,8 @@ void X11XSettings::writeSettings()
     // Re-writing unchanged settings would make every reader re-apply them (and
     // repaint), and would also overwrite the settings the session daemon
     // updates in between.
-    if (m_published && quint32(m_dpi) == m_publishedDpi && m_integerScale == m_publishedScale
+    if (m_published && quint32(m_dpi) == m_publishedDpi && m_gdkWindowScale == m_publishedScale
+        && m_gdkUnscaledDpi == m_publishedUnscaledDpi
         && m_scaledCursorThemeSize == m_publishedCursorThemeSize
         && screenKeys == m_publishedScreenDpiKeys) {
         return;
@@ -527,7 +538,8 @@ void X11XSettings::writeSettings()
     ++m_serial;
     m_published = true;
     m_publishedDpi = m_dpi;
-    m_publishedScale = m_integerScale;
+    m_publishedScale = m_gdkWindowScale;
+    m_publishedUnscaledDpi = m_gdkUnscaledDpi;
     m_publishedCursorThemeSize = m_scaledCursorThemeSize;
     m_publishedScreenDpiKeys = screenKeys;
 
@@ -539,8 +551,8 @@ void X11XSettings::writeSettings()
     // cursor theme size as the base. Reading it back from the blob would double
     // apply the scale, because the blob we write is also the one we read.
     setInteger(data, QByteArrayLiteral("Xft/DPI"), quint32(m_dpi));
-    setInteger(data, QByteArrayLiteral("Gdk/WindowScalingFactor"), quint32(m_integerScale));
-    setInteger(data, QByteArrayLiteral("Gdk/UnscaledDPI"), quint32(96 * 1024));
+    setInteger(data, QByteArrayLiteral("Gdk/WindowScalingFactor"), quint32(m_gdkWindowScale));
+    setInteger(data, QByteArrayLiteral("Gdk/UnscaledDPI"), quint32(m_gdkUnscaledDpi));
     setInteger(data, QByteArrayLiteral("Gtk/CursorThemeSize"), quint32(m_scaledCursorThemeSize));
     publishScreenDpis(data, screenKeys);
 

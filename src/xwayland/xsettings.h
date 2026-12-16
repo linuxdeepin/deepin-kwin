@@ -79,7 +79,11 @@ private:
     quint32 m_serial = 0;
     // 96 DPI in 1024ths, the unit used by the XSETTINGS Xft/DPI value.
     int m_dpi = 96 * 1024;
-    int m_integerScale = 1;
+    // GDK's window scaling factor, kept at 1 for a fractional Xwayland scale.
+    int m_gdkWindowScale = 1;
+    // GDK's unscaled DPI in 1024ths. It carries the fractional Xwayland scale
+    // because the integer GDK window factor cannot express it.
+    int m_gdkUnscaledDpi = 96 * 1024;
     // Gtk/CursorThemeSize as published, i.e. the theme size times the scale.
     int m_scaledCursorThemeSize = 24;
     // Window the settings were read from before taking over the selection.
@@ -89,6 +93,7 @@ private:
     bool m_published = false;
     quint32 m_publishedDpi = 0;
     int m_publishedScale = 0;
+    int m_publishedUnscaledDpi = 0;
     int m_publishedCursorThemeSize = 0;
     // The per screen keys published last time, so that a change of the set of
     // outputs publishes the settings again even when the scale did not change.
