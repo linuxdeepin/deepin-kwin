@@ -92,10 +92,14 @@ public:
     SurfaceInterface *focusedTextInputSurface = nullptr;
     QMetaObject::Connection focusedSurfaceDestroyConnection;
 
-    // the last thing copied into the clipboard content
+    // Track source lifetime even while publication is waiting for security replies.
+    QPointer<AbstractDataSource> latestSelection = nullptr;
     QPointer<AbstractDataSource> currentSelection = nullptr;
     QPointer<AbstractDataSource> currentPrimarySelection = nullptr;
+    // Replies for newly focused devices still need the source after publication.
+    // X11 requests also set currentVerifySelection independently of latestSelection.
     QPointer<AbstractDataSource> currentVerifySelection = nullptr;
+    // The latest PRIMARY source, including while its publication is pending.
     QPointer<AbstractDataSource> primaryVerifySelection = nullptr;
 
     DDESecurityInterface* ddeSecurity = nullptr;

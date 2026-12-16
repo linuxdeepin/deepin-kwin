@@ -207,9 +207,11 @@ void SeatInterfacePrivate::registerDataControlDevice(DataControlDeviceV1Interfac
         // If the mimetype x-kde-onlyReplaceEmpty is set, and we've had another update in the meantime, do nothing
         // but resend selection to mimic normal event flow upon cancel and not confuse the client
         // See https://github.com/swaywm/wlr-protocols/issues/92
-        if (dataDevice->selection() && dataDevice->selection()->mimeTypes().contains(QLatin1String("application/x-kde-onlyReplaceEmpty")) && currentSelection) {
+        if (dataDevice->selection() && dataDevice->selection()->mimeTypes().contains(QLatin1String("application/x-kde-onlyReplaceEmpty")) && latestSelection) {
             dataDevice->selection()->cancel();
-            verifySelection(dataDevice, currentSelection);
+            if (currentSelection) {
+                verifySelection(dataDevice, currentSelection);
+            }
             return;
         }
         q->setSelection(dataDevice->selection(), false);
@@ -221,9 +223,11 @@ void SeatInterfacePrivate::registerDataControlDevice(DataControlDeviceV1Interfac
         // but resend selection to mimic normal event flow upon cancel and not confuse the client
         // See https://github.com/swaywm/wlr-protocols/issues/92
         if (dataDevice->primarySelection() && dataDevice->primarySelection()->mimeTypes().contains(QLatin1String("application/x-kde-onlyReplaceEmpty"))
-            && currentPrimarySelection) {
+            && primaryVerifySelection) {
             dataDevice->primarySelection()->cancel();
-            dataDevice->sendPrimarySelection(currentPrimarySelection);
+            if (currentPrimarySelection) {
+                dataDevice->sendPrimarySelection(currentPrimarySelection);
+            }
             return;
         }
         q->setPrimarySelection(dataDevice->primarySelection());
@@ -1591,7 +1595,7 @@ AbstractDataSource *SeatInterface::selection() const
 
 void SeatInterface::setSelection(AbstractDataSource *selection, bool sendControl)
 {
-    if (d->currentSelection == selection) {
+    if (d->latestSelection == selection) {
         return;
     }
 
@@ -1606,36 +1610,31 @@ void SeatInterface::setSelection(AbstractDataSource *selection, bool sendControl
         selection->origin_pid = d->lastSourcePid;
     }
 
-    if (d->currentSelection) {
-        d->currentSelection->cancel();
-        disconnect(d->currentSelection, nullptr, this, nullptr);
+    if (d->latestSelection) {
+        d->purgeVerifyState(d->latestSelection);
+        d->latestSelection->cancel();
+        disconnect(d->latestSelection, nullptr, this, nullptr);
     }
+    d->latestSelection = selection;
+    d->currentSelection = nullptr;
 
     if (selection) {
         auto cleanup = [this, selection]() {
-            d->purgeVerifyState(selection);
-            if (d->currentSelection == selection) {
+            if (d->latestSelection == selection) {
                 setSelection(nullptr, true);
             }
         };
         connect(selection, &AbstractDataSource::aboutToBeDestroyed, this, cleanup);
     }
 
-    if (selection) {
-        d->currentVerifySelection = selection;
-    } else {
-        if (d->currentVerifySelection == d->currentSelection) {
-            d->currentVerifySelection = nullptr;
-        }
-        d->currentSelection = nullptr;
-    }
+    d->currentVerifySelection = selection;
     for (auto focussedSelection : std::as_const(d->globalKeyboard.focus.selections)) {
-        doVerify = d->verifySelection(focussedSelection, selection);
+        doVerify |= d->verifySelection(focussedSelection, selection);
     }
 
-    if(sendControl) {
+    if (sendControl) {
         for (auto control : std::as_const(d->dataControlDevices)) {
-            doVerify = d->verifySelection(control, selection);
+            doVerify |= d->verifySelection(control, selection);
         }
     }
 
@@ -1652,37 +1651,34 @@ AbstractDataSource *SeatInterface::primarySelection() const
 
 void SeatInterface::setPrimarySelection(AbstractDataSource *selection)
 {
-    if (d->currentPrimarySelection == selection) {
+    if (d->primaryVerifySelection == selection) {
         return;
     }
-    if (d->currentPrimarySelection) {
-        d->currentPrimarySelection->cancel();
-        disconnect(d->currentPrimarySelection, nullptr, this, nullptr);
+
+    const bool hadPublishedSelection = d->currentPrimarySelection != nullptr;
+    if (d->primaryVerifySelection) {
+        d->purgeVerifyState(d->primaryVerifySelection);
+        d->primaryVerifySelection->cancel();
+        disconnect(d->primaryVerifySelection, nullptr, this, nullptr);
     }
+    d->primaryVerifySelection = selection;
+    d->currentPrimarySelection = nullptr;
 
     if (selection) {
-        auto cleanup = [this, selection]() {
-            d->purgeVerifyState(selection);
-            if (d->currentPrimarySelection == selection) {
+        connect(selection, &AbstractDataSource::aboutToBeDestroyed, this, [this, selection]() {
+            if (d->primaryVerifySelection == selection) {
                 setPrimarySelection(nullptr);
             }
-        };
-        connect(selection, &AbstractDataSource::aboutToBeDestroyed, this, cleanup);
-    }
-
-    if (selection) {
-        d->primaryVerifySelection = selection;
-    } else {
-        d->currentPrimarySelection = selection;
+        });
     }
 
     bool doVerify = false;
     for (auto focussedSelection : std::as_const(d->globalKeyboard.focus.primarySelections)) {
-        doVerify = d->verifySelection(focussedSelection, selection);
+        doVerify |= d->verifySelection(focussedSelection, selection);
     }
     for (auto control : std::as_const(d->dataControlDevices)) {
         if (selection) {
-            doVerify = d->verifySelection(control, selection);
+            doVerify |= d->verifySelection(control, selection);
         } else {
             control->sendPrimarySelection(nullptr);
         }
@@ -1691,8 +1687,8 @@ void SeatInterface::setPrimarySelection(AbstractDataSource *selection)
     if (!doVerify) {
         d->currentPrimarySelection = selection;
         Q_EMIT primarySelectionChanged(selection);
-    } else {
-        d->currentPrimarySelection = nullptr;
+    } else if (hadPublishedSelection) {
+        // Withdraw the previous XWayland source while its replacement is pending.
         Q_EMIT primarySelectionChanged(nullptr);
     }
 }
