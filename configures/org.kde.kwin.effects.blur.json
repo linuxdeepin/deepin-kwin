@@ -8,8 +8,8 @@
             "flags": [],
             "name": "Downsample passes",
             "name[zh_CN]": "降采样次数",
-            "description": "Number of downsample passes (1-4). Each pass halves the texture and the pyramid always ends at 1/16, so fewer passes start from a smaller copy of the background and skip the most expensive full-size passes.",
-            "description[zh_CN]": "降采样次数（1-4）。每轮减半，金字塔最深层固定为 1/16；次数越少起始纹理越小，跳过最耗带宽的全尺寸降采样。",
+            "description": "Number of downsample passes (1-4). Lower values mean faster but lower quality blur.",
+            "description[zh_CN]": "降采样次数（1-4）。值越低速度越快但模糊质量越低。",
             "permissions": "readwrite",
             "visibility": "public"
         },

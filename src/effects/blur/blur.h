@@ -105,7 +105,7 @@ private Q_SLOTS:
     void onDConfigChanged(const QString &key);
 
 private:
-    void initBlurOffsets();
+    void initBlurStrengthValues();
     QRegion blurRegion(EffectWindow *w) const;
     QRegion decorationBlurRegion(const EffectWindow *w) const;
     bool decorationSupportsBlurBehind(const EffectWindow *w) const;
@@ -168,7 +168,7 @@ private:
     QRegion m_frameDamage;
     EffectWindowList m_stackingOrder;
 
-    int m_iterationCount; // number of downsample passes kept; the pyramid always ends at the deepest level
+    int m_iterationCount; // number of times the texture will be downsized to half size
     int m_offset;
     int m_expandSize;
     int m_noiseStrength;
@@ -183,6 +183,14 @@ private:
     };
 
     QVector<OffsetStruct> blurOffsets;
+
+    struct BlurValuesStruct
+    {
+        int iteration;
+        float offset;
+    };
+
+    QVector<BlurValuesStruct> blurStrengthValues;
 
     QMap<EffectWindow *, QMetaObject::Connection> windowBlurChangedConnections;
     std::unordered_map<EffectWindow *, BlurEffectData> m_windows;
