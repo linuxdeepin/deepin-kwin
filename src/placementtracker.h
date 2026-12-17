@@ -16,6 +16,8 @@
 #include <QUuid>
 #include <QVector>
 
+#include <functional>
+
 namespace KWin
 {
 
@@ -31,7 +33,7 @@ public:
     void add(Window *window);
     void remove(Window *window);
 
-    void restore(const QString &key, bool restoreX11Windows);
+    void restore(const QString &key, const std::function<bool(Window *)> &shouldRestore);
     void init(const QString &key);
 
     void inhibit();

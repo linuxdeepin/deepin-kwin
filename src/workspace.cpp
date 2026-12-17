@@ -3196,22 +3196,40 @@ void Workspace::checkTransients(xcb_window_t w)
  */
 void Workspace::desktopResized()
 {
-    // The placement tracker remembers a geometry per output layout. Its key is
-    // derived from the output geometry, which changes with the compositor scale,
-    // even though an X11 client keeps its pixels: on Xwayland, a change of the
-    // scale alone would restore a geometry remembered for another layout,
-    // typically the one where the window was still on the primary output. Only
-    // that case skips X11 placements; a native layout change (output added or
-    // removed, mode or transform change), a position-only change, and a native
-    // X11 session keep the previous behaviour.
+    // The placement tracker remembers a geometry per output layout. A scale
+    // change alters the layout hash even for windows whose own output did not
+    // change, only its position in the layout: restoring a geometry remembered
+    // for another scale would move them, typically to the output they were on
+    // before that layout was first visited. A window on an output that was
+    // rescaled still restores its remembered geometry at that scale — Wayland
+    // windows in logical coordinates, X11 windows in native pixels, which is
+    // exact because the global scale matches the layout the geometry was
+    // saved for. A native layout change (output added or removed, mode or
+    // transform change), a position-only change, and a native X11 session
+    // keep the previous behaviour.
     const QString layoutHash = getPlacementTrackerHash();
     if (layoutHash != m_currentLayoutHash) {
         m_currentLayoutHash = layoutHash;
         ++m_layoutGeneration;
     }
-    const bool nativeLayoutChanged = !isNativeLayoutUnchanged();
     const bool scaleOnlyChange = kwinApp()->operationMode() == Application::OperationModeXwayland
-        && !nativeLayoutChanged && anyOutputScaleChanged();
+        && isNativeLayoutUnchanged() && anyOutputScaleChanged();
+    QSet<Window *> windowsOnRescaledOutputs;
+    if (scaleOnlyChange) {
+        const auto rememberRescaledOutput = [this, &windowsOnRescaledOutputs](Window *window) {
+            if (hasOutputScaleChanged(window->output())) {
+                windowsOnRescaledOutputs.insert(window);
+            }
+        };
+        for (Window *window : std::as_const(m_allClients)) {
+            rememberRescaledOutput(window);
+        }
+        if (waylandServer()) {
+            for (Window *window : waylandServer()->windows()) {
+                rememberRescaledOutput(window);
+            }
+        }
+    }
 
     m_placementTracker->inhibit();
 
@@ -3287,7 +3305,9 @@ void Workspace::desktopResized()
     m_screenEdges->recreateEdges();
 
     m_placementTracker->uninhibit();
-    m_placementTracker->restore(layoutHash, !scaleOnlyChange);
+    m_placementTracker->restore(layoutHash, [scaleOnlyChange, &windowsOnRescaledOutputs](Window *window) {
+        return !scaleOnlyChange || windowsOnRescaledOutputs.contains(window);
+    });
 
     // The placement tracker may have restored the geometry the window had the
     // last time this output layout was used. A window that is larger than the
