@@ -261,19 +261,18 @@ void BlurEffect::reconfigure([[maybe_unused]] ReconfigureFlags flags)
 
     BlurConfig::self()->read();
 
-    // The downsample count comes from DConfig so a low-end machine can lower
-    // it without a restart; the offset and noise level still come from KConfig.
-    m_iterationCount = std::clamp(readDConfig<int>(QStringLiteral("iterationCount"), 4), 1, 4);
+    // The downsample start level comes from DConfig so a low-end machine can
+    // raise it without a restart; the offset and noise level still come from KConfig.
+    m_downsampleStartLevel = std::clamp(readDConfig<int>(QStringLiteral("downsampleStartLevel"), 0), 0, int(blurOffsets.size()) - 1);
     m_disableNormalWindowBlur = readDConfig<bool>(QStringLiteral("disableNormalWindowBlur"), false);
 
     // BlurConfig::blurStrength() comes from kwinrc and can be set out of range
     // from outside, so bound it before it indexes blurStrengthValues.
     const int blurStrength = std::clamp(BlurConfig::blurStrength() - 1, 0, int(blurStrengthValues.size()) - 1);
     m_offset = blurStrengthValues[blurStrength].offset;
-    // Keep the offset inside the range that is safe for the selected number of
-    // downsample passes: beyond it the dual Kawase blur shows blocky or
-    // diagonal artifacts.
-    const OffsetStruct &limits = blurOffsets[m_iterationCount - 1];
+    // Keep the offset inside the range that is safe for the deepest level:
+    // beyond it the dual Kawase blur shows blocky or diagonal artifacts.
+    const OffsetStruct &limits = blurOffsets.back();
     m_offset = std::clamp(m_offset, int(std::ceil(limits.minOffset)), int(limits.maxOffset));
     m_expandSize = limits.expandSize;
     m_noiseStrength = BlurConfig::noiseStrength();
@@ -800,8 +799,11 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     const QRect deviceBackgroundRect = scaledRect(backgroundRect, effects->renderTargetScale()).toRect();
     const auto opacity = w->opacity() * data.opacity();
 
-    if (renderInfo.framebuffers.size() != static_cast<std::vector<std::unique_ptr<GLFramebuffer>>::size_type>(m_iterationCount + 1)
-     || renderInfo.textures[0]->size() != backgroundRect.size()
+    const int passCount = int(blurOffsets.size()) - m_downsampleStartLevel;
+    const int levelScale = 1 << m_downsampleStartLevel;
+
+    if (renderInfo.framebuffers.size() != static_cast<std::vector<std::unique_ptr<GLFramebuffer>>::size_type>(passCount + 1)
+     || renderInfo.textures[0]->size() != (backgroundRect.size() / levelScale).expandedTo(QSize(1, 1))
      || renderInfo.textures[0]->internalFormat() != textureFormat)
     {
         renderInfo.framebuffers.clear();
@@ -810,12 +812,8 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         renderInfo.upTextures.clear();
         renderInfo.cache.valid = false;
 
-        for (size_t i = 0; i <= static_cast<size_t>(m_iterationCount); ++i) {
-            QSize textureSize = backgroundRect.size() / (1 << i);
-            // Avoid creating textures with size 0
-            if (textureSize.isEmpty()) {
-                continue;
-            }
+        for (size_t i = 0; i <= static_cast<size_t>(passCount); ++i) {
+            QSize textureSize = (backgroundRect.size() / (levelScale << i)).expandedTo(QSize(1, 1));
             auto texture = std::make_unique<GLTexture>(textureFormat, textureSize);
             if (!texture) {
                 qCWarning(KWIN_BLUR) << "Failed to allocate an offscreen texture";
@@ -878,7 +876,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         for (const QRect &dirtyRect : captureRegion) {
             renderInfo.framebuffers[0]->blitFromFramebuffer(
                     effects->mapToRenderTarget(QRectF(dirtyRect)).toRect(),
-                    dirtyRect.translated(-backgroundRect.topLeft()));
+                    scaledRect(QRectF(dirtyRect.translated(-backgroundRect.topLeft())), 1.0 / levelScale).toAlignedRect());
         }
     }
 
