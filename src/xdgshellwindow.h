@@ -275,6 +275,7 @@ private:
     bool m_isFullScreen = false;
     bool m_isRequestedFullScreen = false;
     bool m_isInitialized = false;
+    bool m_checkInitialOversized = false;
     bool m_userNoBorder = false;
     bool m_isTransient = false;
     bool m_isSendT = false;

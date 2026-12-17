@@ -1230,6 +1230,17 @@ void XdgToplevelWindow::handleRolePrecommit()
 
 void XdgToplevelWindow::handleRoleCommit()
 {
+    if (m_checkInitialOversized) {
+        m_checkInitialOversized = false;
+        if (isMaximizable() && requestedMaximizeMode() == MaximizeRestore && !isRequestedFullScreen()) {
+            const QRectF area = workspace()->clientArea(PlacementArea, this, workspace()->activeOutput());
+            const QSizeF size = moveResizeGeometry().size();
+            if (size.width() > area.width() || size.height() > area.height()) {
+                maximize(MaximizeFull);
+            }
+        }
+    }
+
     auto configureEvent = static_cast<XdgToplevelConfigure *>(lastAcknowledgedConfigure());
     if (configureEvent) {
         handleStatesAcknowledged(configureEvent->states);
@@ -1773,6 +1784,7 @@ void XdgToplevelWindow::initialize()
     if (isRequestedFullScreen()) {
         needsPlacement = false;
     }
+    m_checkInitialOversized = needsPlacement && isMaximizable() && requestedMaximizeMode() == MaximizeRestore;
     if (needsPlacement) {
         const QRectF area = workspace()->clientArea(PlacementArea, this, workspace()->activeOutput());
         workspace()->placement()->place(this, area);
