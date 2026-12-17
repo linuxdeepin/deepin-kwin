@@ -1,3 +1,11 @@
+kwin (4:6.1.70) unstable; urgency=medium
+
+  * fix(x11): avoid invalid resize when frame extents change
+  * fix: Track selection lifetime during verification
+  * build: gate qt6-wayland-dev-tools dependency on Qt 6.12 tools package
+
+ -- lijunjie <lijunjie@uniontech.com>  Thu, 17 Dec 2026 15:29:19 +0800
+
 kwin (4:6.1.69) unstable; urgency=medium
 
   * fix: restore and center titlebar application icons
