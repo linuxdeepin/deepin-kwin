@@ -40,6 +40,11 @@
 
 Q_LOGGING_CATEGORY(KWIN_BLUR, "kwin_effect_blur", QtWarningMsg)
 
+// Number of steps of the BlurStrength setting in kwinrc.
+static constexpr int kBlurStrengthSteps = 15;
+// Number of levels the blur pyramid can reach; must match the rows filled in blurOffsets().
+static constexpr int kBlurMaxPasses = 4;
+
 static void ensureResources()
 {
     // Must initialize resources manually because the effect is a static lib.
@@ -124,7 +129,7 @@ BlurEffect::BlurEffect()
         m_noisePass.texStartPosLocation = m_noisePass.shader->uniformLocation("texStartPos");
     }
 
-    initBlurStrengthValues();
+    initBlurOffsets();
     reconfigure(ReconfigureAll);
 
     if (effects->xcbConnection()) {
@@ -192,14 +197,8 @@ BlurEffect::~BlurEffect()
     }
 }
 
-void BlurEffect::initBlurStrengthValues()
+void BlurEffect::initBlurOffsets()
 {
-    // This function creates an array of blur strength values that are evenly distributed
-
-    // The range of the slider on the blur settings UI
-    int numOfBlurSteps = 15;
-    int remainingSteps = numOfBlurSteps;
-
     /*
      * Explanation for these numbers:
      *
@@ -226,36 +225,14 @@ void BlurEffect::initBlurStrengthValues()
     blurOffsets.append({3.0, 8.0, 150}); // Down sample size / 16
     // blurOffsets.append({5.0, 10.0, 400}); // Down sample size / 32
     // blurOffsets.append({7.0, ?.0});       // Down sample size / 64
-
-    float offsetSum = 0;
-
-    for (int i = 0; i < blurOffsets.size(); i++) {
-        offsetSum += blurOffsets[i].maxOffset - blurOffsets[i].minOffset;
-    }
-
-    for (int i = 0; i < blurOffsets.size(); i++) {
-        int iterationNumber = std::ceil((blurOffsets[i].maxOffset - blurOffsets[i].minOffset) / offsetSum * numOfBlurSteps);
-        remainingSteps -= iterationNumber;
-
-        if (remainingSteps < 0) {
-            iterationNumber += remainingSteps;
-        }
-
-        float offsetDifference = blurOffsets[i].maxOffset - blurOffsets[i].minOffset;
-
-        for (int j = 1; j <= iterationNumber; j++) {
-            // {iteration, offset}
-            blurStrengthValues.append({i + 1, blurOffsets[i].minOffset + (offsetDifference / iterationNumber) * j});
-        }
-    }
 }
 
 void BlurEffect::reconfigure([[maybe_unused]] ReconfigureFlags flags)
 {
-    // initBlurStrengthValues() is what fills these; a caller that runs before
+    // initBlurOffsets() is what fills blurOffsets; a caller that runs before
     // it (a DConfig signal after a failed shader load, or a reconfigure from
-    // the effect framework) must not index empty tables.
-    if (blurStrengthValues.isEmpty() || blurOffsets.isEmpty()) {
+    // the effect framework) must not index an empty table.
+    if (blurOffsets.isEmpty()) {
         return;
     }
 
@@ -263,18 +240,23 @@ void BlurEffect::reconfigure([[maybe_unused]] ReconfigureFlags flags)
 
     // The downsample count comes from DConfig so a low-end machine can lower
     // it without a restart; the offset and noise level still come from KConfig.
-    m_iterationCount = std::clamp(readDConfig<int>(QStringLiteral("iterationCount"), 4), 1, 4);
+    // iterationCount counts the downsample passes that are kept; the pyramid
+    // always ends at the deepest level, so a lower count starts from a smaller
+    // copy of the background instead of dropping the deepest levels.
+    m_iterationCount = std::clamp(readDConfig<int>(QStringLiteral("iterationCount"), kBlurMaxPasses), 1, kBlurMaxPasses);
     m_disableNormalWindowBlur = readDConfig<bool>(QStringLiteral("disableNormalWindowBlur"), false);
 
     // BlurConfig::blurStrength() comes from kwinrc and can be set out of range
-    // from outside, so bound it before it indexes blurStrengthValues.
-    const int blurStrength = std::clamp(BlurConfig::blurStrength() - 1, 0, int(blurStrengthValues.size()) - 1);
-    m_offset = blurStrengthValues[blurStrength].offset;
-    // Keep the offset inside the range that is safe for the selected number of
-    // downsample passes: beyond it the dual Kawase blur shows blocky or
-    // diagonal artifacts.
-    const OffsetStruct &limits = blurOffsets[m_iterationCount - 1];
-    m_offset = std::clamp(m_offset, int(std::ceil(limits.minOffset)), int(limits.maxOffset));
+    // from outside, so bound it before it is used as the slider position.
+    const int blurStrength = std::clamp(BlurConfig::blurStrength() - 1, 0, kBlurStrengthSteps - 1);
+    // The slider no longer selects the number of passes: that comes from
+    // DConfig. Every pass count ends at the deepest level of the pyramid, so
+    // the offset range is the one calibrated for that level. Beyond it the dual
+    // Kawase blur shows blocky or diagonal artifacts.
+    const OffsetStruct &limits = blurOffsets[kBlurMaxPasses - 1];
+    const float offsetProgress = float(blurStrength) / float(kBlurStrengthSteps - 1);
+    m_offset = std::clamp(int(limits.minOffset + offsetProgress * (limits.maxOffset - limits.minOffset)),
+                          int(std::ceil(limits.minOffset)), int(limits.maxOffset));
     m_expandSize = limits.expandSize;
     m_noiseStrength = BlurConfig::noiseStrength();
 
@@ -800,10 +782,24 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     const QRect deviceBackgroundRect = scaledRect(backgroundRect, effects->renderTargetScale()).toRect();
     const auto opacity = w->opacity() * data.opacity();
 
-    if (renderInfo.framebuffers.size() != static_cast<std::vector<std::unique_ptr<GLFramebuffer>>::size_type>(m_iterationCount + 1)
-     || renderInfo.textures[0]->size() != backgroundRect.size()
-     || renderInfo.textures[0]->internalFormat() != textureFormat)
-    {
+    // The pyramid always ends at the deepest level, so a lower iterationCount
+    // starts from a smaller copy of the background and skips the most
+    // expensive passes.
+    const int startShift = kBlurMaxPasses - m_iterationCount;
+    const int levelScale = 1 << startShift;
+    // Clamp to 1x1 so the pyramid always has exactly m_iterationCount + 1
+    // levels: the downsample, upsample and on-screen passes rely on that count.
+    const auto levelSize = [&](size_t level) {
+        return (backgroundRect.size() / (levelScale << level)).expandedTo(QSize(1, 1));
+    };
+    const QSize baseTextureSize = levelSize(0);
+    bool reallocate = renderInfo.framebuffers.size() != static_cast<std::vector<std::unique_ptr<GLFramebuffer>>::size_type>(m_iterationCount + 1)
+        || renderInfo.textures[0]->internalFormat() != textureFormat;
+    for (size_t i = 0; !reallocate && i <= static_cast<size_t>(m_iterationCount); ++i) {
+        reallocate = renderInfo.textures[i]->size() != levelSize(i);
+    }
+
+    if (reallocate) {
         renderInfo.framebuffers.clear();
         renderInfo.textures.clear();
         renderInfo.upFramebuffers.clear();
@@ -811,11 +807,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         renderInfo.cache.valid = false;
 
         for (size_t i = 0; i <= static_cast<size_t>(m_iterationCount); ++i) {
-            QSize textureSize = backgroundRect.size() / (1 << i);
-            // Avoid creating textures with size 0
-            if (textureSize.isEmpty()) {
-                continue;
-            }
+            const QSize textureSize = levelSize(i);
             auto texture = std::make_unique<GLTexture>(textureFormat, textureSize);
             if (!texture) {
                 qCWarning(KWIN_BLUR) << "Failed to allocate an offscreen texture";
@@ -876,9 +868,17 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
 
     if (!hit) {
         for (const QRect &dirtyRect : captureRegion) {
+            // Never pass an empty destination to blitFromFramebuffer: it treats a
+            // null rect as "the whole texture" and would stretch the source over it.
+            const QRect destination = scaledRect(QRectF(dirtyRect.translated(-backgroundRect.topLeft())), 1.0 / levelScale)
+                .toAlignedRect()
+                .intersected(QRect(QPoint(0, 0), baseTextureSize));
+            if (destination.isEmpty()) {
+                continue;
+            }
             renderInfo.framebuffers[0]->blitFromFramebuffer(
                     effects->mapToRenderTarget(QRectF(dirtyRect)).toRect(),
-                    dirtyRect.translated(-backgroundRect.topLeft()));
+                    destination);
         }
     }
 
