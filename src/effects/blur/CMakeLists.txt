@@ -3,6 +3,7 @@
 
 set(blur_SOURCES
     blur.cpp
+    blurtilecache.cpp
     blur.qrc
     main.cpp
 )

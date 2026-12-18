@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "blurtilecache.h"
 #include "libkwineffects/kwineffects.h"
 #include "libkwineffects/kwinglutils.h"
 
@@ -26,15 +27,9 @@ namespace KWin
 
 class BackgroundEffectItem;
 
-struct BlurCacheState
+struct BlurOutputTiles
 {
-    bool valid = false;
-    QRegion blurShape;
-    qreal scale = 1.0;
-    // The capture holds the window itself while it is almost opaque.
-    qreal opacity = 1.0;
-    // X11 shares the render target between outputs.
-    EffectScreen *output = nullptr;
+    std::unordered_map<EffectWindow *, BlurTileCache> layers;
 };
 
 struct BlurRenderData
@@ -46,7 +41,6 @@ struct BlurRenderData
     // The upsample pass overwrites its inputs, so it writes into these instead.
     std::vector<std::unique_ptr<GLTexture>> upTextures;
     std::vector<std::unique_ptr<GLFramebuffer>> upFramebuffers;
-    BlurCacheState cache;
 };
 
 struct BlurEffectData
@@ -59,6 +53,10 @@ struct BlurEffectData
 
     QRegion ownDamage;
     QRegion belowDamage;
+    // Tile allocations reused by frames that must not read or update the cache.
+    BlurTileCache transientLayer;
+    QRegion lastShape;
+    bool genericPaint = false;
     bool transformed = false;
 
     /// Keep ordinary and protected background caches separate for each screen.
@@ -166,6 +164,7 @@ private:
     EffectScreen *m_currentScreen = nullptr;
     EffectScreen *m_currentOutput = nullptr;
     QRegion m_frameDamage;
+    bool m_genericPaint = false;
     EffectWindowList m_stackingOrder;
 
     int m_iterationCount; // number of times the texture will be downsized to half size
@@ -194,6 +193,10 @@ private:
 
     QMap<EffectWindow *, QMetaObject::Connection> windowBlurChangedConnections;
     std::unordered_map<EffectWindow *, BlurEffectData> m_windows;
+    /// Layers stay until the window loses its blur, is deleted, its output goes away or the cache is cleared.
+    std::unordered_map<EffectScreen *, BlurOutputTiles> m_tileOutputs;
+    bool m_tileCacheEnabled = true;
+    qint64 m_tileTimeoutMs;
 
     static KWaylandServer::BlurManagerInterface *s_blurManager;
     static QTimer *s_blurManagerRemoveTimer;
