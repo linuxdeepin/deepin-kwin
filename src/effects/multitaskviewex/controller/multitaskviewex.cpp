@@ -203,6 +203,9 @@ void MultitaskViewExEffect::requestExit()
     if (m_exitRequested) {
         return;
     }
+    if (m_selectedWindow && effects->stackingOrder().contains(m_selectedWindow)) {
+        effects->activateWindow(m_selectedWindow);
+    }
     m_exitRequested = true;
     publishMultitaskState(false);
     m_dockPressButton = Qt::NoButton;
@@ -226,6 +229,7 @@ void MultitaskViewExEffect::toggle()
     }
     if (m_exitRequested) {
         m_exitRequested = false;
+        m_selectedWindow = nullptr;
         clearElevatedWindow();
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
             owned->scene->setEntered(true);
@@ -744,23 +748,9 @@ void MultitaskViewExEffect::postPaintScreen()
         return true;
     }();
     if (m_running && m_exitRequested && exitFinished) {
-        EffectWindow *toActivate = m_selectedWindow;
         clearElevatedWindow();
         setRunning(false);
         relayDockClick();
-        if (toActivate && effects->stackingOrder().contains(toActivate)) {
-            QTimer::singleShot(0, this, [this, toActivate] {
-                if (!effects->stackingOrder().contains(toActivate)) {
-                    return;
-                }
-                if (auto *impl = static_cast<EffectWindowImpl *>(toActivate)) {
-                    if (Window *win = impl->window()) {
-                        win->setActive(true);
-                    }
-                }
-                effects->activateWindow(toActivate);
-            });
-        }
         effects->postPaintScreen();
         return;
     }
