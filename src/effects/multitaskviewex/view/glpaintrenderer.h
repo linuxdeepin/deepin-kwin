@@ -118,6 +118,8 @@ private:
 
     std::unique_ptr<GLShader> m_texShader;
     std::unique_ptr<GLShader> m_colorShader;
+    std::unique_ptr<GLShader> m_plainTexShader;
+    std::unique_ptr<GLShader> m_plainColorShader;
     std::unique_ptr<GLVertexBuffer> m_quad;
     bool m_initialized = false;
 };
