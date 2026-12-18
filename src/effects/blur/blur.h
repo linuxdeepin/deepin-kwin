@@ -168,7 +168,7 @@ private:
     QRegion m_frameDamage;
     EffectWindowList m_stackingOrder;
 
-    int m_iterationCount; // number of times the texture will be downsized to half size
+    int m_downsampleStartLevel; // level where the downsample pyramid starts
     int m_offset;
     int m_expandSize;
     int m_noiseStrength;

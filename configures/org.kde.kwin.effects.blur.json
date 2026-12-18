@@ -2,14 +2,14 @@
     "magic": "dsg.config.meta",
     "version": "1.0",
     "contents": {
-        "iterationCount": {
-            "value": 4,
+        "downsampleStartLevel": {
+            "value": 0,
             "serial": 0,
             "flags": [],
-            "name": "Downsample passes",
-            "name[zh_CN]": "降采样次数",
-            "description": "Number of downsample passes (1-4). Lower values mean faster but lower quality blur.",
-            "description[zh_CN]": "降采样次数（1-4）。值越低速度越快但模糊质量越低。",
+            "name": "Downsample start level",
+            "name[zh_CN]": "降采样起始层",
+            "description": "Level the blur pyramid starts at (0-3). Higher values skip more expensive passes: faster but blur less.",
+            "description[zh_CN]": "模糊金字塔的起始层（0-3）。值越大跳过的昂贵步骤越多，速度越快但模糊越弱。",
             "permissions": "readwrite",
             "visibility": "public"
         },
