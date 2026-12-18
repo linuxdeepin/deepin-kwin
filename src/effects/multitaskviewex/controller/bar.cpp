@@ -165,10 +165,12 @@ void MultitaskViewExEffect::applyBarOrder(ScreenView &view)
 
 void MultitaskViewExEffect::addDesktop()
 {
-    if (!m_workspaces->addDesktop(m_wallpaperForMonitor, m_config->maxWorkspaces())) {
+    fillMissingAddPresets();
+    const bool added = m_workspaces->addDesktop(m_addWallpapers, m_config->maxWorkspaces());
+    clearAddPresets();
+    if (!added) {
         return;
     }
-    m_wallpaperForMonitor.clear();
     slideToDesktop(int(workspaces()->count()));
 }
 

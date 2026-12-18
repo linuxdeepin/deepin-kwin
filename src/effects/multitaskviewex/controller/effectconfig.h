@@ -7,6 +7,7 @@
 #pragma once
 
 #include "model/motionoptions.h"
+#include "model/wallpaperdata.h"
 
 #include <QDBusObjectPath>
 #include <QObject>
@@ -79,6 +80,15 @@ public:
     }
 
     /**
+     * @brief Returns the wallpaper policy for newly created workspaces.
+     * @return The current wallpaper policy.
+     */
+    WallpaperPolicy wallpaperPolicy() const
+    {
+        return m_wallpaperPolicy;
+    }
+
+    /**
      * @brief Returns the maximum number of workspaces the view allows.
      * @return The workspace limit.
      */
@@ -118,6 +128,7 @@ private:
     bool m_windowTitleHintAlwaysVisible = false;
     bool m_windowOrderByFirstOpened = false;
     bool m_showWindowIcon = false;
+    WallpaperPolicy m_wallpaperPolicy = WallpaperPolicy::Fixed;
     int m_maxWorkspaces = kDefaultMaxWorkspaces;
     MotionOptions m_motion;
 };

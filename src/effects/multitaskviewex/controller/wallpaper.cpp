@@ -7,7 +7,6 @@
 #include "data/wallpaperprovider.h"
 #include "data/workspacebarmetrics.h"
 #include "data/workspacemodel.h"
-#include "effectconfig.h"
 #include "helpers.h"
 #include "multitaskviewex.h"
 #include "view/backgroundcontrol.h"
@@ -22,6 +21,7 @@
 #include <QLoggingCategory>
 #include <QSet>
 #include <QSizeF>
+#include <QStringList>
 
 namespace KWin
 {
@@ -83,10 +83,10 @@ void MultitaskViewExEffect::prewarmTextures()
         }
     }
     if (m_running) {
-        for (const QString &preview : m_wallpaperForMonitor) {
-            const QString previewPath = toRealPath(preview);
-            if (!previewPath.isEmpty() && !clears.contains(previewPath)) {
-                clears.append(previewPath);
+        for (const QString &preset : m_addWallpapers) {
+            const QString presetPath = toRealPath(preset);
+            if (!presetPath.isEmpty() && !clears.contains(presetPath)) {
+                clears.append(presetPath);
             }
         }
     }
