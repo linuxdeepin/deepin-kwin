@@ -318,6 +318,7 @@ void MultitaskViewExEffect::setRunning(bool run)
     }
     m_running = run;
     m_ghostView = nullptr;
+    m_opaqueBackground = false;
     // Start the repaint clock here rather than in prePaintScreen: on an idle desktop no frame is
     // being painted at all, so a request made from inside the paint pass would never be reached.
     if (run) {
@@ -453,14 +454,14 @@ void MultitaskViewExEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono
     data.mask |= Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
     data.mask |= Effect::PAINT_SCREEN_BACKGROUND_FIRST;
     const auto &views = m_views.all();
-    bool opaqueBackground = !views.empty() && !m_exitRequested;
+    m_opaqueBackground = !views.empty() && !m_exitRequested;
     for (const std::unique_ptr<ScreenView> &owned : views) {
         if (!owned->scene->entered() || owned->scene->enterAnimRunning()) {
-            opaqueBackground = false;
+            m_opaqueBackground = false;
             break;
         }
     }
-    if (opaqueBackground) {
+    if (m_opaqueBackground) {
         data.mask |= Effect::PAINT_SCREEN_NO_BACKGROUND;
     }
     const EffectWindowList stacking = effects->stackingOrder();
@@ -643,9 +644,11 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
     const KWinWindowPainter painter(mask, region, data);
     GLPaintContext ctx(&painter);
 
-    for (EffectWindow *w : effects->stackingOrder()) {
-        if (windowLayerOf(w->isDesktop(), w->isDock(), w->isNotification(), w->isOutline()) == WindowLayer::Desktop) {
-            painter.paintWindow(w, w->frameGeometry(), w->frameGeometry(), 1.0);
+    if (!m_opaqueBackground) {
+        for (EffectWindow *w : effects->stackingOrder()) {
+            if (windowLayerOf(w->isDesktop(), w->isDock(), w->isNotification(), w->isOutline()) == WindowLayer::Desktop) {
+                painter.paintWindow(w, w->frameGeometry(), w->frameGeometry(), 1.0);
+            }
         }
     }
     for (SceneLayer layer : sceneLayerOrder()) {

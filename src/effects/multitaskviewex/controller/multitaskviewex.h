@@ -276,6 +276,7 @@ private:
     SessionLifecycle m_session;
     bool m_consumeBackgroundPass = false;
     bool m_exitRequested = false;
+    bool m_opaqueBackground = false;
     bool m_multitaskStatePublished = false;
     bool m_inSlideTransition = false;
     EffectWindow *m_selectedWindow = nullptr;
