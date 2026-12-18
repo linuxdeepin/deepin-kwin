@@ -82,9 +82,13 @@ void MultitaskViewExEffect::prewarmTextures()
             }
         }
     }
-    const QString previewPath = toRealPath(m_newWorkspaceWallpaper);
-    if (m_running && !previewPath.isEmpty() && !clears.contains(previewPath)) {
-        clears.append(previewPath);
+    if (m_running) {
+        for (const QString &preview : m_wallpaperForMonitor) {
+            const QString previewPath = toRealPath(preview);
+            if (!previewPath.isEmpty() && !clears.contains(previewPath)) {
+                clears.append(previewPath);
+            }
+        }
     }
     // The decode sizes come from the screens, not from the views: warm-up runs when
     // the effect is created, before any view knows its geometry, and a view only

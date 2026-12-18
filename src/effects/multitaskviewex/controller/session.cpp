@@ -163,17 +163,22 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
     connect(view.scene->workspaceBar(), &WorkspaceBarControl::addClicked, view.scene.get(), [this, &view]() {
         m_pendingCommitPreview = true;
         addDesktop();
+        const QString monitor = view.model.screen()->name();
         if (showAddButton(workspaces()->count(), m_config->maxWorkspaces())) {
             QString uri = m_wallpapers->randomUnusedPath();
             if (uri.isEmpty()) {
-                uri = m_wallpapers->clearPath(workspaces()->currentNumber(), effects->activeScreen());
+                uri = m_wallpapers->clearPath(workspaces()->currentNumber(), view.model.screen());
             }
-            m_newWorkspaceWallpaper = uri;
-            if (m_imgProvider && !uri.isEmpty()) {
-                m_imgProvider->predecode({uri}, barThumbSizeFor(view.model.layout().fullRect.size()));
+            if (uri.isEmpty()) {
+                m_wallpaperForMonitor.remove(monitor);
+            } else {
+                m_wallpaperForMonitor.insert(monitor, uri);
+                if (m_imgProvider) {
+                    m_imgProvider->predecode({uri}, barThumbSizeFor(view.model.layout().fullRect.size()));
+                }
             }
         } else {
-            m_newWorkspaceWallpaper.clear();
+            m_wallpaperForMonitor.clear();
             view.model.setBarPreview(false, QString());
         }
         effects->addRepaintFull();
@@ -193,9 +198,14 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             if (uri.isEmpty()) {
                 uri = m_wallpapers->clearPath(workspaces()->currentNumber(), view.model.screen());
             }
-            m_newWorkspaceWallpaper = uri;
-            if (m_imgProvider && !uri.isEmpty()) {
-                m_imgProvider->predecode({uri}, barThumbSizeFor(view.model.layout().fullRect.size()));
+            const QString monitor = view.model.screen()->name();
+            if (uri.isEmpty()) {
+                m_wallpaperForMonitor.remove(monitor);
+            } else {
+                m_wallpaperForMonitor.insert(monitor, uri);
+                if (m_imgProvider) {
+                    m_imgProvider->predecode({uri}, barThumbSizeFor(view.model.layout().fullRect.size()));
+                }
             }
             view.model.setBarPreview(true, uri);
         } else {
