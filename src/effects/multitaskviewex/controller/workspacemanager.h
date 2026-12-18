@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QVector>
@@ -73,11 +74,11 @@ public:
 
     /**
      * @brief Creates a workspace on the desktop manager.
-     * @param previewUri Wallpaper selected in the add-preview, or an empty string.
+     * @param wallpapersByMonitor Final wallpaper path for each monitor, keyed by monitor name.
      * @param maxWorkspaces Maximum number of workspaces allowed.
      * @return True when a desktop was created.
      */
-    bool addDesktop(const QString &previewUri, int maxWorkspaces);
+    bool addDesktop(const QHash<QString, QString> &wallpapersByMonitor, int maxWorkspaces);
 
     /**
      * @brief Removes a workspace.

@@ -7,7 +7,6 @@
 #include "data/wallpaperprovider.h"
 #include "data/workspacebarmetrics.h"
 #include "data/workspacemodel.h"
-#include "effectconfig.h"
 #include "helpers.h"
 #include "multitaskviewex.h"
 #include "view/backgroundcontrol.h"
@@ -22,6 +21,7 @@
 #include <QLoggingCategory>
 #include <QSet>
 #include <QSizeF>
+#include <QStringList>
 
 namespace KWin
 {
@@ -82,9 +82,13 @@ void MultitaskViewExEffect::prewarmTextures()
             }
         }
     }
-    const QString previewPath = toRealPath(m_newWorkspaceWallpaper);
-    if (m_running && !previewPath.isEmpty() && !clears.contains(previewPath)) {
-        clears.append(previewPath);
+    if (m_running) {
+        for (const QString &preset : m_addWallpapers) {
+            const QString presetPath = toRealPath(preset);
+            if (!presetPath.isEmpty() && !clears.contains(presetPath)) {
+                clears.append(presetPath);
+            }
+        }
     }
     // The decode sizes come from the screens, not from the views: warm-up runs when
     // the effect is created, before any view knows its geometry, and a view only

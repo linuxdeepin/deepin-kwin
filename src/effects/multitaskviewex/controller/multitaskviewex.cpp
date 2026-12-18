@@ -104,6 +104,7 @@ MultitaskViewExEffect::MultitaskViewExEffect()
     m_config = new EffectConfig(this);
     m_config->init();
     m_config->reload();
+    m_lastWallpaperPolicy = m_config->wallpaperPolicy();
     connect(m_config, &EffectConfig::changed, this, &MultitaskViewExEffect::applyConfigToViews);
 
     m_wallpapers = new WallpaperManager(this);
@@ -314,6 +315,7 @@ void MultitaskViewExEffect::setRunning(bool run)
     }
     m_running = run;
     m_ghostView = nullptr;
+    m_opaqueBackground = false;
     // Start the repaint clock here rather than in prePaintScreen: on an idle desktop no frame is
     // being painted at all, so a request made from inside the paint pass would never be reached.
     if (run) {
@@ -330,7 +332,7 @@ void MultitaskViewExEffect::setRunning(bool run)
         m_captureInputSuspended = false;
         syncViews();
         m_exitRequested = false;
-        m_newWorkspaceWallpaper.clear();
+        clearAddPresets();
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
             owned->scene->resetSession();
         }
@@ -449,14 +451,14 @@ void MultitaskViewExEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono
     data.mask |= Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
     data.mask |= Effect::PAINT_SCREEN_BACKGROUND_FIRST;
     const auto &views = m_views.all();
-    bool opaqueBackground = !views.empty() && !m_exitRequested;
+    m_opaqueBackground = !views.empty() && !m_exitRequested;
     for (const std::unique_ptr<ScreenView> &owned : views) {
         if (!owned->scene->entered() || owned->scene->enterAnimRunning()) {
-            opaqueBackground = false;
+            m_opaqueBackground = false;
             break;
         }
     }
-    if (opaqueBackground) {
+    if (m_opaqueBackground) {
         data.mask |= Effect::PAINT_SCREEN_NO_BACKGROUND;
     }
     const EffectWindowList stacking = effects->stackingOrder();
@@ -639,9 +641,11 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
     const KWinWindowPainter painter(mask, region, data);
     GLPaintContext ctx(&painter);
 
-    for (EffectWindow *w : effects->stackingOrder()) {
-        if (windowLayerOf(w->isDesktop(), w->isDock(), w->isNotification(), w->isOutline()) == WindowLayer::Desktop) {
-            painter.paintWindow(w, w->frameGeometry(), w->frameGeometry(), 1.0);
+    if (!m_opaqueBackground) {
+        for (EffectWindow *w : effects->stackingOrder()) {
+            if (windowLayerOf(w->isDesktop(), w->isDock(), w->isNotification(), w->isOutline()) == WindowLayer::Desktop) {
+                painter.paintWindow(w, w->frameGeometry(), w->frameGeometry(), 1.0);
+            }
         }
     }
     for (SceneLayer layer : sceneLayerOrder()) {
@@ -716,12 +720,14 @@ void MultitaskViewExEffect::postPaintScreen()
             }
             effects->addRepaintFull();
         }
-        if (m_running) {
-            if (shouldRestoreAddPreview(owned->scene->workspaceBar()->addHovered(), cursorView == owned.get(),
+        if (m_running
+            && shouldRestoreAddPreview(owned->scene->workspaceBar()->addHovered(), cursorView == owned.get(),
                                         owned->model.barPreviewActive(),
                                         showAddButton(owned->model.barItems().size(), owned->model.maxWorkspaces()),
                                         !owned->scene->barLayer().animating())) {
-                owned->model.setBarPreview(true, m_newWorkspaceWallpaper);
+            const QString preview = addPreviewFor(owned->model.screen());
+            if (!preview.isEmpty()) {
+                owned->model.setBarPreview(true, preview);
                 effects->addRepaintFull();
             }
         }
@@ -1174,6 +1180,15 @@ void MultitaskViewExEffect::reconfigure(ReconfigureFlags flags)
 
 void MultitaskViewExEffect::applyConfigToViews()
 {
+    const WallpaperPolicy policy = m_config->wallpaperPolicy();
+    const bool wallpaperPolicyChanged = policy != m_lastWallpaperPolicy;
+    if (wallpaperPolicyChanged) {
+        m_lastWallpaperPolicy = policy;
+        clearAddPresets();
+        for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+            owned->model.setBarPreview(false, QString());
+        }
+    }
     QHash<ScreenView *, EffectWindow *> hoveredWindows;
     if (m_running) {
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
@@ -1195,6 +1210,13 @@ void MultitaskViewExEffect::applyConfigToViews()
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
             setHoverWindow(*owned, hoveredWindows.value(owned.get()));
             owned->scene->syncWindowLayer();
+        }
+        if (wallpaperPolicyChanged) {
+            for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+                if (owned->scene->workspaceBar()->addHovered()) {
+                    updateAddPreview(*owned, true);
+                }
+            }
         }
         effects->addRepaintFull();
     }
