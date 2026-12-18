@@ -101,7 +101,7 @@ void WorkspaceManager::switchToDesktop(const QString &desktopId)
     }
 }
 
-bool WorkspaceManager::addDesktop(const QString &previewUri, int maxWorkspaces)
+bool WorkspaceManager::addDesktop(const QHash<QString, QString> &previewByMonitor, int maxWorkspaces)
 {
     auto *vds = VirtualDesktopManager::self();
     if (!vds || !m_model) {
@@ -111,26 +111,34 @@ bool WorkspaceManager::addDesktop(const QString &previewUri, int maxWorkspaces)
         return false;
     }
     const int currentNum = vds->currentDesktop() ? int(vds->currentDesktop()->x11DesktopNumber()) : 1;
+    QHash<QString, QString> selectedByMonitor;
+    if (m_wallpapers) {
+        for (EffectScreen *s : effects->screens()) {
+            const QString monitor = s->name();
+            QString selected = previewByMonitor.value(monitor);
+            if (selected.isEmpty() || m_wallpapers->isWallpaperInUse(selected)) {
+                selected = m_wallpapers->randomUnusedPath();
+            }
+            const QString fallback = m_wallpapers->clearPath(currentNum, s);
+            const QString uri = pickNewWorkspaceWallpaper(selected, fallback);
+            if (!uri.isEmpty()) {
+                selectedByMonitor.insert(monitor, uri);
+            }
+        }
+    }
     {
         m_inOwnMutation = true;
         VirtualDesktop *nd = vds->createVirtualDesktop(addDesktopPosition(vds->count()));
         m_inOwnMutation = false;
         if (nd) {
             const int newNum = int(nd->x11DesktopNumber());
-            if (m_wallpapers) {
-                for (EffectScreen *s : effects->screens()) {
-                    const QString fallback = m_wallpapers->clearPath(currentNum, s);
-                    const QString uri = pickNewWorkspaceWallpaper(previewUri, fallback);
-                    if (uri.isEmpty()) {
-                        continue;
-                    }
-                    m_wallpapers->setWorkspaceBackground(newNum, s->name(), uri);
-                }
+            for (auto it = selectedByMonitor.constBegin(); it != selectedByMonitor.constEnd(); ++it) {
+                m_wallpapers->setWorkspaceBackground(newNum, it.key(), it.value());
             }
             refresh();
-            qCInfo(KWIN_MTVEX) << "created workspace" << newNum << "preview=" << previewUri
-                               << "source=" << (previewUri.isEmpty() ? "current workspace fallback" : "preview selection")
-                               << "screens written=" << int(effects->screens().size());
+            qCInfo(KWIN_MTVEX) << "created workspace" << newNum
+                               << "preview monitors=" << previewByMonitor.keys()
+                               << "screens written=" << int(selectedByMonitor.size());
             return true;
         }
     }
