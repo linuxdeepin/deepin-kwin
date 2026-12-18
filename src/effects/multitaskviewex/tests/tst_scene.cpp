@@ -154,6 +154,7 @@ private Q_SLOTS:
     void barFadeHandlesSameFrameReversal();
     void dragDeleteSwitchKeepsConsistency();
     void hoverHitIncludesCornerButtons();
+    void hoverHitMatchesScaledButtonsAcrossGap();
     void overlayButtonsSkipRetiring();
     void localCoordsOriginAndBarShiftY();
     void imageResourceCachesBySizeAndReleases();
@@ -1630,6 +1631,36 @@ void TestScene::hoverHitIncludesCornerButtons()
     const QPointF outside(cv.right() + 10, cv.top() - 10);
     QVERIFY(!scene.windowCells()->cellRectAt(0).contains(outside));
     QCOMPARE(scene.windowCells()->cellAt(outside), 0);
+}
+
+void TestScene::hoverHitMatchesScaledButtonsAcrossGap()
+{
+    SceneModel sceneModel;
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    scene.model()->syncScreen(QPointF(0, 0), QSizeF(1920, 1080),
+                              QRectF(0, 0, 1920, 1080), QRectF(0, 0, 1920, 1080), {});
+    scene.model()->setOsScale(1.25);
+    scene.setEntered(true);
+    const QVector<QRectF> cells{QRectF(100, 400, 800, 300), QRectF(920, 400, 800, 300)};
+    const QVector<EffectWindow *> wins{reinterpret_cast<EffectWindow *>(0x6100),
+                                       reinterpret_cast<EffectWindow *>(0x6101)};
+    const QVector<QRectF> sources{QRectF(0, 0, 1600, 900), QRectF(0, 0, 1600, 900)};
+    scene.model()->syncCellItems(cells, 300.0);
+    scene.model()->syncWindows(wins, sources);
+    scene.setGridScrollTarget(0.0);
+    scene.syncWindowLayer();
+    scene.advance(800);
+
+    scene.model()->setHoverCell(-1);
+    QCOMPARE(scene.windowCells()->cellAt(QPointF(72, 410)), 0);
+
+    scene.model()->setHoverCell(0);
+    QCOMPARE(scene.windowCells()->cellAt(QPointF(926, 410)), 0);
+    QCOMPARE(scene.windowCells()->cellAt(QPointF(940, 500)), 1);
+
+    scene.model()->setHoverCell(1);
+    QCOMPARE(scene.windowCells()->cellAt(QPointF(895, 410)), 1);
 }
 
 void TestScene::dragDeleteSwitchKeepsConsistency()

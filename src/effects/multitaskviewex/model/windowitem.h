@@ -47,6 +47,30 @@ inline QRectF buttonIconRect(const QRectF &button, qreal scale = 1.0)
                   icon, icon);
 }
 
+/**
+ * @brief Returns the top button rectangle anchored to a thumbnail's top-left corner.
+ * @param thumbnail Thumbnail rectangle.
+ * @param osScale System scale factor.
+ * @return The top button rectangle.
+ */
+inline QRectF windowTopButtonRect(const QRectF &thumbnail, qreal osScale = 1.0)
+{
+    const qreal side = kButtonSize * osScale;
+    return QRectF(thumbnail.left() - side / 2.0, thumbnail.top() - side / 2.0, side, side);
+}
+
+/**
+ * @brief Returns the close button rectangle anchored to a thumbnail's top-right corner.
+ * @param thumbnail Thumbnail rectangle.
+ * @param osScale System scale factor.
+ * @return The close button rectangle.
+ */
+inline QRectF windowCloseButtonRect(const QRectF &thumbnail, qreal osScale = 1.0)
+{
+    const qreal side = kButtonSize * osScale;
+    return QRectF(thumbnail.right() - side / 2.0, thumbnail.top() - side / 2.0, side, side);
+}
+
 class EffectWindow;
 
 struct WindowItem
