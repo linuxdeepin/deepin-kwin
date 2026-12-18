@@ -259,6 +259,7 @@ private:
     }
 
     QRectF cellRect(int i) const;
+    QRectF nodeRect(int i) const;
     QRectF coverRect(int i) const;
     qreal cellRadius(int i) const;
 

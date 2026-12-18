@@ -168,8 +168,7 @@ struct WindowNode
      */
     QRectF closeButtonRect(qreal s = 1.0) const
     {
-        const QRectF c = rect();
-        return QRectF(c.right() - 24 * s, c.top() - 24 * s, kButtonSize * s, kButtonSize * s);
+        return windowCloseButtonRect(rect(), s);
     }
 
     /**
@@ -179,8 +178,7 @@ struct WindowNode
      */
     QRectF topButtonRect(qreal s = 1.0) const
     {
-        const QRectF c = rect();
-        return QRectF(c.left() - 24 * s, c.top() - 24 * s, kButtonSize * s, kButtonSize * s);
+        return windowTopButtonRect(rect(), s);
     }
 };
 

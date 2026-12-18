@@ -87,6 +87,8 @@ void TestSceneModel::hoverButtonsAnchorAtWindowCorners()
     QCOMPARE(top2.center(), QPointF(100.0, 200.0));
     QCOMPARE(close2.center(), QPointF(900.0, 200.0));
     QCOMPARE(top2.size(), QSizeF(96.0, 96.0));
+    QCOMPARE(top2, windowTopButtonRect(QRectF(100, 200, 800, 600), 2.0));
+    QCOMPARE(close2, windowCloseButtonRect(QRectF(100, 200, 800, 600), 2.0));
     QCOMPARE(buttonIconRect(top2, 2.0).size(), QSizeF(48.0, 48.0));
     QCOMPARE(buttonIconRect(top2, 2.0).center(), top2.center() + QPointF(0.0, 4.0));
     QCOMPARE(buttonIconRect(close2, 2.0).center(), close2.center() + QPointF(0.0, 4.0));
