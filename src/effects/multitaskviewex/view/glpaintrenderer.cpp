@@ -42,8 +42,15 @@ GLPaintRenderer &GLPaintRenderer::ensure()
         ShaderTrait::MapTexture, vs, shaderPath(QStringLiteral("glpaint_tex.frag")));
     m_colorShader = ShaderManager::instance()->generateShaderFromFile(
         ShaderTrait::UniformColor, vs, shaderPath(QStringLiteral("glpaint_color.frag")));
+    m_plainTexShader = ShaderManager::instance()->generateShaderFromFile(
+        ShaderTrait::MapTexture, vs, shaderPath(QStringLiteral("glpaint_tex_plain.frag")));
+    m_plainColorShader = ShaderManager::instance()->generateShaderFromFile(
+        ShaderTrait::UniformColor, vs, shaderPath(QStringLiteral("glpaint_color_plain.frag")));
     if (!m_texShader->isValid() || !m_colorShader->isValid()) {
         qWarning("KwinBlur glpaint shader compilation/linking failed");
+    }
+    if (!m_plainTexShader->isValid() || !m_plainColorShader->isValid()) {
+        qWarning("multitaskviewex glpaint plain shader compilation/linking failed");
     }
 
     struct QuadVertex
@@ -133,7 +140,14 @@ void GLPaintRenderer::drawInternal(GLTexture *texture, const QColor &color,
 {
     ensure();
     const bool textured = texture && !texture->isNull();
-    GLShader *shader = textured ? m_texShader.get() : m_colorShader.get();
+    const float rad = qBound(0.0f, float(radius), float(std::min(rect.width(), rect.height())) / 2);
+    const bool unrounded = rad <= 0.0f && borderWidth <= 0.0;
+    const bool plainTexAvailable = m_plainTexShader && m_plainTexShader->isValid();
+    const bool plainColorAvailable = m_plainColorShader && m_plainColorShader->isValid();
+    const bool usePlain = unrounded && (textured ? plainTexAvailable : plainColorAvailable);
+    GLShader *shader = textured
+        ? (usePlain ? m_plainTexShader.get() : m_texShader.get())
+        : (usePlain ? m_plainColorShader.get() : m_colorShader.get());
     ShaderManager::instance()->pushShader(shader);
 
     QMatrix4x4 m = projection;
@@ -143,11 +157,12 @@ void GLPaintRenderer::drawInternal(GLTexture *texture, const QColor &color,
     shader->setUniform("uSize", QVector2D(float(rect.width()), float(rect.height())));
     shader->setUniform("uSrcRect", QVector4D(float(srcUV.x()), float(srcUV.y()), float(srcUV.width()), float(srcUV.height())));
 
-    shader->setUniform("box", QVector4D(float(rect.width()) / 2, float(rect.height()) / 2, float(rect.width()) / 2, float(rect.height()) / 2));
-    const float rad = qBound(0.0f, float(radius), float(std::min(rect.width(), rect.height())) / 2);
-    shader->setUniform("cornerRadius", QVector4D(rad, rad, rad, rad));
+    if (!usePlain) {
+        shader->setUniform("box", QVector4D(float(rect.width()) / 2, float(rect.height()) / 2, float(rect.width()) / 2, float(rect.height()) / 2));
+        shader->setUniform("cornerRadius", QVector4D(rad, rad, rad, rad));
+        shader->setUniform("borderWidth", float(borderWidth));
+    }
     shader->setUniform("opacity", float(opacity));
-    shader->setUniform("borderWidth", float(borderWidth));
 
     if (textured) {
         glActiveTexture(GL_TEXTURE0);
