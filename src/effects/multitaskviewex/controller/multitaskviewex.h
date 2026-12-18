@@ -266,7 +266,7 @@ private:
     ScreenView *m_dockPressView = nullptr;
 
     ScreenViewSet m_views;
-    QString m_newWorkspaceWallpaper;
+    QHash<QString, QString> m_wallpaperForMonitor;
     bool m_pendingCommitPreview = false;
     qreal m_osScale = 1.0;
 

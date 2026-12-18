@@ -330,7 +330,7 @@ void MultitaskViewExEffect::setRunning(bool run)
         m_captureInputSuspended = false;
         syncViews();
         m_exitRequested = false;
-        m_newWorkspaceWallpaper.clear();
+        m_wallpaperForMonitor.clear();
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
             owned->scene->resetSession();
         }
@@ -717,11 +717,14 @@ void MultitaskViewExEffect::postPaintScreen()
             effects->addRepaintFull();
         }
         if (m_running) {
+            const QString monitor = owned->model.screen()->name();
+            const QString preview = m_wallpaperForMonitor.value(monitor);
             if (shouldRestoreAddPreview(owned->scene->workspaceBar()->addHovered(), cursorView == owned.get(),
                                         owned->model.barPreviewActive(),
                                         showAddButton(owned->model.barItems().size(), owned->model.maxWorkspaces()),
-                                        !owned->scene->barLayer().animating())) {
-                owned->model.setBarPreview(true, m_newWorkspaceWallpaper);
+                                        !owned->scene->barLayer().animating())
+                && !preview.isEmpty()) {
+                owned->model.setBarPreview(true, preview);
                 effects->addRepaintFull();
             }
         }
