@@ -4,7 +4,7 @@ SPDX-PackageSupplier = "UnionTech Software Technology Co., Ltd. <>"
 SPDX-PackageDownloadLocation = "https://github.com/linuxdeepin/deepin-kwin"
 
 [[annotations]]
-path = [".github/**", ".gitlab-ci.yml", ".obs/workflows.yml"]
+path = [".github/**", ".gitlab-ci.yml", ".obs/workflows.yml", ".tx/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "None"
 SPDX-License-Identifier = "CC0-1.0"
