@@ -10,6 +10,7 @@
 #include "windowcellcontrol.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace KWin
 {
@@ -29,23 +30,29 @@ QRectF WindowCellControl::cellRect(int i) const
     return m_cellBase->at(i).translated(slideDx, scroll);
 }
 
-QRectF WindowCellControl::coverRect(int i) const
+QRectF WindowCellControl::nodeRect(int i) const
 {
     if (!m_cellBase || i < 0 || i >= m_cellBase->size()) {
         return QRectF();
     }
-    QRectF basis = cellRect(i);
     const int placeholder = m_model ? m_model->dragPlaceholder() : -1;
     if (m_windowLayer && i != placeholder) {
         const qreal slideDx = m_scene ? m_scene->slideOffsetX() : 0.0;
         for (const WindowNode &n : m_windowLayer->nodes()) {
             if (n.cellIndex == i && !n.retiring) {
-                basis = n.rect().translated(slideDx, 0.0);
-                break;
+                return n.rect().translated(slideDx, 0.0);
             }
         }
     }
-    return coverFor(basis, m_model ? m_model->rowHeight() : 0.0);
+    return cellRect(i);
+}
+
+QRectF WindowCellControl::coverRect(int i) const
+{
+    if (!m_cellBase || i < 0 || i >= m_cellBase->size()) {
+        return QRectF();
+    }
+    return coverFor(nodeRect(i), m_model ? m_model->rowHeight() : 0.0);
 }
 
 qreal WindowCellControl::cellRadius(int i) const
@@ -58,14 +65,41 @@ qreal WindowCellControl::cellRadius(int i) const
 
 int WindowCellControl::cellAt(const QPointF &pos) const
 {
+    const qreal s = m_model ? m_model->osScale() : 1.0;
+    const auto containsButton = [this, s, &pos](int cell) {
+        const QRectF anchor = nodeRect(cell);
+        return windowTopButtonRect(anchor, s).contains(pos)
+            || windowCloseButtonRect(anchor, s).contains(pos);
+    };
+    const int preferred = m_model ? m_model->hoverCell() : -1;
+    if (preferred >= 0 && preferred < cellCount()
+        && (cellRect(preferred).contains(pos) || containsButton(preferred))) {
+        return preferred;
+    }
+
+    int bestCell = -1;
+    qreal bestDistance = std::numeric_limits<qreal>::max();
+    for (int i = 0; i < cellCount(); ++i) {
+        const QRectF anchor = nodeRect(i);
+        const QRectF buttons[] = {windowTopButtonRect(anchor, s),
+                                  windowCloseButtonRect(anchor, s)};
+        for (const QRectF &button : buttons) {
+            if (!button.contains(pos)) {
+                continue;
+            }
+            const QPointF delta = button.center() - pos;
+            const qreal distance = delta.x() * delta.x() + delta.y() * delta.y();
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestCell = i;
+            }
+        }
+    }
+    if (bestCell >= 0) {
+        return bestCell;
+    }
     for (int i = 0; i < cellCount(); ++i) {
         if (cellRect(i).contains(pos)) {
-            return i;
-        }
-        const QRectF cv = coverRect(i);
-        const qreal hb = kButtonSize / 2.0;
-        if (QRectF(cv.left() - hb, cv.top() - hb, kButtonSize, kButtonSize).contains(pos)
-            || QRectF(cv.right() - hb, cv.top() - hb, kButtonSize, kButtonSize).contains(pos)) {
             return i;
         }
     }
