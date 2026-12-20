@@ -10,6 +10,7 @@
 #include "libkwineffects/kwineffects.h"
 #include "libkwineffects/kwinglutils.h"
 
+#include "blurtilecache.h"
 #include <QDBusObjectPath>
 #include <QVector>
 
@@ -26,16 +27,6 @@ namespace KWin
 
 class BackgroundEffectItem;
 
-struct BlurCacheState
-{
-    bool valid = false;
-    QRegion blurShape;
-    qreal scale = 1.0;
-    // The capture holds the window itself while it is almost opaque.
-    qreal opacity = 1.0;
-    // X11 shares the render target between outputs.
-    EffectScreen *output = nullptr;
-};
 
 struct BlurRenderData
 {
@@ -46,7 +37,7 @@ struct BlurRenderData
     // The upsample pass overwrites its inputs, so it writes into these instead.
     std::vector<std::unique_ptr<GLTexture>> upTextures;
     std::vector<std::unique_ptr<GLFramebuffer>> upFramebuffers;
-    BlurCacheState cache;
+    BlurTileCache tiles;
 };
 
 struct BlurEffectData
@@ -59,6 +50,7 @@ struct BlurEffectData
 
     QRegion ownDamage;
     QRegion belowDamage;
+    QRegion lastShape;
     bool transformed = false;
 
     /// Keep ordinary and protected background caches separate for each screen.

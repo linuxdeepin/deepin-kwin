@@ -285,13 +285,6 @@ void BlurEffect::reconfigure([[maybe_unused]] ReconfigureFlags flags)
         }
     }
 
-    for (auto &[window, data] : m_windows) {
-        for (auto &perScreen : data.render) {
-            for (BlurRenderData &slot : perScreen.second) {
-                slot.cache.valid = false;
-            }
-        }
-    }
 
     // Update all windows for the blur to take effect
     effects->addRepaintFull();
@@ -608,16 +601,15 @@ void BlurEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::
     }
     if (it != m_windows.end() && !blurArea.isEmpty()) {
         const int slot = effects->captureFrameGeneration() ? 1 : 0;
-        BlurCacheState &cache = it->second.render[m_currentScreen][slot].cache;
         const QRegion touched = (data.paint | m_frameDamage) & blurShape;
         if (!touched.isEmpty()) {
             data.paint |= blurCacheExpand(touched, m_expandSize) & blurShape;
         }
-        if (cache.valid) {
-            data.paint |= cache.blurShape - blurShape;
-        }
+        data.paint |= it->second.lastShape - blurShape;
+        it->second.lastShape = blurShape;
         it->second.ownDamage = data.paint;
         it->second.belowDamage = m_frameDamage;
+        it->second.render[m_currentScreen][slot].tiles.invalidate(m_frameDamage, effects->renderTargetScale(), m_expandSize);
     }
 
     m_frameDamage |= data.paint;
@@ -710,6 +702,18 @@ GLTexture *BlurEffect::ensureNoiseTexture()
     return m_noisePass.noiseTexture.get();
 }
 
+static void drawTiles(GLVertexBuffer *vbo, GLShader *shader, int halfpixelLocation, const std::vector<BlurTileCache::Tile> &tiles)
+{
+    for (const BlurTileCache::Tile &tile : tiles) {
+        if (!tile.vertexCount) {
+            continue;
+        }
+        shader->setUniform(halfpixelLocation, QVector2D(0.5 / tile.texture->width(), 0.5 / tile.texture->height()));
+        tile.texture->bind();
+        vbo->draw(GL_TRIANGLES, 6 + tile.vertexOffset, tile.vertexCount);
+    }
+}
+
 void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     auto it = m_windows.find(w);
@@ -752,10 +756,9 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         blurShape = translatedShape;
     }
 
-    if (transformed) {
-        renderInfo.cache.valid = false;
+    if (transformed || effects->captureFrameGeneration()) {
+        renderInfo.tiles.clear();
     }
-
     // covered[i] is the area covered by at least i + 1 blur layers above.
     QRegion skip;
     if (!transformed && !blurInfo.transformed) {
@@ -782,10 +785,6 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     // Get the effective shape that will be actually blurred. It's possible that all of it will be clipped.
     const QRegion effectiveShape = (blurShape & region) - skip;
     if (effectiveShape.isEmpty()) {
-        // Skip frames do not refresh the cache.
-        if (!skip.isEmpty()) {
-            renderInfo.cache.valid = false;
-        }
         return;
     }
 
@@ -796,19 +795,30 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         textureFormat = GLFramebuffer::currentFramebuffer()->colorAttachment()->internalFormat();
     }
 
-    const QRect backgroundRect = blurShape.boundingRect();
-    const QRect deviceBackgroundRect = scaledRect(backgroundRect, effects->renderTargetScale()).toRect();
+    const qreal scale = effects->renderTargetScale();
+    const QRect outputDeviceRect = scaledRect(QRectF(m_currentOutput->geometry()), scale).toAlignedRect();
+    BlurTileCache &tiles = renderInfo.tiles;
+    const QRegion extraDamage = region - blurInfo.ownDamage;
+    if (!extraDamage.isEmpty()) {
+        tiles.invalidate(extraDamage, scale, m_expandSize);
+    }
+    if (!tiles.plan(effectiveShape, outputDeviceRect, m_iterationCount, m_offset, m_expandSize, scale, textureFormat)) {
+        return;
+    }
+    const bool hasMisses = tiles.computed > 0;
+    const bool hit = !hasMisses;
+    const QRect backgroundRect = tiles.backgroundRect;
+    const QRect deviceBackgroundRect = tiles.computeRect;
     const auto opacity = w->opacity() * data.opacity();
 
-    if (renderInfo.framebuffers.size() != static_cast<std::vector<std::unique_ptr<GLFramebuffer>>::size_type>(m_iterationCount + 1)
+    if (hasMisses && (renderInfo.framebuffers.size() != static_cast<std::vector<std::unique_ptr<GLFramebuffer>>::size_type>(m_iterationCount + 1)
      || renderInfo.textures[0]->size() != backgroundRect.size()
-     || renderInfo.textures[0]->internalFormat() != textureFormat)
+     || renderInfo.textures[0]->internalFormat() != textureFormat))
     {
         renderInfo.framebuffers.clear();
         renderInfo.textures.clear();
         renderInfo.upFramebuffers.clear();
         renderInfo.upTextures.clear();
-        renderInfo.cache.valid = false;
 
         for (size_t i = 0; i <= static_cast<size_t>(m_iterationCount); ++i) {
             QSize textureSize = backgroundRect.size() / (1 << i);
@@ -851,35 +861,12 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         }
     }
 
-    BlurCacheState &cache = renderInfo.cache;
-    const bool cacheFrame = !effects->captureFrameGeneration() && !transformed;
-    const bool reusable = cache.valid
-        && cache.blurShape == blurShape
-        && cache.scale == effects->renderTargetScale()
-        && cache.opacity == opacity
-        && cache.output == m_currentOutput;
-
-    bool hit = false;
-    QRegion captureRegion;
-    if (!cacheFrame || !reusable) {
-        captureRegion = region & backgroundRect;
-    } else {
-        // blurShape, skipped part included: the cache covers the whole shape.
-        const QRegion dirty = ((region - blurInfo.ownDamage) | blurInfo.belowDamage) & blurShape;
-        if (dirty.isEmpty()) {
-            hit = true;
-        } else {
-            captureRegion = blurCacheExpand(dirty, m_expandSize) & backgroundRect & region;
-        }
-    }
-    captureRegion &= m_currentOutput->geometry();
-
-    if (!hit) {
-        for (const QRect &dirtyRect : captureRegion) {
-            renderInfo.framebuffers[0]->blitFromFramebuffer(
-                    effects->mapToRenderTarget(QRectF(dirtyRect)).toRect(),
-                    dirtyRect.translated(-backgroundRect.topLeft()));
-        }
+    constexpr bool cacheFrame = true;
+    const QPoint renderTargetOrigin = scaledRect(QRectF(effects->renderTargetRect()), scale).topLeft().toPoint();
+    if (hasMisses) {
+        renderInfo.framebuffers[0]->blitFromFramebuffer(
+            QRect(tiles.computeRect.topLeft() - renderTargetOrigin, tiles.computeRect.size()),
+            QRect(QPoint(0, 0), backgroundRect.size()));
     }
 
     // Upload the geometry: the first 6 vertices are used when downsampling and upsampling offscreen,
@@ -888,7 +875,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     vbo->reset();
     vbo->setAttribLayout(GLVertexBuffer::GLVertex2DLayout, 2, sizeof(GLVertex2D));
 
-    const int vertexCount = effectiveShape.rectCount() * 6;
+    const int vertexCount = tiles.vertexCount;
     if (auto map = static_cast<GLVertex2D *>(vbo->map((6 + vertexCount) * sizeof(GLVertex2D)))) {
         // The geometry that will be blurred offscreen, in logical pixels.
         {
@@ -934,47 +921,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         }
 
         // The geometry that will be painted on screen, in device pixels.
-        for (const QRect &rect : effectiveShape) {
-            const QRectF localRect = scaledRect(rect, effects->renderTargetScale()).translated(-deviceBackgroundRect.topLeft());
-
-            const float x0 = std::round(localRect.left());
-            const float y0 = std::round(localRect.top());
-            const float x1 = std::round(localRect.right());
-            const float y1 = std::round(localRect.bottom());
-
-            const float u0 = x0 / deviceBackgroundRect.width();
-            const float v0 = 1.0f - y0 / deviceBackgroundRect.height();
-            const float u1 = x1 / deviceBackgroundRect.width();
-            const float v1 = 1.0f - y1 / deviceBackgroundRect.height();
-
-            // first triangle
-            *(map++) = GLVertex2D{
-                .position = QVector2D(x0, y0),
-                .texcoord = QVector2D(u0, v0),
-            };
-            *(map++) = GLVertex2D{
-                .position = QVector2D(x1, y1),
-                .texcoord = QVector2D(u1, v1),
-            };
-            *(map++) = GLVertex2D{
-                .position = QVector2D(x0, y1),
-                .texcoord = QVector2D(u0, v1),
-            };
-
-            // second triangle
-            *(map++) = GLVertex2D{
-                .position = QVector2D(x0, y0),
-                .texcoord = QVector2D(u0, v0),
-            };
-            *(map++) = GLVertex2D{
-                .position = QVector2D(x1, y0),
-                .texcoord = QVector2D(u1, v0),
-            };
-            *(map++) = GLVertex2D{
-                .position = QVector2D(x1, y1),
-                .texcoord = QVector2D(u1, v1),
-            };
-        }
+        tiles.writeVertices(map, deviceBackgroundRect.topLeft());
 
         vbo->unmap();
     } else {
@@ -1059,6 +1006,10 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         ShaderManager::instance()->popShader();
     }
 
+    if (hasMisses) {
+        const auto &result = renderInfo.textures.size() > 2 ? renderInfo.upFramebuffers[1] : renderInfo.framebuffers[1];
+        tiles.store(result.get());
+    }
     const float modulation = opacity * opacity;
 
     const QVariant valueRadius = w->data(WindowRadiusRole);
@@ -1068,16 +1019,6 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         QMatrix4x4 projectionMatrix = data.projectionMatrix();
         projectionMatrix.translate(deviceBackgroundRect.x(), deviceBackgroundRect.y());
 
-        if (!cacheFrame) {
-            GLFramebuffer::popFramebuffer();
-        }
-        // The upsample loop needs at least three levels.
-        const auto &read = cacheFrame && renderInfo.textures.size() > 2
-            ? renderInfo.upFramebuffers[1]
-            : renderInfo.framebuffers[1];
-
-        const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
-                                  0.5 / read->colorAttachment()->height());
 
         const QRectF transformedRect = QRectF{
             w->frameGeometry().x() + data.xTranslation(),
@@ -1102,18 +1043,13 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         const int radius = cornerRadius.x();
 
         m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.mvpMatrixLocation, projectionMatrix);
-        m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.halfpixelLocation, halfpixel);
         m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.offsetLocation, float(m_offset));
         m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.boxLocation, QVector4D(nativeBox.x() + nativeBox.width() * 0.5, nativeBox.y() + nativeBox.height() * 0.5, nativeBox.width() * 0.5, nativeBox.height() * 0.5));
         m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.cornerRadiusLocation, QVector4D(radius, radius, radius, radius));
         m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.opacityLocation, modulation);
-
-        read->colorAttachment()->bind();
-
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-
-        vbo->draw(GL_TRIANGLES, 6, vertexCount);
+        drawTiles(vbo, m_roundedOnscreenPass.shader.get(), m_roundedOnscreenPass.halfpixelLocation, tiles.tiles);
 
         glDisable(GL_BLEND);
 
@@ -1124,31 +1060,15 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         QMatrix4x4 projectionMatrix = data.projectionMatrix();
         projectionMatrix.translate(deviceBackgroundRect.x(), deviceBackgroundRect.y());
 
-        if (!cacheFrame) {
-            GLFramebuffer::popFramebuffer();
-        }
-        const auto &read = cacheFrame && renderInfo.textures.size() > 2
-            ? renderInfo.upFramebuffers[1]
-            : renderInfo.framebuffers[1];
-
-        const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
-                                  0.5 / read->colorAttachment()->height());
-
-        projectionMatrix = data.projectionMatrix();
-        projectionMatrix.translate(deviceBackgroundRect.x(), deviceBackgroundRect.y());
         m_upsamplePass.shader->setUniform(m_upsamplePass.mvpMatrixLocation, projectionMatrix);
-        m_upsamplePass.shader->setUniform(m_upsamplePass.halfpixelLocation, halfpixel);
         m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, float(m_offset));
-
-        read->colorAttachment()->bind();
-
         if (modulation < 1.0) {
             glEnable(GL_BLEND);
             glBlendColor(0, 0, 0, modulation);
             glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
         }
 
-        vbo->draw(GL_TRIANGLES, 6, vertexCount);
+        drawTiles(vbo, m_upsamplePass.shader.get(), m_upsamplePass.halfpixelLocation, tiles.tiles);
 
         if (modulation < 1.0) {
             glEnable(GL_BLEND);
@@ -1158,7 +1078,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
             glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
         }
 
-        vbo->draw(GL_TRIANGLES, 6, vertexCount);
+        drawTiles(vbo, m_upsamplePass.shader.get(), m_upsamplePass.halfpixelLocation, tiles.tiles);
 
         if (modulation < 1.0) {
             glDisable(GL_BLEND);
@@ -1200,13 +1120,6 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
 
     vbo->unbindArrays();
 
-    if (cacheFrame) {
-        cache.valid = true;
-        cache.blurShape = blurShape;
-        cache.scale = effects->renderTargetScale();
-        cache.opacity = opacity;
-        cache.output = m_currentOutput;
-    }
 }
 
 bool BlurEffect::isActive() const
