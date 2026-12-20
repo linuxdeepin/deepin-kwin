@@ -12,6 +12,7 @@
 
 #include "blurtilecache.h"
 #include <QDBusObjectPath>
+#include <QMatrix4x4>
 #include <QVector>
 
 #include <array>
@@ -26,6 +27,7 @@ namespace KWin
 {
 
 class BackgroundEffectItem;
+void paintBlurDebugOverlay(const QMatrix4x4 &projection, const QRect &outputDeviceRect, const std::vector<const BlurTileCache *> &caches);
 
 
 struct BlurRenderData
@@ -70,6 +72,7 @@ public:
 
     void reconfigure(ReconfigureFlags flags) override;
     void prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime) override;
+    void paintScreen(int mask, const QRegion &region, ScreenPaintData &data) override;
     void prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::chrono::milliseconds presentTime) override;
     void drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
 
@@ -165,6 +168,7 @@ private:
     int m_expandSize;
     int m_noiseStrength;
     bool m_disableNormalWindowBlur = false;
+    bool m_debugTileCache = false;
     QDBusObjectPath m_dconfigPath;
 
     struct OffsetStruct

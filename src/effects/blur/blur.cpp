@@ -265,6 +265,7 @@ void BlurEffect::reconfigure([[maybe_unused]] ReconfigureFlags flags)
     // it without a restart; the offset and noise level still come from KConfig.
     m_iterationCount = std::clamp(readDConfig<int>(QStringLiteral("iterationCount"), 4), 1, 4);
     m_disableNormalWindowBlur = readDConfig<bool>(QStringLiteral("disableNormalWindowBlur"), false);
+    m_debugTileCache = readDConfig<bool>(QStringLiteral("debugTileCache"), false);
 
     // BlurConfig::blurStrength() comes from kwinrc and can be set out of range
     // from outside, so bound it before it indexes blurStrengthValues.
@@ -573,6 +574,23 @@ void BlurEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseco
     effects->prePaintScreen(data, presentTime);
 }
 
+void BlurEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+{
+    effects->paintScreen(mask, region, data);
+    if (!m_debugTileCache || !data.screen() || effects->captureFrameGeneration()) {
+        return;
+    }
+    const QRect outputDeviceRect = scaledRect(QRectF(data.screen()->geometry()), effects->renderTargetScale()).toAlignedRect();
+    std::vector<const BlurTileCache *> caches;
+    for (const auto &[window, info] : m_windows) {
+        if (auto it = info.render.find(m_currentScreen); it != info.render.end()) {
+            caches.push_back(&it->second[0].tiles);
+        }
+    }
+    paintBlurDebugOverlay(data.projectionMatrix(), outputDeviceRect, caches);
+    effects->addRepaint(data.screen()->geometry());
+}
+
 void BlurEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::chrono::milliseconds presentTime)
 {
     // this effect relies on prePaintWindow being called in the bottom to top order
@@ -798,7 +816,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     const qreal scale = effects->renderTargetScale();
     const QRect outputDeviceRect = scaledRect(QRectF(m_currentOutput->geometry()), scale).toAlignedRect();
     BlurTileCache &tiles = renderInfo.tiles;
-    const QRegion extraDamage = region - blurInfo.ownDamage;
+    const QRegion extraDamage = (m_debugTileCache ? static_cast<EffectsHandlerImpl *>(effects)->scene()->damage() : region) - blurInfo.ownDamage;
     if (!extraDamage.isEmpty()) {
         tiles.invalidate(extraDamage, scale, m_expandSize);
     }

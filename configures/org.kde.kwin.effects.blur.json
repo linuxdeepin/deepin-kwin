@@ -13,6 +13,17 @@
             "permissions": "readwrite",
             "visibility": "public"
         },
+        "debugTileCache": {
+            "value": false,
+            "serial": 0,
+            "flags": [],
+            "name": "Show blur tile cache state",
+            "name[zh_CN]": "显示模糊瓦片缓存状态",
+            "description": "Draws the blur tile grid with cached tiles in orange and recomputed tiles in blue.",
+            "description[zh_CN]": "绘制模糊瓦片网格：缓存瓦片橙色，本帧重算瓦片蓝色。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
         "disableNormalWindowBlur": {
             "value": false,
             "serial": 0,
