@@ -7,12 +7,14 @@
 #include "multitaskviewex.h"
 #include "data/workspacemodel.h"
 #include "effectconfig.h"
+#include "fixedcandidatewallpaper.h"
 #include "helpers.h"
 #include "model/bardraglayout.h"
 #include "model/barpredicates.h"
 #include "model/hintvisibility.h"
 #include "model/keynav.h"
 #include "model/scenemodel.h"
+#include "randomcandidatewallpaper.h"
 #include "view/backgroundcontrol.h"
 #include "view/dragghostcontrol.h"
 #include "view/ghostlayer.h"
@@ -111,6 +113,7 @@ MultitaskViewExEffect::MultitaskViewExEffect()
     connect(m_wallpapers, &WallpaperManager::refreshed, this, &MultitaskViewExEffect::onWallpapersRefreshed);
 
     m_workspaces = new WorkspaceManager(m_wallpapers, this);
+    rebuildCandidateWallpaper();
     m_imgProvider = new ImageProvider(this);
     connect(m_imgProvider, &ImageProvider::predecoded, this, [this](const QString &) {
         if (m_running) {
@@ -1172,12 +1175,26 @@ void MultitaskViewExEffect::reconfigure(ReconfigureFlags flags)
     m_config->reload();
 }
 
+void MultitaskViewExEffect::rebuildCandidateWallpaper()
+{
+    if (!m_config || !m_wallpapers) {
+        m_candidateWallpaper.reset();
+        return;
+    }
+    if (m_config->wallpaperPolicy() == WallpaperPolicy::Fixed) {
+        m_candidateWallpaper = std::make_unique<FixedCandidateWallpaper>(m_wallpapers);
+    } else {
+        m_candidateWallpaper = std::make_unique<RandomCandidateWallpaper>(m_wallpapers);
+    }
+}
+
 void MultitaskViewExEffect::applyConfigToViews()
 {
     const WallpaperPolicy policy = m_config->wallpaperPolicy();
     const bool wallpaperPolicyChanged = policy != m_lastWallpaperPolicy;
     if (wallpaperPolicyChanged) {
         m_lastWallpaperPolicy = policy;
+        rebuildCandidateWallpaper();
         clearAddPresets();
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
             owned->model.setBarPreview(false, QString());

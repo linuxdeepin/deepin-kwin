@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "controller/candidatewallpaper.h"
 #include "controller/dockrelay.h"
 #include "controller/effectconfig.h"
 #include "controller/wallpapermanager.h"
@@ -195,7 +196,7 @@ private:
     void onWallpapersRefreshed();
     void prewarmTextures();
     void reapplyBackgrounds();
-    QString presetWallpaperFor(EffectScreen *screen) const;
+    void rebuildCandidateWallpaper();
     void fillMissingAddPresets();
     void clearAddPresets();
     void updateAddPreview(ScreenView &view, bool activate);
@@ -275,6 +276,7 @@ private:
 
     ScreenViewSet m_views;
     QHash<QString, QString> m_addWallpapers;
+    std::unique_ptr<CandidateWallpaper> m_candidateWallpaper;
     WallpaperPolicy m_lastWallpaperPolicy = WallpaperPolicy::Fixed;
     bool m_pendingCommitPreview = false;
     qreal m_osScale = 1.0;

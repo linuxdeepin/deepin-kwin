@@ -127,18 +127,9 @@ void MultitaskViewExEffect::clearAddPresets()
     m_addWallpapers.clear();
 }
 
-QString MultitaskViewExEffect::presetWallpaperFor(EffectScreen *screen) const
-{
-    if (m_config->wallpaperPolicy() == WallpaperPolicy::Fixed) {
-        return m_wallpapers->clearPath(1, screen);
-    }
-    const QString unused = m_wallpapers->randomUnusedPath();
-    return unused.isEmpty() ? m_wallpapers->clearPath(workspaces()->currentNumber(), screen) : unused;
-}
-
 void MultitaskViewExEffect::fillMissingAddPresets()
 {
-    if (!m_config || !m_wallpapers || !workspaces()) {
+    if (!m_config || !m_wallpapers || !m_candidateWallpaper || !workspaces()) {
         return;
     }
     const auto screens = effects->screens();
@@ -156,9 +147,10 @@ void MultitaskViewExEffect::fillMissingAddPresets()
         }
     }
     const bool fixed = m_config->wallpaperPolicy() == WallpaperPolicy::Fixed;
+    const int currentDesktop = workspaces()->currentNumber();
     for (EffectScreen *screen : screens) {
         if (fixed || !m_addWallpapers.contains(screen->name())) {
-            m_addWallpapers.insert(screen->name(), presetWallpaperFor(screen));
+            m_addWallpapers.insert(screen->name(), m_candidateWallpaper->candidateFor(screen, currentDesktop));
         }
     }
 }
@@ -166,14 +158,13 @@ void MultitaskViewExEffect::fillMissingAddPresets()
 void MultitaskViewExEffect::updateAddPreview(ScreenView &view, bool activate)
 {
     EffectScreen *screen = view.model.screen();
-    if (!screen || !m_config || !m_wallpapers || !workspaces()
+    if (!screen || !m_config || !m_wallpapers || !m_candidateWallpaper || !workspaces()
         || !showAddButton(workspaces()->count(), m_config->maxWorkspaces())) {
         view.model.setBarPreview(false, QString());
         clearAddPresets();
         return;
     }
-    const QString wallpaper = presetWallpaperFor(screen);
-    m_addWallpapers.insert(screen->name(), wallpaper);
+    m_addWallpapers.insert(screen->name(), m_candidateWallpaper->candidateFor(screen, workspaces()->currentNumber()));
     const QString uri = addPreviewFor(screen);
     if (uri.isEmpty()) {
         m_addWallpapers.remove(screen->name());
