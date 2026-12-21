@@ -15,8 +15,8 @@ class TestWallpaperData : public QObject
     Q_OBJECT
 private Q_SLOTS:
     void compileTimeEndpointsMatchBuild();
-    void pickNewWorkspaceWallpaperPrefersPreview();
     void unusedWallpapersSkipsUsed();
+    void parsesWallpaperPolicy();
 };
 
 void TestWallpaperData::compileTimeEndpointsMatchBuild()
@@ -34,17 +34,6 @@ void TestWallpaperData::compileTimeEndpointsMatchBuild()
              QStringLiteral("file:///usr/share/wallpapers/deepin/desktop.jpg"));
 }
 
-void TestWallpaperData::pickNewWorkspaceWallpaperPrefersPreview()
-{
-    QCOMPARE(pickNewWorkspaceWallpaper(QStringLiteral("file:///preview.jpg"),
-                                       QStringLiteral("file:///current.jpg")),
-             QStringLiteral("file:///preview.jpg"));
-    QCOMPARE(pickNewWorkspaceWallpaper(QString(),
-                                       QStringLiteral("file:///current.jpg")),
-             QStringLiteral("file:///current.jpg"));
-    QCOMPARE(pickNewWorkspaceWallpaper(QString(), QString()), QString());
-}
-
 void TestWallpaperData::unusedWallpapersSkipsUsed()
 {
     const QStringList candidates{
@@ -60,6 +49,14 @@ void TestWallpaperData::unusedWallpapersSkipsUsed()
     QCOMPARE(unusedWallpapers(candidates, used), expected);
     QCOMPARE(unusedWallpapers(candidates, candidates), QStringList());
     QCOMPARE(unusedWallpapers(QStringList(), used), QStringList());
+}
+
+void TestWallpaperData::parsesWallpaperPolicy()
+{
+    QCOMPARE(wallpaperPolicyFromString(QStringLiteral("random")), WallpaperPolicy::Random);
+    QCOMPARE(wallpaperPolicyFromString(QStringLiteral("fixed")), WallpaperPolicy::Fixed);
+    QCOMPARE(wallpaperPolicyFromString(QString()), WallpaperPolicy::Fixed);
+    QCOMPARE(wallpaperPolicyFromString(QStringLiteral("Unknown")), WallpaperPolicy::Fixed);
 }
 
 QTEST_MAIN(TestWallpaperData)

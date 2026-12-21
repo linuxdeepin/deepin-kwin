@@ -100,6 +100,17 @@
             "description[zh_CN]": "是否按窗口首次打开的先后顺序排列缩略图，最早打开的窗口位于左上角；关闭时保持现有层叠顺序。",
             "permissions": "readwrite",
             "visibility": "public"
+        },
+        "candidateWallpaperSource": {
+            "value": "fixed",
+            "serial": 0,
+            "flags": [],
+            "name": "Candidate wallpaper source",
+            "name[zh_CN]": "候选壁纸来源",
+            "description": "Wallpaper source for newly created workspaces. random picks a random unused system wallpaper per screen. fixed uses the screen-level wallpaper stored by the appearance service (initialized from the first workspace when missing), including the add-button preview, so every workspace on a screen shows the same wallpaper and follows changes immediately.",
+            "description[zh_CN]": "新增工作区的壁纸来源。random 为每块屏幕各自随机选择一张未被占用的系统壁纸；fixed 使用外观服务保存的屏幕级壁纸（缺失时从该屏第一个工作区初始化），添加按钮的悬停预览也使用本屏壁纸，使同屏所有工作区显示同一张壁纸并随修改立即变化。",
+            "permissions": "readwrite",
+            "visibility": "public"
         }
     }
 }
