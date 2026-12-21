@@ -12,6 +12,7 @@
 #include "controller/windowroles.h"
 #include "model/elevationstate.h"
 #include "model/sessionlifecycle.h"
+#include "model/wallpaperdata.h"
 #include "view/glscene.h"
 #include "view/screenview.h"
 #include "view/screenviewset.h"
@@ -194,6 +195,14 @@ private:
     void onWallpapersRefreshed();
     void prewarmTextures();
     void reapplyBackgrounds();
+    QString presetWallpaperFor(EffectScreen *screen) const;
+    void fillMissingAddPresets();
+    void clearAddPresets();
+    void updateAddPreview(ScreenView &view, bool activate);
+    QString addPreviewFor(EffectScreen *screen) const
+    {
+        return screen ? m_addWallpapers.value(screen->name()) : QString();
+    }
 
     void refreshModel();
     void addDesktop();
@@ -266,7 +275,8 @@ private:
     ScreenView *m_dockPressView = nullptr;
 
     ScreenViewSet m_views;
-    QHash<QString, QString> m_wallpaperForMonitor;
+    QHash<QString, QString> m_addWallpapers;
+    WallpaperPolicy m_lastWallpaperPolicy = WallpaperPolicy::Fixed;
     bool m_pendingCommitPreview = false;
     qreal m_osScale = 1.0;
 

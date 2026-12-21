@@ -89,17 +89,6 @@ inline void mergeWallpaperCache(WallpaperMap &cache, const WallpaperMap &fetched
 }
 
 /**
- * @brief Picks the wallpaper URI for a newly created workspace.
- * @param previewUri Wallpaper selected in the add-preview, if any.
- * @param currentFallbackUri Fallback URI used when no preview is available.
- * @return The preview URI when non-empty, otherwise the fallback URI.
- */
-inline QString pickNewWorkspaceWallpaper(const QString &previewUri, const QString &currentFallbackUri)
-{
-    return previewUri.isEmpty() ? currentFallbackUri : previewUri;
-}
-
-/**
  * @brief Returns the wallpaper paths that are not bound to any workspace.
  * @param candidates Wallpaper paths to choose from.
  * @param used Wallpaper paths that are already bound to a workspace.
@@ -115,6 +104,27 @@ inline QStringList unusedWallpapers(const QStringList &candidates, const QString
         }
     }
     return unused;
+}
+
+/**
+ * @brief Wallpaper selection policy for newly created workspaces.
+ */
+enum class WallpaperPolicy {
+    Random,
+    Fixed,
+};
+
+/**
+ * @brief Parses a wallpaper policy name from configuration.
+ * @param value Configured policy name.
+ * @return The matching policy, falling back to Fixed for unknown or empty values.
+ */
+inline WallpaperPolicy wallpaperPolicyFromString(const QString &value)
+{
+    if (value == QLatin1String("random")) {
+        return WallpaperPolicy::Random;
+    }
+    return WallpaperPolicy::Fixed;
 }
 
 }

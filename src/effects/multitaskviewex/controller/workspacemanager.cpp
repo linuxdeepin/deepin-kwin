@@ -9,7 +9,6 @@
 #include "helpers.h"
 #include "model/bardragmodel.h"
 #include "model/barpredicates.h"
-#include "model/wallpaperdata.h"
 #include "wallpapermanager.h"
 
 #include "effects.h"
@@ -101,7 +100,7 @@ void WorkspaceManager::switchToDesktop(const QString &desktopId)
     }
 }
 
-bool WorkspaceManager::addDesktop(const QHash<QString, QString> &previewByMonitor, int maxWorkspaces)
+bool WorkspaceManager::addDesktop(const QHash<QString, QString> &wallpapersByMonitor, int maxWorkspaces)
 {
     auto *vds = VirtualDesktopManager::self();
     if (!vds || !m_model) {
@@ -110,39 +109,27 @@ bool WorkspaceManager::addDesktop(const QHash<QString, QString> &previewByMonito
     if (int(vds->count()) >= maxWorkspaces) {
         return false;
     }
-    const int currentNum = vds->currentDesktop() ? int(vds->currentDesktop()->x11DesktopNumber()) : 1;
-    QHash<QString, QString> selectedByMonitor;
+    m_inOwnMutation = true;
+    VirtualDesktop *nd = vds->createVirtualDesktop(addDesktopPosition(vds->count()));
+    m_inOwnMutation = false;
+    if (!nd) {
+        return false;
+    }
+    const int newNum = int(nd->x11DesktopNumber());
+    int written = 0;
     if (m_wallpapers) {
-        for (EffectScreen *s : effects->screens()) {
-            const QString monitor = s->name();
-            QString selected = previewByMonitor.value(monitor);
-            if (selected.isEmpty() || m_wallpapers->isWallpaperInUse(selected)) {
-                selected = m_wallpapers->randomUnusedPath();
+        for (auto it = wallpapersByMonitor.constBegin(); it != wallpapersByMonitor.constEnd(); ++it) {
+            if (it.value().isEmpty()) {
+                continue;
             }
-            const QString fallback = m_wallpapers->clearPath(currentNum, s);
-            const QString uri = pickNewWorkspaceWallpaper(selected, fallback);
-            if (!uri.isEmpty()) {
-                selectedByMonitor.insert(monitor, uri);
-            }
+            m_wallpapers->setWorkspaceBackground(newNum, it.key(), it.value());
+            ++written;
         }
     }
-    {
-        m_inOwnMutation = true;
-        VirtualDesktop *nd = vds->createVirtualDesktop(addDesktopPosition(vds->count()));
-        m_inOwnMutation = false;
-        if (nd) {
-            const int newNum = int(nd->x11DesktopNumber());
-            for (auto it = selectedByMonitor.constBegin(); it != selectedByMonitor.constEnd(); ++it) {
-                m_wallpapers->setWorkspaceBackground(newNum, it.key(), it.value());
-            }
-            refresh();
-            qCInfo(KWIN_MTVEX) << "created workspace" << newNum
-                               << "preview monitors=" << previewByMonitor.keys()
-                               << "screens written=" << int(selectedByMonitor.size());
-            return true;
-        }
-    }
-    return false;
+    refresh();
+    qCInfo(KWIN_MTVEX) << "created workspace" << newNum
+                       << "wallpapers written=" << written;
+    return true;
 }
 
 int WorkspaceManager::removeDesktop(int desktopNumber)

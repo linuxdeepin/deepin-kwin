@@ -45,6 +45,8 @@ void EffectConfig::reload()
     m_windowTitleHintAlwaysVisible = read<bool>(QStringLiteral("windowTitleHintAlwaysVisible"), false);
     m_windowOrderByFirstOpened = read<bool>(QStringLiteral("windowOrderByFirstOpened"), false);
     m_showWindowIcon = read<bool>(QStringLiteral("showWindowIcon"), false);
+    m_wallpaperPolicy = wallpaperPolicyFromString(
+        read<QString>(QStringLiteral("candidateWallpaperSource"), QStringLiteral("fixed")));
     m_maxWorkspaces = std::clamp(read<int>(QStringLiteral("maxWorkspaces"), kDefaultMaxWorkspaces), 1, 64);
     m_motion.workspaceMoveDurationMs = std::clamp(read<int>(QStringLiteral("workspaceMoveDurationMs"), kDefaultWorkspaceMoveDurationMs), kMinAnimationDurationMs, 5000);
     m_motion.windowChangeDurationMs = std::clamp(read<int>(QStringLiteral("windowChangeDurationMs"), kDefaultWindowChangeDurationMs), kMinAnimationDurationMs, 5000);
@@ -73,5 +75,6 @@ T EffectConfig::read(const QString &key, const T &defaultValue)
 template int EffectConfig::read<int>(const QString &, const int &);
 template double EffectConfig::read<double>(const QString &, const double &);
 template bool EffectConfig::read<bool>(const QString &, const bool &);
+template QString EffectConfig::read<QString>(const QString &, const QString &);
 
 }

@@ -55,6 +55,7 @@
 #include <QLoggingCategory>
 #include <QMouseEvent>
 #include <QScreen>
+#include <QStringList>
 #include <QUuid>
 #include <QVariantMap>
 #include <QWheelEvent>
@@ -122,6 +123,72 @@ void MultitaskViewExEffect::wireGlobalTimers()
     });
 }
 
+void MultitaskViewExEffect::clearAddPresets()
+{
+    m_addWallpapers.clear();
+}
+
+QString MultitaskViewExEffect::presetWallpaperFor(EffectScreen *screen) const
+{
+    if (m_config->wallpaperPolicy() == WallpaperPolicy::Fixed) {
+        return m_wallpapers->clearPath(1, screen);
+    }
+    const QString unused = m_wallpapers->randomUnusedPath();
+    return unused.isEmpty() ? m_wallpapers->clearPath(workspaces()->currentNumber(), screen) : unused;
+}
+
+void MultitaskViewExEffect::fillMissingAddPresets()
+{
+    if (!m_config || !m_wallpapers || !workspaces()) {
+        return;
+    }
+    const auto screens = effects->screens();
+    const QStringList names = m_addWallpapers.keys();
+    for (const QString &name : names) {
+        bool present = false;
+        for (EffectScreen *screen : screens) {
+            if (screen->name() == name) {
+                present = true;
+                break;
+            }
+        }
+        if (!present) {
+            m_addWallpapers.remove(name);
+        }
+    }
+    const bool fixed = m_config->wallpaperPolicy() == WallpaperPolicy::Fixed;
+    for (EffectScreen *screen : screens) {
+        if (fixed || !m_addWallpapers.contains(screen->name())) {
+            m_addWallpapers.insert(screen->name(), presetWallpaperFor(screen));
+        }
+    }
+}
+
+void MultitaskViewExEffect::updateAddPreview(ScreenView &view, bool activate)
+{
+    EffectScreen *screen = view.model.screen();
+    if (!screen || !m_config || !m_wallpapers || !workspaces()
+        || !showAddButton(workspaces()->count(), m_config->maxWorkspaces())) {
+        view.model.setBarPreview(false, QString());
+        clearAddPresets();
+        return;
+    }
+    const QString wallpaper = presetWallpaperFor(screen);
+    m_addWallpapers.insert(screen->name(), wallpaper);
+    const QString uri = addPreviewFor(screen);
+    if (uri.isEmpty()) {
+        m_addWallpapers.remove(screen->name());
+        view.model.setBarPreview(false, QString());
+        return;
+    }
+    if (m_imgProvider) {
+        m_imgProvider->predecode({uri}, barThumbSizeFor(view.model.layout().fullRect.size()));
+    }
+    if (activate) {
+        view.model.setBarPreview(true, uri);
+    }
+}
+
 void MultitaskViewExEffect::wireScreenView(ScreenView &view)
 {
     GLScene *s = view.scene.get();
@@ -163,24 +230,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
     connect(view.scene->workspaceBar(), &WorkspaceBarControl::addClicked, view.scene.get(), [this, &view]() {
         m_pendingCommitPreview = true;
         addDesktop();
-        const QString monitor = view.model.screen()->name();
-        if (showAddButton(workspaces()->count(), m_config->maxWorkspaces())) {
-            QString uri = m_wallpapers->randomUnusedPath();
-            if (uri.isEmpty()) {
-                uri = m_wallpapers->clearPath(workspaces()->currentNumber(), view.model.screen());
-            }
-            if (uri.isEmpty()) {
-                m_wallpaperForMonitor.remove(monitor);
-            } else {
-                m_wallpaperForMonitor.insert(monitor, uri);
-                if (m_imgProvider) {
-                    m_imgProvider->predecode({uri}, barThumbSizeFor(view.model.layout().fullRect.size()));
-                }
-            }
-        } else {
-            m_wallpaperForMonitor.clear();
-            view.model.setBarPreview(false, QString());
-        }
+        updateAddPreview(view, false);
         effects->addRepaintFull();
     });
     connect(view.scene->workspaceBar(), &WorkspaceBarControl::deleteClicked, view.scene.get(), [this, &view](int slot) {
@@ -193,21 +243,8 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         effects->addRepaintFull();
     });
     connect(view.scene->workspaceBar(), &WorkspaceBarControl::addHoverChanged, view.scene.get(), [this, &view](bool hovered) {
-        if (hovered && showAddButton(workspaces()->count(), m_config->maxWorkspaces())) {
-            QString uri = m_wallpapers->randomUnusedPath();
-            if (uri.isEmpty()) {
-                uri = m_wallpapers->clearPath(workspaces()->currentNumber(), view.model.screen());
-            }
-            const QString monitor = view.model.screen()->name();
-            if (uri.isEmpty()) {
-                m_wallpaperForMonitor.remove(monitor);
-            } else {
-                m_wallpaperForMonitor.insert(monitor, uri);
-                if (m_imgProvider) {
-                    m_imgProvider->predecode({uri}, barThumbSizeFor(view.model.layout().fullRect.size()));
-                }
-            }
-            view.model.setBarPreview(true, uri);
+        if (hovered) {
+            updateAddPreview(view, true);
         } else {
             view.model.setBarPreview(false, QString());
         }
