@@ -22,7 +22,6 @@ public:
     struct AlignInput
     {
         const QVector<QRectF> *cellBase = nullptr;
-        qreal scrollOffset = 0.0;
         int hoveredIndex = -1;
         bool entered = false;
         int placeholderCell = -1;
@@ -65,7 +64,7 @@ public:
             const QRectF base = (item.cellIndex >= 0 && in.cellBase && item.cellIndex < in.cellBase->size())
                 ? in.cellBase->at(item.cellIndex)
                 : item.source;
-            const QRectF target = in.entered ? base.translated(0, in.scrollOffset) : item.source;
+            const QRectF target = in.entered ? base : item.source;
             const bool placeholder = (item.cellIndex == in.placeholderCell);
             const qreal op = placeholder ? 0.0 : 1.0;
             if (old) {

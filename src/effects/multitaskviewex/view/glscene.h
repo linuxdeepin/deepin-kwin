@@ -448,42 +448,6 @@ public:
     }
 
     /**
-     * @brief Returns the window grid scroll target.
-     * @return The grid scroll target.
-     */
-    qreal gridScrollTarget() const
-    {
-        return m_gridScrollTarget;
-    }
-
-    /**
-     * @brief Sets the window grid scroll target.
-     * @param target New grid scroll target.
-     */
-    void setGridScrollTarget(qreal target)
-    {
-        m_gridScrollTarget = target;
-    }
-
-    /**
-     * @brief Returns the maximum window grid scroll offset.
-     * @return The grid max scroll.
-     */
-    qreal gridMaxScroll() const
-    {
-        return m_gridMaxScroll;
-    }
-
-    /**
-     * @brief Sets the maximum window grid scroll offset.
-     * @param maxScroll New grid max scroll.
-     */
-    void setGridMaxScroll(qreal maxScroll)
-    {
-        m_gridMaxScroll = maxScroll;
-    }
-
-    /**
      * @brief Returns the mutable window item layer.
      * @return The window item layer.
      */
@@ -599,8 +563,6 @@ private:
     WindowItemLayer m_windowItemLayer;
     OutgoingLayer m_outgoingLayer;
     qreal m_barScrollOffset = 0.0;
-    qreal m_gridScrollTarget = 0.0;
-    qreal m_gridMaxScroll = 0.0;
     GLControl *m_pressedControl = nullptr;
     GLControl *m_hoveredControl = nullptr;
     QPointF m_pressPos;
