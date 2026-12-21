@@ -62,23 +62,43 @@ struct AltTabAnimation
     TimeLine timeline;
     bool running = false;
 
+    static bool enabled()
+    {
+        return effectsEx->effectType() != EffectType::OpenGLNoMotion;
+    }
+
     void start(std::chrono::milliseconds duration, std::optional<std::chrono::milliseconds> timestamp = std::nullopt)
     {
         m_startTimestamp = timestamp;
         timeline.reset();
         timeline.setDuration(duration);
         timeline.setEasingCurve(QEasingCurve::OutExpo);
+        if (!enabled()) {
+            timeline.setElapsed(duration);
+        }
         running = true;
     }
 
-    void advance(std::chrono::milliseconds time)
+    void advance(std::chrono::milliseconds time, std::chrono::milliseconds maxStep = std::chrono::milliseconds::max())
     {
-        if (running) {
-            if (m_startTimestamp) {
-                // A late frame can still carry a presentation prediction from before the input.
-                timeline.advance(std::min(*m_startTimestamp, time));
-                m_startTimestamp.reset();
-            }
+        if (!running) {
+            return;
+        }
+        if (!enabled()) {
+            timeline.setElapsed(timeline.duration());
+            return;
+        }
+
+        if (m_startTimestamp) {
+            // A late frame can still carry a presentation prediction from before the input.
+            timeline.advance(std::min(*m_startTimestamp, time));
+            m_startTimestamp.reset();
+        }
+        const auto elapsed = timeline.elapsed();
+        timeline.advance(time);
+        // Resume a delayed preview from the last painted state.
+        if (timeline.elapsed() - elapsed > maxStep) {
+            timeline.setElapsed(elapsed + maxStep);
             timeline.advance(time);
         }
     }

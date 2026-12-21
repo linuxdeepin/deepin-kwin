@@ -331,19 +331,9 @@ void PreviewAnimator::cancel()
 
 void PreviewAnimator::advance(std::chrono::milliseconds time)
 {
-    // Cold composition can take longer than a whole switch. Resume the fade
-    // from the last painted state instead of skipping straight to its endpoint.
-    const auto advancePreview = [time](AltTabAnimation &animation) {
-        const auto elapsed = animation.timeline.elapsed();
-        animation.advance(time);
-        if (animation.timeline.elapsed() - elapsed > MaxPreviewFrameStep) {
-            animation.timeline.setElapsed(elapsed + MaxPreviewFrameStep);
-            animation.advance(time);
-        }
-    };
-    advancePreview(m_animation);
+    m_animation.advance(time, MaxPreviewFrameStep);
     if (m_gather.running) {
-        advancePreview(m_gather);
+        m_gather.advance(time, MaxPreviewFrameStep);
         m_gather.finishIfDone();
     }
     m_close.advance(time);

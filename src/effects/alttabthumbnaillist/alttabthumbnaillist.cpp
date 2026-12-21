@@ -1,4 +1,4 @@
-// Copyright (C) 2025 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2025-2026 UnionTech Software Technology Co., Ltd.
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "alttabthumbnaillist.h"
@@ -209,7 +209,7 @@ void AltTabThumbnailListEffect::slotTabboxClosed()
 {
     EffectWindow *selected = effects->currentTabBoxWindow();
     const bool selectedDesktop = selected && selected->isDesktop();
-    if (m_tabBoxAborted || selectedDesktop) {
+    if (m_tabBoxAborted || selectedDesktop || !AltTabAnimation::enabled()) {
         m_tabBoxAborted = false;
         m_thumbnailStrip->hideImmediately();
         m_previewAnimator->cancel();
