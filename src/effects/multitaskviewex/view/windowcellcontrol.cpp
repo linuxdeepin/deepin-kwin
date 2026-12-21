@@ -25,9 +25,8 @@ QRectF WindowCellControl::cellRect(int i) const
     if (!m_cellBase || i < 0 || i >= m_cellBase->size()) {
         return QRectF();
     }
-    const qreal scroll = m_scene ? m_scene->gridScrollTarget() : 0.0;
     const qreal slideDx = m_scene ? m_scene->slideOffsetX() : 0.0;
-    return m_cellBase->at(i).translated(slideDx, scroll);
+    return m_cellBase->at(i).translated(slideDx, 0.0);
 }
 
 QRectF WindowCellControl::nodeRect(int i) const

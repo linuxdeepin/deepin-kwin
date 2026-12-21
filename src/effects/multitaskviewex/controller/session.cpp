@@ -57,7 +57,6 @@
 #include <QScreen>
 #include <QUuid>
 #include <QVariantMap>
-#include <QWheelEvent>
 
 #include <algorithm>
 
@@ -639,17 +638,6 @@ void MultitaskViewExEffect::syncScreenItems(ScreenView &view, const QVector<Effe
     const QVector<QRectF> cells = layoutWindowGrid(naturals, gridArea, view.model.layout().fullRect.height(),
                                                    view.model.metrics().rowSpacingHeight(), view.model.metrics().spacingWidth(),
                                                    &scaleH);
-    qreal maxScroll = 0;
-    if (!cells.isEmpty()) {
-        qreal maxY = cells.first().bottom();
-        for (const QRectF &c : cells) {
-            maxY = qMax(maxY, c.bottom());
-        }
-        maxScroll = qMax<qreal>(0.0, maxY - gridArea.y() - gridArea.height());
-    }
-    view.scene->setGridMaxScroll(maxScroll);
-    view.scene->setGridScrollTarget(qBound<qreal>(0.0, view.scene->gridScrollTarget(), maxScroll));
-
     view.model.windows().clear();
     QVector<QRectF> sources;
     sources.reserve(wins.size());
@@ -866,18 +854,6 @@ void MultitaskViewExEffect::slideByWheel(int wheelY)
     }
     slideToDesktop(target);
     wheelTimer.restart();
-}
-
-void MultitaskViewExEffect::gridScrollBy(ScreenView &view, qreal angleDeltaY)
-{
-    view.scene->setGridScrollTarget(qBound<qreal>(0.0, view.scene->gridScrollTarget() - angleDeltaY / 120.0 * 60.0, view.scene->gridMaxScroll()));
-    if (m_views.anyWindowDragActive()) {
-        m_views.clearHoverCells();
-    } else {
-        const QPointF pos = QPointF(effects->cursorPos()) - view.model.origin();
-        view.model.setHoverCell(view.scene->windowCells()->cellAt(pos));
-    }
-    effects->addRepaintFull();
 }
 
 bool MultitaskViewExEffect::isLockScreenWindow(EffectWindow *w)

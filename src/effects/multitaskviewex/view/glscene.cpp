@@ -425,7 +425,6 @@ void GLScene::syncWindowLayer()
     const Easing ease = entered() ? Easing::OutCubic : Easing::OutQuint;
     WindowItemLayer::AlignInput in;
     in.cellBase = &m_model->cellBase();
-    in.scrollOffset = m_gridScrollTarget;
     in.hoveredIndex = m_model->dragActive() ? -1 : m_model->hoverCell();
     in.entered = entered();
     in.placeholderCell = m_model->dragPlaceholder();

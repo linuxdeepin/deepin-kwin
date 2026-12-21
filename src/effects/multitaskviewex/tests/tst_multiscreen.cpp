@@ -45,8 +45,6 @@ static QMap<QString, QString> viewState(const ScreenView &view)
     for (int i = 0; i < view.model.baseCells().size(); ++i) {
         out[p + QStringLiteral("baseCells.%1").arg(i)] = snapRect(view.model.baseCells().at(i));
     }
-    out[p + QStringLiteral("gridScrollTarget")] = snapNum(view.scene->gridScrollTarget());
-    out[p + QStringLiteral("gridMaxScroll")] = snapNum(view.scene->gridMaxScroll());
     out[p + QStringLiteral("hoverCell")] = QString::number(view.model.hoverCell());
 
     for (int i = 0; i < view.model.dockAreas().size(); ++i) {
@@ -177,8 +175,6 @@ void TestMultiScreen::addingScreenLeavesExistingViewsUntouched()
     a->model.syncScreen(QPointF(0, 0), QSizeF(1920, 1080),
                         QRectF(0, 0, 1920, 1080), QRectF(0, 0, 1920, 1040),
                         {QRectF(0, 1000, 1920, 40)});
-    a->scene->setGridScrollTarget(12.5);
-    a->scene->setGridMaxScroll(300.0);
     a->model.setHoverCell(0);
     a->model.windows() = {reinterpret_cast<EffectWindow *>(0x1111)};
     a->model.setDraggedWindow(reinterpret_cast<EffectWindow *>(0x1111));
@@ -220,7 +216,6 @@ void TestMultiScreen::removingScreenLeavesRemainingViewsUntouched()
 
     auto fill = [](ScreenView *v, qreal scroll, int hover) {
         v->model.syncScreen(v->model.origin(), QSizeF(1920, 1080), QRectF(0, 0, 1920, 1080), QRectF(0, 0, 1920, 1040), v->model.dockAreas());
-        v->scene->setGridScrollTarget(scroll);
         v->model.setHoverCell(hover);
         v->model.windows() = {reinterpret_cast<EffectWindow *>(quintptr(0x1111 + int(scroll)))};
         v->acquiredBgUri = QStringLiteral("file:///w%1.png").arg(int(scroll));
@@ -248,8 +243,6 @@ void TestMultiScreen::removingScreenLeavesRemainingViewsUntouched()
                         {QStringLiteral("set.screens"), QStringLiteral("%1,%2").arg(quintptr(0xA000)).arg(quintptr(0xC000))}}),
                "screen removed: first view slot is unchanged, insertion order preserved");
 
-    QCOMPARE(a->scene->gridScrollTarget(), 10.0);
-    QCOMPARE(c->scene->gridScrollTarget(), 30.0);
     QCOMPARE(a->acquiredBgUri, QStringLiteral("file:///w10.png"));
     QCOMPARE(c->acquiredBgUri, QStringLiteral("file:///w30.png"));
 }
@@ -259,7 +252,6 @@ void TestMultiScreen::ensureIsIdempotentAndPreservesState()
     ScreenViewSet set;
     ScreenView *a = set.ensure(screenKey(0xA000));
     a->model.setHoverCell(2);
-    a->scene->setGridScrollTarget(77.0);
     a->scene->setEntered(true);
 
     const auto before = allViewsState(set);
@@ -268,7 +260,6 @@ void TestMultiScreen::ensureIsIdempotentAndPreservesState()
     QCOMPARE(set.count(), 1);
     expectDiff(before, allViewsState(set), {}, "idempotent ensure: no rebuild, state unchanged");
     QCOMPARE(a->model.hoverCell(), 2);
-    QCOMPARE(a->scene->gridScrollTarget(), 77.0);
 
     QVERIFY(set.ensure(nullptr) == nullptr);
     QCOMPARE(set.count(), 1);
@@ -448,7 +439,6 @@ void TestMultiScreen::dragToAnotherScreenKeepsRoutingToTheSourceScene()
     b->scene->setEntered(true);
     const QVector<QRectF> cells{QRectF(100, 400, 800, 300)};
     a->model.syncCellItems(cells, 300.0);
-    a->scene->setGridScrollTarget(0.0);
     a->scene->advance(600);
 
     QSignalSpy startedSpy(a->scene->windowCells(), &WindowCellControl::cellDragStarted);

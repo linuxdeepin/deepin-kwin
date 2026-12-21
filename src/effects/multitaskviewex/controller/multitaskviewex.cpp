@@ -952,7 +952,7 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
             break;
         }
         if (wv->model.layout().gridArea.contains(wpos)) {
-            gridScrollBy(*wv, dy);
+            slideByWheel(int(dy));
         } else if (wpos.y() < wv->model.layout().gridArea.y()) {
             const qreal content = wv->model.metrics().contentWidth(wv->model.barItems().size());
             const qreal viewportWidth = wv->model.metrics().size().width();
