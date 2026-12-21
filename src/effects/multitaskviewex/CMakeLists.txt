@@ -6,6 +6,8 @@ set(multitaskviewex_SOURCES
     main.cpp
     controller/multitaskviewex.cpp
     controller/effectconfig.cpp
+    controller/fixedcandidatewallpaper.cpp
+    controller/randomcandidatewallpaper.cpp
     controller/session.cpp
     controller/bar.cpp
     controller/keynav.cpp
