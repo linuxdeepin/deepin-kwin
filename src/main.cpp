@@ -221,6 +221,14 @@ void Application::setupCommandLine(QCommandLineParser *parser)
 
 void Application::processCommandLine(QCommandLineParser *parser)
 {
+    // kwin_wayland/kwin_x11 parse arguments leniently instead of using
+    // QCommandLineParser::process(), so --help and --version must be handled here.
+    if (parser->isSet(QStringLiteral("help")) || parser->isSet(QStringLiteral("help-all"))) {
+        parser->showHelp(0);
+    }
+    if (parser->isSet(QStringLiteral("version"))) {
+        parser->showVersion();
+    }
     KAboutData aboutData = KAboutData::applicationData();
     aboutData.processCommandLine(parser);
     setConfigLock(parser->isSet(s_lockOption));
