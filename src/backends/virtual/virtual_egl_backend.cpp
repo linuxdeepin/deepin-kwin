@@ -66,12 +66,15 @@ VirtualEglBackend::VirtualEglBackend(VirtualBackend *b)
 {
     // Egl is always direct rendering
     setIsDirectRendering(true);
+
+    b->setEglBackend(this);
 }
 
 VirtualEglBackend::~VirtualEglBackend()
 {
     m_outputs.clear();
     cleanup();
+    m_backend->setEglBackend(nullptr);
 }
 
 bool VirtualEglBackend::initializeEgl()

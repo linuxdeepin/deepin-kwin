@@ -117,7 +117,15 @@ void XwaylandLauncher::onStartRequested()
     if (!m_listenFds.isEmpty()) {
         Q_ASSERT(!m_displayName.isEmpty());
     } else {
-        m_socket.reset(new XwaylandSocket(XwaylandSocket::OperationMode::CloseFdsOnExec));
+        int preferredDisplay = -1;
+        if (m_displayName.startsWith(QLatin1Char(':'))) {
+            bool ok = false;
+            const int display = m_displayName.mid(1).toInt(&ok);
+            if (ok && display >= 0) {
+                preferredDisplay = display;
+            }
+        }
+        m_socket.reset(new XwaylandSocket(XwaylandSocket::OperationMode::CloseFdsOnExec, preferredDisplay));
         if (!m_socket->isValid()) {
             // qFatal terminates, which is harsh. Emit error and return.
             qCWarning(KWIN_XWL, "Failed to establish X11 socket for Xwayland.");

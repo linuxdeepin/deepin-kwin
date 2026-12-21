@@ -638,11 +638,19 @@ int main(int argc, char *argv[])
         break;
     case BackendType::Virtual: {
         qInfo() << "Initializing Virtual backend";
-        auto outputBackend = std::make_unique<KWin::VirtualBackend>();
+        std::unique_ptr<KWin::Session> session;
+        if (!qEnvironmentVariableIsEmpty("XDG_SESSION_ID")) {
+            session = KWin::Session::create(KWin::Session::Type::Logind);
+        }
+        const bool logind = session != nullptr;
+        if (!session) {
+            session = KWin::Session::create(KWin::Session::Type::Noop);
+        }
+        auto outputBackend = std::make_unique<KWin::VirtualBackend>(logind ? session.get() : nullptr);
         for (int i = 0; i < outputCount; ++i) {
             outputBackend->addOutput(initialWindowSize, outputScale);
         }
-        a.setSession(KWin::Session::create(KWin::Session::Type::Noop));
+        a.setSession(std::move(session));
         a.setOutputBackend(std::move(outputBackend));
         break;
     }
@@ -700,15 +708,16 @@ int main(int argc, char *argv[])
                     a.addXwaylandSocketFileDescriptor(fd);
                 }
             }
-            if (parser.isSet(xwaylandDisplayOption)) {
-                a.setXwaylandDisplay(parser.value(xwaylandDisplayOption));
-            } else {
+            if (!parser.isSet(xwaylandDisplayOption)) {
                 std::cerr << "Using xwayland-fd without xwayland-display is undefined" << std::endl;
                 return 1;
             }
-            if (parser.isSet(xwaylandXAuthorityOption)) {
-                a.setXwaylandXauthority(parser.value(xwaylandXAuthorityOption));
-            }
+        }
+        if (parser.isSet(xwaylandDisplayOption)) {
+            a.setXwaylandDisplay(parser.value(xwaylandDisplayOption));
+        }
+        if (parser.isSet(xwaylandXAuthorityOption)) {
+            a.setXwaylandXauthority(parser.value(xwaylandXAuthorityOption));
         }
     }
 

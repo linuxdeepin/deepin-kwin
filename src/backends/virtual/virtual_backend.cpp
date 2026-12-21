@@ -9,23 +9,50 @@
 #include "virtual_backend.h"
 
 #include "virtual_egl_backend.h"
+#include "virtual_logging.h"
 #include "virtual_output.h"
 #include "virtual_qpainter_backend.h"
 
 #include "../../platformsupport/scenes/xrender/xrenderbackend.h"
+#include "../drm/gbm_dmabuf.h"
+#include "backends/libinput/libinputbackend.h"
+#include "core/dmabufattributes.h"
+#include "core/session.h"
+#include "dmabuftexture.h"
+
+#include <QByteArray>
+#include <fcntl.h>
+#include <gbm.h>
+#include <unistd.h>
 
 namespace KWin
 {
 
-VirtualBackend::VirtualBackend(QObject *parent)
+VirtualBackend::VirtualBackend(Session *session, QObject *parent)
     : OutputBackend(parent)
+    , m_session(session)
 {
+    for (int i = 128; i < 192; ++i) {
+        const QByteArray candidate = "/dev/dri/renderD" + QByteArray::number(i);
+        m_drmFileDescriptor = FileDescriptor(open(candidate.constData(), O_RDWR | O_CLOEXEC));
+        if (m_drmFileDescriptor.isValid()) {
+            break;
+        }
+    }
+    if (!m_drmFileDescriptor.isValid()) {
+        qCWarning(KWIN_VIRTUAL) << "Failed to open a drm render node";
+        return;
+    }
+    m_gbmDevice = gbm_create_device(m_drmFileDescriptor.get());
 }
 
 VirtualBackend::~VirtualBackend()
 {
     if (sceneEglDisplay() != EGL_NO_DISPLAY) {
         eglTerminate(sceneEglDisplay());
+    }
+    if (m_gbmDevice) {
+        gbm_device_destroy(m_gbmDevice);
     }
 }
 
@@ -42,6 +69,47 @@ std::unique_ptr<QPainterBackend> VirtualBackend::createQPainterBackend()
 std::unique_ptr<OpenGLBackend> VirtualBackend::createOpenGLBackend()
 {
     return std::make_unique<VirtualEglBackend>(this);
+}
+
+std::unique_ptr<InputBackend> VirtualBackend::createInputBackend()
+{
+    if (!m_session) {
+        return nullptr;
+    }
+    return std::make_unique<LibinputBackend>(m_session);
+}
+
+std::optional<DmaBufParams> VirtualBackend::testCreateDmaBuf(const QSize &size, quint32 format, const QVector<uint64_t> &modifiers)
+{
+    if (!m_gbmDevice) {
+        return {};
+    }
+    gbm_bo *bo = createGbmBo(m_gbmDevice, size, format, modifiers);
+    if (!bo) {
+        return {};
+    }
+    auto ret = dmaBufParamsForBo(bo);
+    gbm_bo_destroy(bo);
+    if (ret.modifier == DRM_FORMAT_MOD_INVALID) {
+        ret.modifier = DRM_FORMAT_MOD_LINEAR;
+    }
+    return ret;
+}
+
+std::shared_ptr<DmaBufTexture> VirtualBackend::createDmaBufTexture(const QSize &size, quint32 format, uint64_t modifier)
+{
+    if (!m_gbmDevice || !m_eglBackend) {
+        return {};
+    }
+    gbm_bo *bo = createGbmBo(m_gbmDevice, size, format, {modifier});
+    if (!bo) {
+        return {};
+    }
+    // The bo will be kept around until the last fd is closed.
+    DmaBufAttributes attributes = dmaBufAttributesForBo(bo);
+    gbm_bo_destroy(bo);
+    m_eglBackend->makeCurrent();
+    return std::make_shared<DmaBufTexture>(m_eglBackend->importDmaBufAsTexture(attributes), std::move(attributes));
 }
 
 Outputs VirtualBackend::outputs() const

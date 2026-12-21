@@ -21,7 +21,7 @@ public:
         TransferFdsOnExec
     };
 
-    XwaylandSocket(OperationMode operationMode);
+    XwaylandSocket(OperationMode operationMode, int preferredDisplay = -1);
     ~XwaylandSocket();
 
     bool isValid() const;

@@ -168,13 +168,23 @@ static bool checkSocketsDirectory()
     return true;
 }
 
-XwaylandSocket::XwaylandSocket(OperationMode mode)
+XwaylandSocket::XwaylandSocket(OperationMode mode, int preferredDisplay)
 {
     if (!checkSocketsDirectory()) {
         return;
     }
 
+    QVector<int> candidates;
+    if (preferredDisplay >= 0) {
+        candidates << preferredDisplay;
+    }
     for (int display = 0; display < 100; ++display) {
+        if (display != preferredDisplay) {
+            candidates << display;
+        }
+    }
+
+    for (int display : candidates) {
         const QString socketFilePath = socketFileNameForDisplay(display);
         const QString lockFilePath = lockFileNameForDisplay(display);
 

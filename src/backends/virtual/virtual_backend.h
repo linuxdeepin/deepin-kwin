@@ -9,35 +9,47 @@
 #pragma once
 
 #include "core/outputbackend.h"
+#include "utils/filedescriptor.h"
 
 #include <kwin_export.h>
 
 #include <QObject>
 #include <QRect>
 
+struct gbm_device;
+
 namespace KWin
 {
+class Session;
 class VirtualBackend;
+class VirtualEglBackend;
 class VirtualOutput;
-
 class KWIN_EXPORT VirtualBackend : public OutputBackend
 {
     Q_OBJECT
 
 public:
-    VirtualBackend(QObject *parent = nullptr);
+    explicit VirtualBackend(Session *session = nullptr, QObject *parent = nullptr);
     ~VirtualBackend() override;
 
     bool initialize() override;
 
     std::unique_ptr<QPainterBackend> createQPainterBackend() override;
     std::unique_ptr<OpenGLBackend> createOpenGLBackend() override;
+    std::unique_ptr<InputBackend> createInputBackend() override;
+    std::optional<DmaBufParams> testCreateDmaBuf(const QSize &size, quint32 format, const QVector<uint64_t> &modifiers) override;
+    std::shared_ptr<DmaBufTexture> createDmaBufTexture(const QSize &size, quint32 format, uint64_t modifier) override;
 
     Output *addOutput(const QSize &size, qreal scale);
 
     Q_INVOKABLE void setVirtualOutputs(const QVector<QRect> &geometries, QVector<qreal> scales = QVector<qreal>());
 
     Outputs outputs() const override;
+
+    void setEglBackend(VirtualEglBackend *eglBackend)
+    {
+        m_eglBackend = eglBackend;
+    }
 
     QVector<CompositingType> supportedCompositors() const override
     {
@@ -50,6 +62,10 @@ Q_SIGNALS:
 private:
     VirtualOutput *createOutput(const QPoint &position, const QSize &size, qreal scale);
 
+    Session *m_session = nullptr;
+    VirtualEglBackend *m_eglBackend = nullptr;
+    FileDescriptor m_drmFileDescriptor;
+    gbm_device *m_gbmDevice = nullptr;
     QVector<VirtualOutput *> m_outputs;
 };
 
