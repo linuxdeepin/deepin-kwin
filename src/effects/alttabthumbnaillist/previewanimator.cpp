@@ -430,6 +430,16 @@ bool PreviewAnimator::paint(EffectWindow *window, int mask, QRegion region, Wind
 {
     WindowTrack *track = find(window);
     if (!track) {
+        if (active() && window->isNormalWindow()) {
+            EffectWindow *modal = window->findModal();
+            WindowTrack *modalTrack = find(modal);
+            if (modal && modal->transientFor() == window && modalTrack) {
+                if (m_state != State::Closing) {
+                    return true;
+                }
+                data.multiplyOpacity(closeProgress(*modalTrack));
+            }
+        }
         return false;
     }
 
