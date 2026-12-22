@@ -78,6 +78,7 @@ private Q_SLOTS:
     void desktopChangingCancelled();
     void windowAdded(EffectWindow *w);
     void windowDeleted(EffectWindow *w);
+    void activeFullScreenEffectChanged();
 
 private:
     QPoint getDrawCoords(QPointF pos, EffectScreen *screen);
