@@ -19,6 +19,7 @@ class LogindSession : public Session
 
 public:
     static std::unique_ptr<LogindSession> create();
+    static std::unique_ptr<LogindSession> createVirtualInput();
     ~LogindSession() override;
 
     bool isActive() const override;
@@ -37,7 +38,7 @@ private Q_SLOTS:
     void handlePrepareForSleep(bool sleep);
 
 private:
-    explicit LogindSession(const QString &sessionPath);
+    explicit LogindSession(const QString &sessionPath, bool virtualInput = false);
 
     bool initialize();
     void updateActive(bool active);
@@ -47,6 +48,8 @@ private:
     QString m_seatPath;
     uint m_terminal = 0;
     bool m_isActive = false;
+    bool m_hasControl = false;
+    bool m_virtualInput = false;
 };
 
 } // namespace KWin

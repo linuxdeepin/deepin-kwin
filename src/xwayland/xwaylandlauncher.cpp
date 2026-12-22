@@ -117,13 +117,11 @@ void XwaylandLauncher::onStartRequested()
     if (!m_listenFds.isEmpty()) {
         Q_ASSERT(!m_displayName.isEmpty());
     } else {
-        int preferredDisplay = -1;
-        if (m_displayName.startsWith(QLatin1Char(':'))) {
-            bool ok = false;
-            const int display = m_displayName.mid(1).toInt(&ok);
-            if (ok && display >= 0) {
-                preferredDisplay = display;
-            }
+        const int preferredDisplay = xwaylandDisplayNumber(m_displayName);
+        if (!m_displayName.isEmpty() && preferredDisplay < 0) {
+            qCWarning(KWIN_XWL, "Invalid Xwayland display name %s", qPrintable(m_displayName));
+            Q_EMIT errorOccurred();
+            return;
         }
         m_socket.reset(new XwaylandSocket(XwaylandSocket::OperationMode::CloseFdsOnExec, preferredDisplay));
         if (!m_socket->isValid()) {

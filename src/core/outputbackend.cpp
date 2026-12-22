@@ -32,6 +32,11 @@ OutputBackend::~OutputBackend()
     GbmLoader::release();
 }
 
+bool OutputBackend::isVirtual() const
+{
+    return false;
+}
+
 std::unique_ptr<InputBackend> OutputBackend::createInputBackend()
 {
     return nullptr;

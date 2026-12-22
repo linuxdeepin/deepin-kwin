@@ -33,6 +33,10 @@ public:
     ~VirtualBackend() override;
 
     bool initialize() override;
+    bool isVirtual() const override
+    {
+        return true;
+    }
 
     std::unique_ptr<QPainterBackend> createQPainterBackend() override;
     std::unique_ptr<OpenGLBackend> createOpenGLBackend() override;
@@ -41,15 +45,11 @@ public:
     std::shared_ptr<DmaBufTexture> createDmaBufTexture(const QSize &size, quint32 format, uint64_t modifier) override;
 
     Output *addOutput(const QSize &size, qreal scale);
+    gbm_device *gbmDevice();
 
     Q_INVOKABLE void setVirtualOutputs(const QVector<QRect> &geometries, QVector<qreal> scales = QVector<qreal>());
 
     Outputs outputs() const override;
-
-    void setEglBackend(VirtualEglBackend *eglBackend)
-    {
-        m_eglBackend = eglBackend;
-    }
 
     QVector<CompositingType> supportedCompositors() const override
     {
@@ -60,7 +60,14 @@ Q_SIGNALS:
     void virtualOutputsSet(bool countChanged);
 
 private:
+    friend class VirtualEglBackend;
+
+    bool ensureGbmDevice();
     VirtualOutput *createOutput(const QPoint &position, const QSize &size, qreal scale);
+    void setEglBackend(VirtualEglBackend *eglBackend)
+    {
+        m_eglBackend = eglBackend;
+    }
 
     Session *m_session = nullptr;
     VirtualEglBackend *m_eglBackend = nullptr;

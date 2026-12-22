@@ -387,6 +387,8 @@ int main(int argc, char *argv[])
                                             i18n("The Wayland Display to use in windowed mode on platform Wayland."),
                                             QStringLiteral("display"));
     QCommandLineOption virtualFbOption(QStringLiteral("virtual"), i18n("Render to a virtual framebuffer."));
+    QCommandLineOption virtualInputOption(QStringLiteral("virtual-input"),
+                                          i18n("Open input devices through the logind session of a non-seat0 seat."));
     QCommandLineOption widthOption(QStringLiteral("width"),
                                    i18n("The width for windowed mode. Default width is 1024."),
                                    QStringLiteral("width"));
@@ -444,6 +446,7 @@ int main(int argc, char *argv[])
     parser.addOption(x11DisplayOption);
     parser.addOption(waylandDisplayOption);
     parser.addOption(virtualFbOption);
+    parser.addOption(virtualInputOption);
     parser.addOption(widthOption);
     parser.addOption(heightOption);
     parser.addOption(scaleOption);
@@ -638,15 +641,17 @@ int main(int argc, char *argv[])
         break;
     case BackendType::Virtual: {
         qInfo() << "Initializing Virtual backend";
-        std::unique_ptr<KWin::Session> session;
-        if (!qEnvironmentVariableIsEmpty("XDG_SESSION_ID")) {
-            session = KWin::Session::create(KWin::Session::Type::Logind);
+        std::unique_ptr<KWin::Session> session = KWin::Session::create(KWin::Session::Type::Noop);
+        KWin::Session *inputSession = nullptr;
+        if (parser.isSet(virtualInputOption)) {
+            session = KWin::Session::createVirtualInput();
+            if (!session) {
+                std::cerr << "Failed to acquire a logind session for virtual input" << std::endl;
+                return 1;
+            }
+            inputSession = session.get();
         }
-        const bool logind = session != nullptr;
-        if (!session) {
-            session = KWin::Session::create(KWin::Session::Type::Noop);
-        }
-        auto outputBackend = std::make_unique<KWin::VirtualBackend>(logind ? session.get() : nullptr);
+        auto outputBackend = std::make_unique<KWin::VirtualBackend>(inputSession);
         for (int i = 0; i < outputCount; ++i) {
             outputBackend->addOutput(initialWindowSize, outputScale);
         }

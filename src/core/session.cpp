@@ -43,6 +43,11 @@ std::unique_ptr<Session> Session::create(Type type)
     return nullptr;
 }
 
+std::unique_ptr<Session> Session::createVirtualInput()
+{
+    return LogindSession::createVirtualInput();
+}
+
 Session::PauseDeviceType Session::pauseDeviceTypeFromString(const QString &type)
 {
     if (type == QLatin1String("gone")) {

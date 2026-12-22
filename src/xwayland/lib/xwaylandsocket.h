@@ -13,6 +13,10 @@
 namespace KWin
 {
 
+// Returns the display number of an X display name of the form ":<number>" within
+// the socket range, or -1 if the name does not denote a usable display number.
+int xwaylandDisplayNumber(const QString &displayName);
+
 class XwaylandSocket
 {
 public:

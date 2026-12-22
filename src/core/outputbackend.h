@@ -49,6 +49,7 @@ public:
     ~OutputBackend() override;
 
     virtual bool initialize() = 0;
+    virtual bool isVirtual() const;
     virtual std::unique_ptr<InputBackend> createInputBackend();
     virtual std::unique_ptr<OpenGLBackend> createOpenGLBackend();
     virtual std::unique_ptr<QPainterBackend> createQPainterBackend();

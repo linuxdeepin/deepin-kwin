@@ -7,6 +7,7 @@
 #include "libinputbackend.h"
 #include "connection.h"
 #include "device.h"
+#include "libinput_logging.h"
 
 namespace KWin
 {
@@ -18,6 +19,10 @@ LibinputBackend::LibinputBackend(Session *session, QObject *parent)
     m_thread.start();
 
     m_connection = LibInput::Connection::create(session);
+    if (!m_connection) {
+        qCWarning(KWIN_LIBINPUT) << "Failed to create a libinput connection";
+        return;
+    }
     m_connection->moveToThread(&m_thread);
 
     connect(
@@ -42,12 +47,18 @@ LibinputBackend::~LibinputBackend()
 
 void LibinputBackend::initialize()
 {
+    if (!m_connection) {
+        return;
+    }
     m_connection->setInputConfig(config());
     m_connection->setup();
 }
 
 void LibinputBackend::updateScreens()
 {
+    if (!m_connection) {
+        return;
+    }
     m_connection->updateScreens();
 }
 
