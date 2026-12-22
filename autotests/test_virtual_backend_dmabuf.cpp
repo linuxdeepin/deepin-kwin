@@ -20,6 +20,7 @@ private Q_SLOTS:
     void testCreateDmaBufTextureRequiresEglBackend();
     void testCreateDmaBufInvalidSize();
     void testCreateDmaBufLinear();
+    void testNormalizeDmaBufModifier();
 };
 
 void TestVirtualBackendDmabuf::testIsVirtual()
@@ -56,6 +57,13 @@ void TestVirtualBackendDmabuf::testCreateDmaBufLinear()
     const auto normalized = backend.testCreateDmaBuf(QSize(64, 64), DRM_FORMAT_ARGB8888, {DRM_FORMAT_MOD_INVALID});
     QVERIFY(normalized.has_value());
     QCOMPARE(normalized->modifier, quint64(DRM_FORMAT_MOD_LINEAR));
+}
+
+void TestVirtualBackendDmabuf::testNormalizeDmaBufModifier()
+{
+    QCOMPARE(normalizeDmaBufModifier(DRM_FORMAT_MOD_INVALID), quint64(DRM_FORMAT_MOD_LINEAR));
+    QCOMPARE(normalizeDmaBufModifier(DRM_FORMAT_MOD_LINEAR), quint64(DRM_FORMAT_MOD_LINEAR));
+    QCOMPARE(normalizeDmaBufModifier(0x0100000000000001ULL), quint64(0x0100000000000001ULL));
 }
 
 QTEST_GUILESS_MAIN(TestVirtualBackendDmabuf)

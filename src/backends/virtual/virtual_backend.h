@@ -20,6 +20,8 @@ struct gbm_device;
 
 namespace KWin
 {
+KWIN_EXPORT quint64 normalizeDmaBufModifier(quint64 modifier);
+
 class Session;
 class VirtualBackend;
 class VirtualEglBackend;

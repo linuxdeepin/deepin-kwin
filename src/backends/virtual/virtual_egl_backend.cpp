@@ -92,6 +92,16 @@ bool VirtualEglBackend::initializeEgl()
         if (hasClientExtension(QByteArrayLiteral("EGL_EXT_platform_base")) && (hasMesaGBM || hasKhrGBM)) {
             if (gbm_device *device = m_backend->gbmDevice()) {
                 display = eglGetPlatformDisplayEXT(hasMesaGBM ? EGL_PLATFORM_GBM_MESA : EGL_PLATFORM_GBM_KHR, device, nullptr);
+                if (display != EGL_NO_DISPLAY) {
+                    setEglDisplay(display);
+                    if (initEglAPI()) {
+                        return true;
+                    }
+                    qCWarning(KWIN_VIRTUAL) << "Failed to initialize EGL on the gbm device, falling back to surfaceless";
+                    eglTerminate(display);
+                    setEglDisplay(EGL_NO_DISPLAY);
+                    display = EGL_NO_DISPLAY;
+                }
             }
         }
     }

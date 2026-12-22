@@ -155,8 +155,8 @@ std::unique_ptr<LogindSession> LogindSession::createVirtualInput()
     if (!session->initialize()) {
         return nullptr;
     }
-    if (session->seat() == QLatin1String("seat0")) {
-        qCWarning(KWIN_CORE, "Refusing to use seat0 session %s for virtual input", qPrintable(sessionPath));
+    if (session->seat().isEmpty() || session->seat() == QLatin1String("seat0")) {
+        qCWarning(KWIN_CORE, "Refusing to use session %s on seat %s for virtual input", qPrintable(sessionPath), qPrintable(session->seat()));
         return nullptr;
     }
     if (!session->isActive() && !activate(sessionPath)) {

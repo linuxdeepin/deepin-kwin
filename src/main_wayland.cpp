@@ -388,7 +388,7 @@ int main(int argc, char *argv[])
                                             QStringLiteral("display"));
     QCommandLineOption virtualFbOption(QStringLiteral("virtual"), i18n("Render to a virtual framebuffer."));
     QCommandLineOption virtualInputOption(QStringLiteral("virtual-input"),
-                                          i18n("Open input devices through the logind session of a non-seat0 seat."));
+                                          i18n("Open input devices through the logind session of a non-seat0 seat. Only used with --virtual."));
     QCommandLineOption widthOption(QStringLiteral("width"),
                                    i18n("The width for windowed mode. Default width is 1024."),
                                    QStringLiteral("width"));
@@ -552,6 +552,10 @@ int main(int argc, char *argv[])
             qWarning("No backend specified, automatically choosing drm");
             backendType = BackendType::Kms;
         }
+    }
+
+    if (parser.isSet(virtualInputOption) && backendType != BackendType::Virtual) {
+        qWarning("--virtual-input is only used with --virtual");
     }
 
     if (parser.isSet(locale1Option)) {

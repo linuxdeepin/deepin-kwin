@@ -388,10 +388,11 @@ void ScreenCastStream::recordFrame(const QRegion &_damagedRegion)
     }
 
     if (videoFormat.max_framerate.num != 0 && m_lastSent.isValid()) {
+        const qint64 frameInterval = qint64(1000000000) * videoFormat.max_framerate.denom / videoFormat.max_framerate.num;
         // The virtual output has no hardware vblank, so allow a quarter of the
         // frame interval for software vsync jitter before throttling to the cap.
-        const qint64 frameInterval = qint64(1000000000) * videoFormat.max_framerate.denom / videoFormat.max_framerate.num;
-        if (m_lastSent.nsecsElapsed() < frameInterval - frameInterval / 4) {
+        const qint64 tolerance = kwinApp()->outputBackend()->isVirtual() ? frameInterval / 4 : 0;
+        if (m_lastSent.nsecsElapsed() < frameInterval - tolerance) {
             return;
         }
     }

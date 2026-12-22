@@ -31,6 +31,11 @@
 namespace KWin
 {
 
+KWIN_EXPORT quint64 normalizeDmaBufModifier(quint64 modifier)
+{
+    return modifier == DRM_FORMAT_MOD_INVALID ? DRM_FORMAT_MOD_LINEAR : modifier;
+}
+
 VirtualBackend::VirtualBackend(Session *session, QObject *parent)
     : OutputBackend(parent)
     , m_session(session)
@@ -125,9 +130,7 @@ std::optional<DmaBufParams> VirtualBackend::testCreateDmaBuf(const QSize &size, 
     }
     auto ret = dmaBufParamsForBo(bo);
     gbm_bo_destroy(bo);
-    if (ret.modifier == DRM_FORMAT_MOD_INVALID) {
-        ret.modifier = DRM_FORMAT_MOD_LINEAR;
-    }
+    ret.modifier = normalizeDmaBufModifier(ret.modifier);
     return ret;
 }
 
@@ -136,10 +139,7 @@ std::shared_ptr<DmaBufTexture> VirtualBackend::createDmaBufTexture(const QSize &
     if (!m_eglBackend || !ensureGbmDevice()) {
         return {};
     }
-    if (modifier == DRM_FORMAT_MOD_INVALID) {
-        modifier = DRM_FORMAT_MOD_LINEAR;
-    }
-    gbm_bo *bo = createGbmBo(m_gbmDevice, size, format, {modifier});
+    gbm_bo *bo = createGbmBo(m_gbmDevice, size, format, {normalizeDmaBufModifier(modifier)});
     if (!bo) {
         return {};
     }

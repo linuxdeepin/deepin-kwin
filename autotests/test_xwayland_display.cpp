@@ -8,7 +8,6 @@
 
 #include <QCoreApplication>
 #include <QFile>
-#include <QScopeGuard>
 #include <QtTest>
 
 using namespace KWin;
@@ -79,10 +78,8 @@ void TestXwaylandDisplay::testOccupiedPreferredDisplayFallsBack()
     QVERIFY(lock.open(QFile::WriteOnly | QFile::Truncate));
     lock.write(QByteArray::number(QCoreApplication::applicationPid()) + '\n');
     lock.close();
-    auto cleanup = qScopeGuard([&lockPath]() {
-        QFile::remove(lockPath);
-    });
     XwaylandSocket socket(XwaylandSocket::OperationMode::CloseFdsOnExec, occupied);
+    QFile::remove(lockPath);
     QVERIFY(socket.isValid());
     QVERIFY(socket.display() != occupied);
 }
