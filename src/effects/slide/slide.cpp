@@ -41,6 +41,8 @@ SlideEffect::SlideEffect()
             this, &SlideEffect::finishedSwitching);
     connect(effects, &EffectsHandler::screenRemoved,
             this, &SlideEffect::finishedSwitching);
+    connect(effects, &EffectsHandler::activeFullScreenEffectChanged,
+            this, &SlideEffect::activeFullScreenEffectChanged);
 
     m_currentPosition = effects->desktopGridCoords(effects->currentDesktop());
 }
@@ -351,7 +353,9 @@ void SlideEffect::finishedSwitching()
     m_movingWindow = nullptr;
     m_state = State::Inactive;
     m_lastPresentTime = std::chrono::milliseconds::zero();
-    effects->setActiveFullScreenEffect(nullptr);
+    if (effects->activeFullScreenEffect() == this) {
+        effects->setActiveFullScreenEffect(nullptr);
+    }
     m_currentPosition = effects->desktopGridCoords(effects->currentDesktop());
 }
 
@@ -363,6 +367,13 @@ void SlideEffect::desktopChanged(int old, int current, EffectWindow *with)
     }
 
     startAnimation(old, current, with);
+}
+
+void SlideEffect::activeFullScreenEffectChanged()
+{
+    if (m_state != State::Inactive && effects->activeFullScreenEffect() != this) {
+        finishedSwitching();
+    }
 }
 
 void SlideEffect::desktopChanging(uint old, QPointF desktopOffset, EffectWindow *with)

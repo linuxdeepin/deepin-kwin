@@ -183,7 +183,9 @@ MultitaskViewExEffect::~MultitaskViewExEffect()
 {
     if (m_running) {
         restoreWindowRoles();
-        effects->setActiveFullScreenEffect(nullptr);
+        if (effects->activeFullScreenEffect() == this) {
+            effects->setActiveFullScreenEffect(nullptr);
+        }
         effects->stopMouseInterception(this);
     }
     m_hasKeyboardGrab = false;
@@ -366,7 +368,9 @@ void MultitaskViewExEffect::setRunning(bool run)
             effects->ungrabKeyboard();
             m_hasKeyboardGrab = false;
         }
-        effects->setActiveFullScreenEffect(nullptr);
+        if (effects->activeFullScreenEffect() == this) {
+            effects->setActiveFullScreenEffect(nullptr);
+        }
         effects->stopMouseInterception(this);
         endSessionVisibility();
         m_session.requestTeardown();
