@@ -1089,7 +1089,11 @@ public:
     void setShortcut(const QString &cut);
     bool performMouseCommand(Options::MouseCommand, const QPointF &globalPos);
     void setOnAllDesktops(bool set);
+    // 0xFFFFFFFE in _NET_WM_DESKTOP: pin the window to the trailing desktop.
+    static constexpr int PinnedToLastDesktop = -2;
     void setDesktop(int);
+    bool isPinnedToLastDesktop() const;
+    void setPinnedToLastDesktop(bool pinned);
     void enterDesktop(VirtualDesktop *desktop);
     void leaveDesktop(VirtualDesktop *desktop);
 

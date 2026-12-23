@@ -1970,12 +1970,26 @@ void Workspace::updateOutputs(const QVector<Output *> &outputOrder)
     Q_EMIT outputsChanged();
 }
 
+// Windows that requested _NET_WM_DESKTOP == 0xFFFFFFFE follow the trailing
+// desktop whenever the desktop count changes.
+void Workspace::movePinnedWindowsToLastDesktop()
+{
+    const int last = static_cast<int>(VirtualDesktopManager::self()->count());
+    for (auto it = m_allClients.constBegin(); it != m_allClients.constEnd(); ++it) {
+        Window *window = *it;
+        if (window->isPinnedToLastDesktop() && window->desktop() != last && !window->isOnAllDesktops()) {
+            sendWindowToDesktop(window, Window::PinnedToLastDesktop, true);
+        }
+    }
+}
+
 void Workspace::slotDesktopAdded(VirtualDesktop *desktop)
 {
     qCDebug(KWIN_CORE) << "[Workspace]Desktop added:" << desktop->x11DesktopNumber();
     m_focusChain->addDesktop(desktop);
     m_placement->reinitCascading(0);
     updateClientArea();
+    movePinnedWindowsToLastDesktop();
 }
 
 void Workspace::slotDesktopRemoved(VirtualDesktop *desktop)
@@ -1983,6 +1997,9 @@ void Workspace::slotDesktopRemoved(VirtualDesktop *desktop)
     qCDebug(KWIN_CORE) << "[Workspace]Desktop removed:" << desktop->x11DesktopNumber();
     for (auto it = m_allClients.constBegin(); it != m_allClients.constEnd(); ++it) {
         if (!(*it)->desktops().contains(desktop)) {
+            continue;
+        }
+        if ((*it)->isPinnedToLastDesktop()) {
             continue;
         }
         if ((*it)->desktops().count() > 1) {
@@ -1995,6 +2012,7 @@ void Workspace::slotDesktopRemoved(VirtualDesktop *desktop)
     updateClientArea();
     m_placement->reinitCascading(0);
     m_focusChain->removeDesktop(desktop);
+    movePinnedWindowsToLastDesktop();
 }
 
 void Workspace::selectWmInputEventMask()
@@ -2026,13 +2044,18 @@ void Workspace::sendWindowToDesktop(Window *window, int desk, bool dont_activate
     if (!window || window->isOnAllDesktops() || window == workspace()->moveResizeWindow()) {
         return;
     }
-    if ((desk < 1 && desk != NET::OnAllDesktops) || desk > static_cast<int>(VirtualDesktopManager::self()->count())) {
+    const bool pin = desk == Window::PinnedToLastDesktop;
+    if (!pin && ((desk < 1 && desk != NET::OnAllDesktops) || desk > static_cast<int>(VirtualDesktopManager::self()->count()))) {
         return;
     }
     int old_desktop = window->desktop();
     const bool wasOnCurrent = window->isOnCurrentDesktop();
     window->setDesktop(desk);
-    if (window->desktop() != desk) { // No change or desktop forced
+    if (pin) {
+        if (!window->isPinnedToLastDesktop() || window->desktop() != static_cast<int>(VirtualDesktopManager::self()->count())) {
+            return;
+        }
+    } else if (window->desktop() != desk) { // No change or desktop forced
         return;
     }
     desk = window->desktop(); // Window did range checking
@@ -2051,8 +2074,9 @@ void Workspace::sendWindowToDesktop(Window *window, int desk, bool dont_activate
     window->checkWorkspacePosition(QRect(), VirtualDesktopManager::self()->desktopForX11Id(old_desktop));
 
     auto transients_stacking_order = ensureStackingOrder(window->transients());
+    const int transient_desk = window->isPinnedToLastDesktop() ? Window::PinnedToLastDesktop : desk;
     for (auto it = transients_stacking_order.constBegin(); it != transients_stacking_order.constEnd(); ++it) {
-        sendWindowToDesktop(*it, desk, dont_activate);
+        sendWindowToDesktop(*it, transient_desk, dont_activate);
     }
     updateClientArea();
 }
