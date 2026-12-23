@@ -5474,7 +5474,7 @@ QVariant Window::createTimespanDBusMessage(struct timeval createTimeval, int tid
             return QVariant();
         }
     }
-    workspace()->pids().insert(pid());
+    workspace()->markFirstPaint(this);
     return QVariant(QString("{\"tid\":%1,\"event\":\"%2\",\"target\":\"%3\",\"message\":{\"timespan\":%4}}").arg(tid).arg(event.c_str()).arg(qtProcessFullPath).arg(timespan));
 }
 

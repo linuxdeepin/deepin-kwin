@@ -4707,8 +4707,18 @@ void Workspace::slotDockServiceUnregistered(const QString &serviceName)
 
 void Workspace::checkIfFirstWindowOfProcess(Window *client)
 {
-    if (m_pids.find(client->pid()) != m_pids.end()) {
+    const auto process = m_reportedWindowClasses.find(client->pid());
+    if (process != m_reportedWindowClasses.end()
+        && (!qobject_cast<X11Window *>(client) || process->second.contains({client->resourceName(), client->resourceClass()}))) {
         client->setFirstComposite(EventTrackingState::Down);
+    }
+}
+
+void Workspace::markFirstPaint(const Window *window)
+{
+    auto &classes = m_reportedWindowClasses[window->pid()];
+    if (qobject_cast<const X11Window *>(window)) {
+        classes.emplace(window->resourceName(), window->resourceClass());
     }
 }
 
