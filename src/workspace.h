@@ -27,9 +27,11 @@
 #include <QVector>
 // std
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <sys/time.h>
+#include <utility>
 
 #include "wayland/clientmanagement_interface.h"
 #include "wayland/ddeshell_interface.h"
@@ -676,12 +678,8 @@ public:
     }
 
     void checkIfFirstWindowOfProcess(Window *client);
+    void markFirstPaint(const Window *window);
     void reportTimeToSpanEventTracking(struct timeval createTimeval, Window *client);
-
-    std::set<pid_t>& pids() {
-        return m_pids;
-    }
-
 
     bool getBlurStatus();
     bool isEffectDuring() { return m_isEffectDuring; }
@@ -1125,7 +1123,7 @@ private:
 
     xcb_window_t m_clientIDHandlingMouseCommand = 0;
     QPointF m_posHandlingMouseCommand;
-    std::set<pid_t> m_pids;
+    std::map<pid_t, std::set<std::pair<QString, QString>>> m_reportedWindowClasses;
 
     bool m_supportDmabufExt;
 private:
