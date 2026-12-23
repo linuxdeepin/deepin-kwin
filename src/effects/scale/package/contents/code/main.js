@@ -89,32 +89,20 @@ var scaleEffect = {
         window.setData(Effect.WindowForceBackgroundContrastRole, null);
         window.setData(Effect.WindowForceBlurRole, null);
     },
-    // Tracks Deleted windows currently running their scale-out (close) animation,
-    // keyed by windowClass. Populated only from slotWindowClosed (the close path,
-    // which receives the Deleted), so minimize/unminimize is never recorded here.
-    scaleOutWindows: {},
+    // Tracks Deleted windows currently running their scale-out (close) animation.
+    // Only slotWindowClosed registers windows, so minimize/unminimize is never recorded.
+    scaleOutWindows: [],
     registerScaleOut: function (window, animation) {
-        var windowClass = window.windowClass;
-        if (!scaleEffect.scaleOutWindows[windowClass]) {
-            scaleEffect.scaleOutWindows[windowClass] = [];
-        }
-        scaleEffect.scaleOutWindows[windowClass].push({
+        scaleEffect.scaleOutWindows.push({
             window: window,
+            windowClass: window.windowClass,
             animation: animation
         });
     },
     unregisterScaleOut: function (window) {
-        var windowClass = window.windowClass;
-        var entries = scaleEffect.scaleOutWindows[windowClass];
-        if (!entries) {
-            return;
-        }
-        scaleEffect.scaleOutWindows[windowClass] = entries.filter(function (entry) {
+        scaleEffect.scaleOutWindows = scaleEffect.scaleOutWindows.filter(function (entry) {
             return entry.window !== window;
         });
-        if (scaleEffect.scaleOutWindows[windowClass].length === 0) {
-            delete scaleEffect.scaleOutWindows[windowClass];
-        }
     },
     // When a window is added while a Deleted window of the same windowClass is
     // still running its scale-out animation (close+reopen race, e.g. quickly
@@ -123,17 +111,20 @@ var scaleEffect = {
     // overlapping the freshly scaling-in window. Only Deleted windows recorded
     // via slotWindowClosed are ever cancelled here.
     cancelPendingScaleOut: function (windowClass) {
-        var entries = scaleEffect.scaleOutWindows[windowClass];
-        if (!entries || entries.length === 0) {
-            return;
-        }
-        for (var i = 0; i < entries.length; i++) {
-            var entry = entries[i];
+        var pending = [];
+        scaleEffect.scaleOutWindows = scaleEffect.scaleOutWindows.filter(function (entry) {
+            if (entry.windowClass !== windowClass) {
+                return true;
+            }
+            pending.push(entry);
+            return false;
+        });
+        for (var index = 0; index < pending.length; ++index) {
+            var entry = pending[index];
             cancel(entry.animation);
             delete entry.window.scaleOutAnimation;
             scaleEffect.cleanupForcedRoles(entry.window);
         }
-        delete scaleEffect.scaleOutWindows[windowClass];
     },
     slotWindowAdded: function (window) {
         if (effects.hasActiveFullScreenEffect) {
