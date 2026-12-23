@@ -77,6 +77,7 @@
 #include <QDBusInterface>
 #include <QFile>
 
+#include <limits.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -5429,7 +5430,13 @@ QVariant Window::createTimespanDBusMessage(struct timeval createTimeval, int tid
     }
     qtProcessFullPath = QFile::symLinkTarget(QString("/proc/%1/exe").arg(pid()));
     if (qtProcessFullPath.isEmpty()) {
-        return QVariant();
+        QFile cmdline(QStringLiteral("/proc/%1/cmdline").arg(pid()));
+        const QByteArray arguments = cmdline.open(QIODevice::ReadOnly) ? cmdline.read(PATH_MAX) : QByteArray();
+        const auto end = arguments.indexOf('\0');
+        if (end <= 0 || arguments.at(end - 1) == '/') {
+            return QVariant();
+        }
+        qtProcessFullPath = QFile::decodeName(arguments.left(end));
     }
 
     QStringList processPathList = qtProcessFullPath.split('/');
@@ -5461,7 +5468,6 @@ QVariant Window::createTimespanDBusMessage(struct timeval createTimeval, int tid
             initialized = true;
             if (!filteredProcessList.size()) {
                 qCDebug(KWIN_CORE) << "Get an empty filteredProcessList from dbus!";
-                return QVariant();
             }
         } else {
             qCDebug(KWIN_CORE) << "dconfig reply.error: " << reply.error();
@@ -5475,7 +5481,15 @@ QVariant Window::createTimespanDBusMessage(struct timeval createTimeval, int tid
         }
     }
     workspace()->markFirstPaint(this);
-    return QVariant(QString("{\"tid\":%1,\"event\":\"%2\",\"target\":\"%3\",\"message\":{\"timespan\":%4}}").arg(tid).arg(event.c_str()).arg(qtProcessFullPath).arg(timespan));
+    QString target;
+    for (const QChar character : std::as_const(qtProcessFullPath)) {
+        if (character.unicode() < 0x20 || character == QLatin1Char('"') || character == QLatin1Char('\\')) {
+            target += QStringLiteral("\\u%1").arg(character.unicode(), 4, 16, QLatin1Char('0'));
+        } else {
+            target += character;
+        }
+    }
+    return QVariant(QString("{\"tid\":%1,\"event\":\"%2\",\"target\":\"%4\",\"message\":{\"timespan\":%3}}").arg(tid).arg(event.c_str()).arg(timespan).arg(target));
 }
 
 void Window::recordShape(xcb_window_t id, xcb_shape_kind_t kind)
