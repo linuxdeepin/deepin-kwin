@@ -32,6 +32,10 @@ const whitelist = [
     "dde-shell org.deepin.dde-shell"
 ];
 
+const outputClippedWindows = [
+    "dde-lock org.deepin.dde.lock"
+];
+
 var scaleEffect = {
     loadConfig: function (window) {
         scaleEffect.addSize = effect.readConfig("addSize", 30);
@@ -263,6 +267,7 @@ var scaleEffect = {
     },
     init: function () {
         scaleEffect.loadConfig();
+        effect.setOutputClippedWindows(outputClippedWindows);
 
         effect.configChanged.connect(scaleEffect.loadConfig);
         effect.animationEnded.connect(scaleEffect.slotAnimationEnded);

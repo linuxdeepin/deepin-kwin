@@ -14,6 +14,7 @@
 
 #include <QJSEngine>
 #include <QJSValue>
+#include <QStringList>
 
 class KConfigLoader;
 class KPluginMetaData;
@@ -118,6 +119,14 @@ public:
      * @returns The config value if present
      */
     Q_SCRIPTABLE QJSValue readConfig(const QString &key, const QJSValue &defaultValue = QJSValue());
+
+    /**
+     * Sets the list of window classes whose scale animations should be clipped
+     * to the window's screen.
+     *
+     * @param windowClasses The window classes.
+     */
+    Q_SCRIPTABLE void setOutputClippedWindows(const QStringList &windowClasses);
 
     Q_SCRIPTABLE void jsWarningStr(const QString &str) {qCritical() << str;};
     Q_SCRIPTABLE void jsWarningInt(const int &n) {qCritical() << "++++===" << n;};
