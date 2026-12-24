@@ -692,9 +692,17 @@ MultitaskViewEffect::MultitaskViewEffect()
     QAction *s = m_showActions;
     s->setObjectName(QStringLiteral("ShowMultitasking"));
     s->setText("Show Multitasking View");
-    KGlobalAccel::self()->setDefaultShortcut(s, QList<QKeySequence>() << Qt::META + Qt::Key_S);
-    KGlobalAccel::self()->setShortcut(s, QList<QKeySequence>() << Qt::META + Qt::Key_S);
+    const QList<QKeySequence> defaultShortcuts = QList<QKeySequence>()
+        << (Qt::META + Qt::Key_S)
+        << (Qt::META | Qt::SHIFT | Qt::Key_S);
+    KGlobalAccel::self()->setDefaultShortcut(s, defaultShortcuts);
+    KGlobalAccel::self()->setShortcut(s, defaultShortcuts);
     shortcut = KGlobalAccel::self()->shortcut(s);
+    const QList<QKeySequence> legacyShortcuts = QList<QKeySequence>() << (Qt::META + Qt::Key_S);
+    if (shortcut == legacyShortcuts) {
+        KGlobalAccel::self()->setShortcut(s, defaultShortcuts, KGlobalAccel::NoAutoloading);
+        shortcut = KGlobalAccel::self()->shortcut(s);
+    }
 
     QAction *w = m_showActionw;
     w->setObjectName(QStringLiteral("ShowMultitaskingW"));
