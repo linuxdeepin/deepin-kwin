@@ -346,6 +346,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         }
         m_hoverSwitchTimer.stop();
         m_hoverSwitchSlot = -1;
+        const QPointF globalPos = pos + view.model.origin();
         const int slot = view.scene->workspaceBar()->slotAt(pos);
         const bool onAddArea = view.scene->workspaceBar()->buttonRect().contains(pos)
             || view.scene->workspaceBar()->addDropRect().contains(pos);
@@ -375,11 +376,48 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
                     }
                 }
             }
-        } else if (const int screen = dropScreenTarget(m_views.screenRects(), m_views.index(&view),
-                                                       pos + view.model.origin());
+        } else if (const int screen = dropScreenTarget(m_views.screenRects(), m_views.index(&view), globalPos);
                    screen >= 0) {
-            if (EffectScreen *droppedOn = m_views.at(screen)->model.screen()) {
-                effects->windowToScreen(view.model.draggedWindow(), droppedOn);
+            ScreenView *dropView = m_views.at(screen);
+            EffectScreen *droppedOn = dropView->model.screen();
+            const QPointF dropPos = globalPos - dropView->model.origin();
+            const int dropSlot = dropView->scene->workspaceBar()->slotAt(dropPos);
+            const bool dropOnAddArea = dropView->scene->workspaceBar()->buttonRect().contains(dropPos)
+                || dropView->scene->workspaceBar()->addDropRect().contains(dropPos);
+            const QRectF dropBar(0, dropView->model.layout().offY, dropView->model.layout().fullRect.width(),
+                                 dropView->model.metrics().managerHeight());
+            const DropTarget dropTarget = dropTargetFor(dropSlot, dropOnAddArea,
+                                                        showAddButton(workspaces()->count(), m_config->maxWorkspaces()));
+            EffectWindow *moved = view.model.draggedWindow();
+            if (dropTarget == DropTarget::DesktopItem) {
+                const int num = workspaces()->numAt(dropSlot);
+                if (num > 0 && droppedOn && moved) {
+                    if (auto *impl = static_cast<EffectWindowImpl *>(moved)) {
+                        if (Window *win = impl->window()) {
+                            effects->windowToScreen(moved, droppedOn);
+                            win->setDesktop(num);
+                            movedAway = true;
+                            crossedScreen = true;
+                        }
+                    }
+                }
+            } else if (dropTarget == DropTarget::AddButton) {
+                addDesktop();
+                if (moved) {
+                    const int newNum = int(VirtualDesktopManager::self()->count());
+                    if (auto *impl = static_cast<EffectWindowImpl *>(moved)) {
+                        if (Window *win = impl->window()) {
+                            if (droppedOn) {
+                                effects->windowToScreen(moved, droppedOn);
+                            }
+                            win->setDesktop(newNum);
+                            movedAway = true;
+                            crossedScreen = true;
+                        }
+                    }
+                }
+            } else if (!dropOnAddArea && !dropBar.contains(dropPos) && droppedOn) {
+                effects->windowToScreen(moved, droppedOn);
                 movedAway = true;
                 crossedScreen = true;
             }
