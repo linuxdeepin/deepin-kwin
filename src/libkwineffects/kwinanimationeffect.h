@@ -12,6 +12,7 @@
 
 #include <QEasingCurve>
 #include <QElapsedTimer>
+#include <QStringList>
 #include <QtMath>
 #include <kwinoffscreeneffect.h>
 #include <kwineffects_export.h>
@@ -504,6 +505,11 @@ protected:
      * @internal
      */
     AniMap state() const;
+
+    /**
+     * Sets the window classes whose scale animations are clipped to their output.
+     */
+    void setOutputClippedWindows(const QStringList &windowClasses);
 
 private:
     quint64 p_animate(EffectWindow *w, Attribute a, uint meta, int ms, FPx2 to, const QEasingCurve &curve, int delay, FPx2 from, bool keepAtTarget, bool fullScreenEffect, bool keepAlive, GLShader *shader);

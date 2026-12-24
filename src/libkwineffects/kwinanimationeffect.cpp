@@ -37,6 +37,7 @@ public:
         m_justEndedAnimation = 0;
     }
     AnimationEffect::AniMap m_animations;
+    QStringList m_outputClippedWindows;
     static quint64 m_animCounter;
     quint64 m_justEndedAnimation; // protect against cancel
     QWeakPointer<FullScreenEffectLock> m_fullScreenEffectLock;
@@ -569,6 +570,9 @@ void AnimationEffect::paintWindow(EffectWindow *w, int mask, QRegion region, Win
                 data.multiplySaturation(interpolated(*anim));
                 break;
             case Scale: {
+                if (d->m_outputClippedWindows.contains(w->windowClass())) {
+                    region &= effects->clientArea(ScreenArea, w).toRect();
+                }
                 const QSizeF sz = w->frameGeometry().size();
                 float f1(1.0), f2(0.0);
                 if (anim->from[0] >= 0.0 && anim->to[0] >= 0.0) { // scale x
@@ -1036,6 +1040,12 @@ QString AnimationEffect::debug(const QString & /*parameter*/) const
         }
     }
     return dbg;
+}
+
+void AnimationEffect::setOutputClippedWindows(const QStringList &windowClasses)
+{
+    Q_D(AnimationEffect);
+    d->m_outputClippedWindows = windowClasses;
 }
 
 AnimationEffect::AniMap AnimationEffect::state() const

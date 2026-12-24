@@ -706,6 +706,11 @@ bool ScriptedEffect::borderActivated(ElectricBorder edge)
     return true;
 }
 
+void ScriptedEffect::setOutputClippedWindows(const QStringList &windowClasses)
+{
+    AnimationEffect::setOutputClippedWindows(windowClasses);
+}
+
 QJSValue ScriptedEffect::readConfig(const QString &key, const QJSValue &defaultValue)
 {
     if (!m_config) {
