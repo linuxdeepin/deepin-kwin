@@ -11,6 +11,7 @@
 #include "view/pointerrouter.h"
 #include "view/screenview.h"
 #include "view/screenviewset.h"
+#include "view/workspacebarcontrol.h"
 
 #include <QtTest>
 
@@ -165,6 +166,7 @@ private Q_SLOTS:
     void pointerScreenPinsTheActivePress();
     void dropScreenTargetOnlyReportsAnotherScreen();
     void dragToAnotherScreenKeepsRoutingToTheSourceScene();
+    void crossScreenDropHitsTargetScreenWorkspaceBar();
 };
 
 void TestMultiScreen::addingScreenLeavesExistingViewsUntouched()
@@ -474,6 +476,43 @@ void TestMultiScreen::dragToAnotherScreenKeepsRoutingToTheSourceScene()
     const QVector<QRectF> rects = set.screenRects();
     QCOMPARE(dropScreenTarget(rects, set.index(a), over), 1);
     QCOMPARE(dropScreenTarget(rects, set.index(b), over), -1);
+}
+
+void TestMultiScreen::crossScreenDropHitsTargetScreenWorkspaceBar()
+{
+    ScreenViewSet set;
+    ScreenView *a = set.ensure(screenKey(0xA000));
+    ScreenView *b = set.ensure(screenKey(0xB000));
+    QVERIFY(a && b);
+    a->model.syncScreen(QPointF(0, 0), QSizeF(1920, 1080),
+                        QRectF(0, 0, 1920, 1080), QRectF(0, 0, 1920, 1080), {});
+    b->model.syncScreen(QPointF(1920, 0), QSizeF(1920, 1080),
+                        QRectF(1920, 0, 1920, 1080), QRectF(1920, 0, 1920, 1080), {});
+    const QVector<QPair<QString, int>> order{
+        {QStringLiteral("d1"), 1},
+        {QStringLiteral("d2"), 2},
+        {QStringLiteral("d3"), 3},
+    };
+    for (ScreenView *view : QVector<ScreenView *>{a, b}) {
+        view->model.syncBarItems(order, QHash<QString, QString>());
+        view->scene->setEntered(true);
+        view->scene->syncBarLayer(QVector<int>{1, 2, 3}, 1, -1);
+        view->scene->advance(400);
+    }
+
+    const QRectF targetItem = b->scene->barLayer().nodes().at(1).rect();
+    QVERIFY(!targetItem.isEmpty());
+    const QPointF targetLocal = targetItem.center();
+    const QPointF globalPos = targetLocal + b->model.origin();
+    const QPointF sourceLocal = globalPos - a->model.origin();
+    QCOMPARE(b->scene->workspaceBar()->slotAt(targetLocal), 1);
+    QCOMPARE(a->scene->workspaceBar()->slotAt(sourceLocal), -1);
+
+    const QRectF targetAdd = b->scene->workspaceBar()->addDropRect();
+    QVERIFY(!targetAdd.isEmpty());
+    const QPointF addLocalOnSource = targetAdd.center() + b->model.origin() - a->model.origin();
+    QVERIFY(!a->scene->workspaceBar()->buttonRect().contains(addLocalOnSource));
+    QVERIFY(!a->scene->workspaceBar()->addDropRect().contains(addLocalOnSource));
 }
 
 QTEST_MAIN(TestMultiScreen)
