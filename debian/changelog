@@ -1,3 +1,31 @@
+kwin (4:6.1.71) unstable; urgency=medium
+
+  * fix: clip dde-lock scale animations to its output
+  * fix: avoid a QV4 crash in the Scale close animation
+  * fix: resolve process names for paint event filtering
+  * fix: track X11 first paint by PID and WM_CLASS
+  * chore: ship DDE window manager defaults in kwin-data
+  * fix: keep slide from clearing another effect's slot
+  * feat(multitaskviewex): switch workspaces with wheel
+  * feat: add candidate wallpaper source policy
+  * perf(multitaskviewex): reduce full-screen GPU overdraw
+  * fix(multitaskviewex): assign wallpaper per screen on add
+  * fix: keep Alt+Tab OpenGL visuals in balanced mode
+  * fix: hide modal parent in alt-tab preview
+  * feat(blur): control blur downsample start level via DConfig
+  * fix: restore --help and --version handling in command line
+  * fix(multitaskviewex): move window activation to exit start
+  * fix(multitaskviewex): keep hover on overlapping buttons
+  * fix(ci): fix cppcheck checkout for fork PRs
+  * fix: 补齐缺失的 REUSE 版权与许可信息
+  * Revert "fix(blur): keep the deepest level when passes drop"
+  * fix(blur): keep the deepest level when passes drop
+  * feat(effects): add showdamage effect that draws client damage
+  * feat(effects/blur): skip blurring under three or more blur layers
+  * feat(effects/blur): reuse the blurred backdrop per window
+
+ -- lijunjie <lijunjie@uniontech.com>  Thu, 24 Dec 2026 16:05:07 +0800
+
 kwin (4:6.1.70) unstable; urgency=medium
 
   * fix(x11): avoid invalid resize when frame extents change
