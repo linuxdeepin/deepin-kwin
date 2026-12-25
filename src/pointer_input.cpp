@@ -1227,7 +1227,7 @@ void CursorImage::reevaluteSource()
         setSource(m_windowSelectionCursor.get());
         return;
     }
-    if (effects && static_cast<EffectsHandlerImpl *>(effects)->isMouseInterception()) {
+    if (effects && static_cast<EffectsHandlerImpl *>(effects)->isMouseInterceptionAt(m_pointer->pos())) {
         setSource(m_effectsCursor.get());
         return;
     }

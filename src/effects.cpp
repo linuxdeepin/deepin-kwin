@@ -719,10 +719,14 @@ void EffectsHandlerImpl::startMouseInterception(Effect *effect, Qt::CursorShape 
     m_grabbedMouseEffects.append(effect);
     if (m_grabbedMouseEffects.size() != 1) {
         qCCritical(KWIN_CORE) << "Effects grab mouse had append, but list is 0";
+        updateMouseInterceptionExclusion();
         return;
     }
+    m_interceptedMouseButtons = Qt::NoButton;
+    m_passthroughMouseButtons = Qt::NoButton;
     qCDebug(KWIN_CORE) << "Effects grab mouse";
     doStartMouseInterception(shape);
+    updateMouseInterceptionExclusion();
 }
 
 void EffectsHandlerImpl::doStartMouseInterception(Qt::CursorShape shape)
@@ -749,8 +753,59 @@ void EffectsHandlerImpl::stopMouseInterception(Effect *effect)
     }
     qCDebug(KWIN_CORE) << "Effects ungrab mouse";
     m_grabbedMouseEffects.removeAll(effect);
+    m_mouseInterceptionExclusions.remove(effect);
     if (m_grabbedMouseEffects.isEmpty()) {
+        m_interceptedMouseButtons = Qt::NoButton;
+        m_passthroughMouseButtons = Qt::NoButton;
         doStopMouseInterception();
+    }
+    updateMouseInterceptionExclusion();
+}
+
+void EffectsHandlerImpl::setMouseInterceptionExclusion(Effect *effect, const QRegion &region)
+{
+    if (!effect) {
+        return;
+    }
+    if (m_mouseInterceptionExclusions.value(effect) == region) {
+        return;
+    }
+    if (region.isEmpty()) {
+        m_mouseInterceptionExclusions.remove(effect);
+    } else {
+        m_mouseInterceptionExclusions.insert(effect, region);
+    }
+    updateMouseInterceptionExclusion();
+}
+
+QRegion EffectsHandlerImpl::mouseInterceptionExclusion() const
+{
+    return m_mouseInterceptionExclusion;
+}
+
+void EffectsHandlerImpl::updateMouseInterceptionExclusion()
+{
+    QRegion next;
+    bool first = true;
+    for (Effect *effect : std::as_const(m_grabbedMouseEffects)) {
+        const QRegion region = m_mouseInterceptionExclusions.value(effect);
+        if (first) {
+            next = region;
+            first = false;
+        } else {
+            next &= region;
+        }
+        if (next.isEmpty()) {
+            break;
+        }
+    }
+    if (next == m_mouseInterceptionExclusion) {
+        return;
+    }
+    m_mouseInterceptionExclusion = next;
+    doSetMouseInterceptionExclusion(next);
+    if (waylandServer() && input() && input()->pointer()) {
+        input()->pointer()->update();
     }
 }
 
@@ -762,6 +817,10 @@ bool EffectsHandlerImpl::isShortcuts(QKeyEvent *event)
 void EffectsHandlerImpl::doStopMouseInterception()
 {
     input()->pointer()->removeEffectsOverrideCursor();
+}
+
+void EffectsHandlerImpl::doSetMouseInterceptionExclusion(const QRegion &region)
+{
 }
 
 void EffectsHandlerImpl::setInputTransform(const QMatrix4x4 &transform)
@@ -782,6 +841,11 @@ void EffectsHandlerImpl::doSetInputTransform(const QMatrix4x4 &transform)
 bool EffectsHandlerImpl::isMouseInterception() const
 {
     return m_grabbedMouseEffects.count() > 0;
+}
+
+bool EffectsHandlerImpl::isMouseInterceptionAt(const QPointF &pos) const
+{
+    return isMouseInterception() && !m_mouseInterceptionExclusion.contains(flooredPoint(pos));
 }
 
 bool EffectsHandlerImpl::touchDown(qint32 id, const QPointF &pos, std::chrono::microseconds time)
@@ -1483,9 +1547,54 @@ void EffectsHandlerImpl::defineCursor(Qt::CursorShape shape)
     input()->pointer()->setEffectsOverrideCursor(shape);
 }
 
+bool EffectsHandlerImpl::filterMouseInterceptionEvent(QEvent::Type type, const QPointF &pos, Qt::MouseButton button)
+{
+    switch (type) {
+    case QEvent::MouseButtonPress:
+        if (m_passthroughMouseButtons != Qt::NoButton) {
+            m_passthroughMouseButtons |= button;
+            return false;
+        }
+        if (m_interceptedMouseButtons != Qt::NoButton) {
+            m_interceptedMouseButtons |= button;
+            return true;
+        }
+        if (m_mouseInterceptionExclusion.contains(flooredPoint(pos))) {
+            m_passthroughMouseButtons |= button;
+            return false;
+        }
+        m_interceptedMouseButtons |= button;
+        return true;
+    case QEvent::MouseButtonRelease:
+        if (m_passthroughMouseButtons.testFlag(button)) {
+            m_passthroughMouseButtons &= ~button;
+            return false;
+        }
+        if (m_interceptedMouseButtons.testFlag(button)) {
+            m_interceptedMouseButtons &= ~button;
+            return true;
+        }
+        return !m_mouseInterceptionExclusion.contains(flooredPoint(pos));
+    case QEvent::MouseMove:
+    case QEvent::Wheel:
+        if (m_passthroughMouseButtons != Qt::NoButton) {
+            return false;
+        }
+        if (m_interceptedMouseButtons != Qt::NoButton) {
+            return true;
+        }
+        return !m_mouseInterceptionExclusion.contains(flooredPoint(pos));
+    default:
+        return true;
+    }
+}
+
 bool EffectsHandlerImpl::checkInputWindowEvent(QMouseEvent *e)
 {
     if (m_grabbedMouseEffects.isEmpty()) {
+        return false;
+    }
+    if (waylandServer() && !filterMouseInterceptionEvent(e->type(), e->globalPos(), e->button())) {
         return false;
     }
     for (Effect *effect : std::as_const(m_grabbedMouseEffects)) {
@@ -1497,6 +1606,14 @@ bool EffectsHandlerImpl::checkInputWindowEvent(QMouseEvent *e)
 bool EffectsHandlerImpl::checkInputWindowEvent(QWheelEvent *e)
 {
     if (m_grabbedMouseEffects.isEmpty()) {
+        return false;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QPointF pos = e->globalPosition();
+#else
+    const QPointF pos = e->globalPosF();
+#endif
+    if (waylandServer() && !filterMouseInterceptionEvent(QEvent::Wheel, pos, Qt::NoButton)) {
         return false;
     }
     for (Effect *effect : std::as_const(m_grabbedMouseEffects)) {

@@ -695,10 +695,25 @@ QRegion Window::inputShape() const
 {
     if (m_surface) {
         return m_surface->input();
-    } else {
-        // TODO: maybe also for X11?
-        return QRegion();
     }
+    if (kwinApp() && kwinApp()->operationMode() == Application::OperationModeX11
+        && Xcb::Extensions::self()->isShapeInputAvailable()) {
+        const xcb_window_t id = frameId();
+        if (id != XCB_WINDOW_NONE) {
+            auto cookie = xcb_shape_get_rectangles_unchecked(kwinApp()->x11Connection(), id, XCB_SHAPE_SK_INPUT);
+            UniqueCPtr<xcb_shape_get_rectangles_reply_t> reply(xcb_shape_get_rectangles_reply(kwinApp()->x11Connection(), cookie, nullptr));
+            if (reply) {
+                QRegion region;
+                const xcb_rectangle_t *rects = xcb_shape_get_rectangles_rectangles(reply.get());
+                const int rectCount = xcb_shape_get_rectangles_rectangles_length(reply.get());
+                for (int i = 0; i < rectCount; ++i) {
+                    region += Xcb::fromXNative(QRect(rects[i].x, rects[i].y, rects[i].width, rects[i].height)).toAlignedRect();
+                }
+                return region;
+            }
+        }
+    }
+    return QRegion();
 }
 
 QMatrix4x4 Window::inputTransformation() const

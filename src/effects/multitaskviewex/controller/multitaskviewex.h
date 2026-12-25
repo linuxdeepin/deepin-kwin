@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include "controller/dockrelay.h"
 #include "controller/effectconfig.h"
 #include "controller/wallpapermanager.h"
 #include "controller/windowroles.h"
@@ -16,12 +15,15 @@
 #include "view/screenview.h"
 #include "view/screenviewset.h"
 
+#include "input_event_spy.h"
+
 #include <kwineffects.h>
 
 #include <QElapsedTimer>
 #include <QHash>
 #include <QKeySequence>
 #include <QList>
+#include <QRegion>
 #include <QSet>
 #include <QTimer>
 
@@ -43,7 +45,7 @@ class WorkspaceModel;
  * live in WorkspaceManager, wallpaper lookup in WallpaperManager and the effect
  * settings in EffectConfig.
  */
-class MultitaskViewExEffect : public Effect
+class MultitaskViewExEffect : public Effect, public InputEventSpy
 {
     Q_OBJECT
 
@@ -160,6 +162,9 @@ private:
     void requestExit();
     void elevateForExit();
     void clearElevatedWindow();
+    void updateDockInputExclusion();
+    bool isDockPreviewWindow(EffectWindow *w) const;
+    bool shouldRefreshDockInput(EffectWindow *w) const;
 
     void syncViews();
     void wireGlobalTimers();
@@ -171,6 +176,7 @@ private:
     bool inDockArea(const QPointF &pos) const;
     void paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data) override;
     void windowInputMouseEvent(QEvent *event) override;
+    void pointerEvent(MouseEvent *event) override;
     ScreenView *dragView() const
     {
         return m_dragView;
@@ -239,8 +245,10 @@ private:
     void suspendViewInputForCapture();
     void resumeViewInputAfterCapture();
     bool sessionLocked() const;
-    void relayDockClick();
     void applyConfigToViews();
+
+private Q_SLOTS:
+    void onShowWorkspaceChanged();
 
 private:
     struct ClosingWindow
@@ -261,9 +269,11 @@ private:
     EffectConfig *m_config = nullptr;
     ImageProvider *m_imgProvider = nullptr;
     WindowRoles m_roles;
-    DockRelay m_dockRelay;
-    Qt::MouseButton m_dockPressButton = Qt::NoButton;
-    ScreenView *m_dockPressView = nullptr;
+    QRegion m_dockInputRegion;
+    QSet<EffectWindow *> m_dockPreviewWindows;
+    Qt::MouseButton m_dockClickButton = Qt::NoButton;
+    EffectScreen *m_dockClickScreen = nullptr;
+    bool m_cursorInDock = false;
 
     ScreenViewSet m_views;
     QString m_newWorkspaceWallpaper;

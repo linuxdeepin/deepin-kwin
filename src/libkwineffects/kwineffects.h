@@ -161,7 +161,7 @@ typedef QList<KWin::EffectWindow *> EffectWindowList;
 
 #define KWIN_EFFECT_API_MAKE_VERSION(major, minor) ((major) << 8 | (minor))
 #define KWIN_EFFECT_API_VERSION_MAJOR 0
-#define KWIN_EFFECT_API_VERSION_MINOR 236
+#define KWIN_EFFECT_API_VERSION_MINOR 237
 #define KWIN_EFFECT_API_VERSION KWIN_EFFECT_API_MAKE_VERSION( \
     KWIN_EFFECT_API_VERSION_MAJOR, KWIN_EFFECT_API_VERSION_MINOR)
 
@@ -950,6 +950,19 @@ public:
      * @since 4.11
      */
     virtual void stopMouseInterception(Effect *effect) = 0;
+
+    /**
+     * Sets a global-coordinate region excluded from the mouse interception of @p effect.
+     *
+     * Mouse events within the region are delivered to the window under the pointer instead
+     * of the intercepting effect. When multiple effects intercept the mouse, only the
+     * regions excluded by all of them are passed through.
+     *
+     * @param effect The intercepting effect
+     * @param region The global region excluded from interception
+     * @see startMouseInterception
+     */
+    virtual void setMouseInterceptionExclusion(Effect *effect, const QRegion &region) = 0;
 
     /**
      * Sets the input transformation matrix for touch input devices.

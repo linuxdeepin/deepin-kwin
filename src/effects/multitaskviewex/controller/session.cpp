@@ -441,10 +441,6 @@ void MultitaskViewExEffect::syncViews()
         if (!view || screens.contains(view->model.screen())) {
             continue;
         }
-        if (m_dockPressView == view) {
-            m_dockPressButton = Qt::NoButton;
-            m_dockPressView = nullptr;
-        }
         if (m_dragView == view) {
             m_dragView = nullptr;
             if (m_running) {
@@ -570,7 +566,7 @@ void MultitaskViewExEffect::syncSessionItems()
             docks[w->screen()].append(w->frameGeometry());
         }
         if (w->isDock() || w->isDesktop() || w->isNotification() || w->isOutline()
-            || w->isSplash() || w->isSpecialWindow() || isScreenCaptureWindow(w)) {
+            || w->isSplash() || w->isSpecialWindow() || w->isTooltip() || isScreenCaptureWindow(w)) {
             continue;
         }
         if (!w->isOnCurrentActivity()) {
@@ -951,8 +947,10 @@ void MultitaskViewExEffect::suspendViewInputForCapture()
     effects->stopMouseInterception(this);
     m_hoverSwitchTimer.stop();
     m_hoverSwitchSlot = -1;
-    m_dockPressButton = Qt::NoButton;
-    m_dockPressView = nullptr;
+    m_dockInputRegion = QRegion();
+    m_dockClickButton = Qt::NoButton;
+    m_dockClickScreen = nullptr;
+    m_cursorInDock = false;
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.setHoverCell(-1);
     }
@@ -963,12 +961,16 @@ void MultitaskViewExEffect::resumeViewInputAfterCapture()
 {
     m_captureInputSuspended = false;
     effects->startMouseInterception(this, Qt::PointingHandCursor);
+    updateDockInputExclusion();
     tryGrabKeyboard();
     effects->addRepaintFull();
 }
 
 void MultitaskViewExEffect::onWindowAdded(EffectWindow *w)
 {
+    if (shouldRefreshDockInput(w)) {
+        updateDockInputExclusion();
+    }
     if (isScreenCaptureWindow(w)) {
         m_captureWindowsHidden.remove(w);
         if (m_running) {
@@ -987,6 +989,9 @@ void MultitaskViewExEffect::onWindowAdded(EffectWindow *w)
 
 void MultitaskViewExEffect::onWindowShown(EffectWindow *w)
 {
+    if (shouldRefreshDockInput(w)) {
+        updateDockInputExclusion();
+    }
     if (!isScreenCaptureWindow(w)) {
         return;
     }
@@ -998,6 +1003,9 @@ void MultitaskViewExEffect::onWindowShown(EffectWindow *w)
 
 void MultitaskViewExEffect::onWindowHidden(EffectWindow *w)
 {
+    if (shouldRefreshDockInput(w)) {
+        updateDockInputExclusion();
+    }
     if (!isScreenCaptureWindow(w)) {
         return;
     }
@@ -1024,6 +1032,7 @@ void MultitaskViewExEffect::onWindowClosed(EffectWindow *w)
     if (!w) {
         return;
     }
+    updateDockInputExclusion();
     if (isScreenCaptureWindow(w)) {
         m_captureWindowsHidden.insert(w);
         if (m_running) {
@@ -1073,6 +1082,7 @@ void MultitaskViewExEffect::onWindowDeleted(EffectWindow *w)
     m_captureWindowsHidden.remove(w);
     clearGhostFor(w);
     reconcileCaptureWindows();
+    updateDockInputExclusion();
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.dropWindow(w);
         owned->scene->outgoingLayer().removeWindow(w);

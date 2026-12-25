@@ -3688,7 +3688,7 @@ Window *InputRedirection::findToplevel(const QPointF &pos)
     // TODO: check whether the unmanaged wants input events at all
     if (!isScreenLocked) {
         // if an effect overrides the cursor we don't have a window to focus
-        if (effects && static_cast<EffectsHandlerImpl *>(effects)->isMouseInterception()) {
+        if (effects && static_cast<EffectsHandlerImpl *>(effects)->isMouseInterceptionAt(pos)) {
             return nullptr;
         }
     }

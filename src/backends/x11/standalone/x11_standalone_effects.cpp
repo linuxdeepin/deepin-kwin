@@ -20,6 +20,8 @@
 #include "x11_standalone_xinputintegration.h"
 #endif
 
+#include <xcb/shape.h>
+
 namespace KWin
 {
 
@@ -29,6 +31,7 @@ EffectsHandlerImplX11::EffectsHandlerImplX11(Compositor *compositor, WorkspaceSc
     connect(this, &EffectsHandlerImpl::virtualScreenGeometryChanged, this, [this]() {
         if (m_mouseInterceptionWindow.isValid()) {
             m_mouseInterceptionWindow.setGeometry(virtualScreenGeometry());
+            doSetMouseInterceptionExclusion(mouseInterceptionExclusion());
         }
     });
 }
@@ -70,8 +73,7 @@ void EffectsHandlerImplX11::doStartMouseInterception(Qt::CursorShape shape)
     // NOTE: it is intended to not perform an XPointerGrab on X11. See documentation in kwineffects.h
     // The mouse grab is implemented by using a full screen input only window
     if (!m_mouseInterceptionWindow.isValid()) {
-        const QSize &s = workspace()->geometry().size();
-        const QRect geo(0, 0, s.width(), s.height());
+        const QRect geo = virtualScreenGeometry();
         const uint32_t mask = XCB_CW_OVERRIDE_REDIRECT | XCB_CW_EVENT_MASK;
         const uint32_t values[] = {
             true,
@@ -94,6 +96,24 @@ void EffectsHandlerImplX11::doStopMouseInterception()
     m_mouseInterceptionWindow.unmap();
     m_x11MouseInterception.reset();
     Workspace::self()->stackScreenEdgesUnderOverrideRedirect();
+}
+
+void EffectsHandlerImplX11::doSetMouseInterceptionExclusion(const QRegion &region)
+{
+    if (!m_mouseInterceptionWindow.isValid() || !Xcb::Extensions::self()->isShapeInputAvailable()) {
+        return;
+    }
+    const QRect screen = virtualScreenGeometry();
+    QRegion inputRegion(screen);
+    if (!region.isEmpty()) {
+        inputRegion -= region;
+    }
+    inputRegion.translate(-screen.x(), -screen.y());
+    const QVector<xcb_rectangle_t> rects = Xcb::regionToRects(inputRegion);
+    xcb_shape_rectangles(kwinApp()->x11Connection(), XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT,
+                         XCB_CLIP_ORDERING_UNSORTED, m_mouseInterceptionWindow, 0, 0,
+                         static_cast<uint32_t>(rects.size()),
+                         rects.isEmpty() ? nullptr : rects.constData());
 }
 
 void EffectsHandlerImplX11::doSetInputTransform(const QMatrix4x4 &transform)

@@ -103,9 +103,12 @@ public:
     // not performing XGrabPointer
     void startMouseInterception(Effect *effect, Qt::CursorShape shape) override;
     void stopMouseInterception(Effect *effect) override;
+    void setMouseInterceptionExclusion(Effect *effect, const QRegion &region) override;
+    QRegion mouseInterceptionExclusion() const;
     void setInputTransform(const QMatrix4x4 &transform) override;
     QMatrix4x4 inputTransform() const override;
     bool isMouseInterception() const;
+    bool isMouseInterceptionAt(const QPointF &pos) const;
     void registerPointerShortcut(Qt::KeyboardModifiers modifiers, Qt::MouseButton pointerButtons, QAction *action) override;
     void registerAxisShortcut(Qt::KeyboardModifiers modifiers, PointerAxisDirection axis, QAction *action) override;
     void registerRealtimeTouchpadSwipeShortcut(SwipeDirection dir, uint fingerCount, QAction *onUp, std::function<void(qreal)> progressCallback) override;
@@ -365,6 +368,11 @@ protected:
     /**
      * Default implementation does nothing.
      */
+    virtual void doSetMouseInterceptionExclusion(const QRegion &region);
+
+    /**
+     * Default implementation does nothing.
+     */
     virtual void doSetInputTransform(const QMatrix4x4 &transform);
 
     /**
@@ -382,6 +390,8 @@ private:
     void registerPropertyType(long atom, bool reg);
     void destroyEffect(Effect *effect);
     void reconfigureEffects();
+    bool filterMouseInterceptionEvent(QEvent::Type type, const QPointF &pos, Qt::MouseButton button);
+    void updateMouseInterceptionExclusion();
 
     typedef QVector<Effect *> EffectsList;
     typedef EffectsList::const_iterator EffectsIterator;
@@ -395,6 +405,10 @@ private:
     Compositor *m_compositor;
     WorkspaceScene *m_scene;
     QList<Effect *> m_grabbedMouseEffects;
+    QHash<Effect *, QRegion> m_mouseInterceptionExclusions;
+    QRegion m_mouseInterceptionExclusion;
+    Qt::MouseButtons m_interceptedMouseButtons = Qt::NoButton;
+    Qt::MouseButtons m_passthroughMouseButtons = Qt::NoButton;
     EffectLoader *m_effectLoader;
     int m_trackingCursorChanges;
     std::unique_ptr<WindowPropertyNotifyX11Filter> m_x11WindowPropertyNotify;

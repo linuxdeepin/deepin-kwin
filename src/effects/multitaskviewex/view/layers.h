@@ -95,8 +95,9 @@ inline bool pointerBelongsToDock(const QVector<QRectF> &dockAreas, const QPointF
 /**
  * @brief Tests whether a mouse button triggers a dock click.
  * @param button Mouse button to test.
- * @return True when the button is relayed to the dock, that is, the left or
- *         the right one. The middle button and every other button are ignored.
+ * @return True when the button exits the view on a dock click, that is, the
+ *         left or the right one. The middle button and every other button are
+ *         ignored.
  */
 inline bool isDockClickButton(Qt::MouseButton button)
 {
@@ -107,13 +108,13 @@ inline bool isDockClickButton(Qt::MouseButton button)
  * @brief Tests whether a button release completes a dock click.
  * @param pressButton Button recorded when the pointer was pressed inside the dock.
  * @param releaseButton Button of the release event.
- * @param sameView Whether the release happened on the screen that received the press.
+ * @param sameScreen Whether the release happened on the screen that received the press.
  * @param releaseInDock Whether the release happened inside a dock area.
- * @return True when the view must exit and relay the click to the dock.
+ * @return True when the view must exit for the dock click.
  */
-inline bool isDockClickRelease(Qt::MouseButton pressButton, Qt::MouseButton releaseButton, bool sameView, bool releaseInDock)
+inline bool isDockClickRelease(Qt::MouseButton pressButton, Qt::MouseButton releaseButton, bool sameScreen, bool releaseInDock)
 {
-    return pressButton != Qt::NoButton && pressButton == releaseButton && sameView && releaseInDock
+    return pressButton != Qt::NoButton && pressButton == releaseButton && sameScreen && releaseInDock
         && isDockClickButton(pressButton);
 }
 
