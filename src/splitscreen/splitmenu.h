@@ -7,6 +7,7 @@
 #include <QVBoxLayout>
 #include <QLabel>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QGraphicsDropShadowEffect>
 #include <QSharedPointer>
 #include <QPointer>

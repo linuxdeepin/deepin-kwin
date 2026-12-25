@@ -4372,15 +4372,18 @@ void Window::setElectricBorderMaximizing(bool maximizing)
 
 QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos) const
 {
+    return quickTileGeometry(mode, pos, workspace()->outputAt(pos));
+}
+
+QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos, Output *output) const
+{
     if (mode == QuickTileMode(QuickTileFlag::Maximize)) {
         if (requestedMaximizeMode() == MaximizeFull) {
             return geometryRestore();
         } else {
-            return workspace()->clientArea(MaximizeArea, this, pos);
+            return workspace()->clientArea(MaximizeArea, this, output);
         }
     }
-
-    Output *output = workspace()->outputAt(pos);
 
     if (mode & QuickTileFlag::Custom) {
         Tile *tile = workspace()->tileManager(output)->bestTileForPosition(pos);
@@ -4395,7 +4398,7 @@ QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos) const
     if (tile) {
         return tile->windowGeometry();
     }
-    return workspace()->clientArea(MaximizeArea, this, pos);
+    return workspace()->clientArea(MaximizeArea, this, output);
 }
 
 void Window::updateElectricGeometryRestore()
@@ -4443,6 +4446,14 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
     workspace()->updateFocusMousePosition(Cursors::self()->mouse()->pos()); // may cause leave event
 
+    // DDE-LOCAL: resolve the target screen once, before this function changes any
+    // window state. Clients (Electron/Chromium) may restore their remembered
+    // geometry on unmaximize, which would move the window - and therefore any
+    // later geometry-based screen lookup - onto a different output.
+    const QPointF tileReferencePoint = keyboard ? moveResizeGeometry().center()
+                                               : Cursors::self()->mouse()->pos();
+    Output *tileOutput = workspace()->outputAt(tileReferencePoint);
+
     GeometryUpdatesBlocker blocker(this);
 
     setTile(nullptr);
@@ -4478,7 +4489,7 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
             setMaximize(false, false, false);
 
-            moveResize(quickTileGeometry(mode, keyboard ? moveResizeGeometry().center() : Cursors::self()->mouse()->pos()));
+            moveResize(quickTileGeometry(mode, tileReferencePoint, tileOutput));
             // Store the mode change
             m_quickTileMode = mode;
         } else {
@@ -4488,7 +4499,7 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
         doSetQuickTileMode();
         if (isSplitWindow()) {
-            Tile *tile = workspace()->tileManager(output())->quickTile(QuickTileFlag(m_quickTileMode));
+            Tile *tile = workspace()->tileManager(tileOutput)->quickTile(QuickTileFlag(m_quickTileMode));
             setTile(tile);
         }
         Q_EMIT quickTileModeChanged(launchType);
@@ -4496,7 +4507,6 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
         return;
     }
 
-    QPointF whichScreen = keyboard ? moveResizeGeometry().center() : Cursors::self()->mouse()->pos();
     if (mode != QuickTileMode(QuickTileFlag::None)) {
         // If trying to tile to the side that the window is already tiled to move the window to the next
         // screen near the tile if it exists and swap the tile side, otherwise toggle the mode (set QuickTileFlag::None)
@@ -4519,18 +4529,10 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
         }
         checkWorkspacePosition(); // Just in case it's a different screen
     } else if (mode == QuickTileMode(QuickTileFlag::Custom)) {
-        Tile *tile = nullptr;
-        if (keyboard) {
-            tile = workspace()->tileManager(output())->bestTileForPosition(moveResizeGeometry().center());
-        } else {
-            Output *output = workspace()->outputAt(Cursors::self()->mouse()->pos());
-            tile = workspace()->tileManager(output)->bestTileForPosition(Cursors::self()->mouse()->pos());
-        }
+        Tile *tile = workspace()->tileManager(tileOutput)->bestTileForPosition(tileReferencePoint);
         setTile(tile);
     } else {
-        // Use whichScreen to move to next screen when retiling to the same edge as the old behavior
-        Output *output = workspace()->outputAt(whichScreen);
-        Tile *tile = workspace()->tileManager(output)->quickTile(mode);
+        Tile *tile = workspace()->tileManager(tileOutput)->quickTile(mode);
         setTile(tile);
     }
 
@@ -4586,8 +4588,10 @@ QRectF Window::ensureSpecialStateGeometry(const QRectF &geometry)
 {
     if (isRequestedFullScreen()) {
         return workspace()->clientArea(FullScreenArea, this, geometry.center());
-    } else if (requestedMaximizeMode() != MaximizeRestore) {
-        const QRectF maximizeArea = workspace()->clientArea(MaximizeArea, this, geometry.center());
+    }
+    Output *output = workspace()->outputAt(geometry.center());
+    if (requestedMaximizeMode() != MaximizeRestore) {
+        const QRectF maximizeArea = workspace()->clientArea(MaximizeArea, this, output);
         QRectF ret = geometry;
         if (requestedMaximizeMode() & MaximizeHorizontal) {
             ret.setX(maximizeArea.x());
@@ -4599,7 +4603,7 @@ QRectF Window::ensureSpecialStateGeometry(const QRectF &geometry)
         }
         return ret;
     } else if (quickTileMode() != QuickTileMode(QuickTileFlag::None)) {
-        return quickTileGeometry(quickTileMode(), geometry.center());
+        return quickTileGeometry(quickTileMode(), geometry.center(), output);
     } else {
         return geometry;
     }
@@ -5239,6 +5243,40 @@ void Window::setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview)
         workspace()->activateWindow(this, true);
     if (isShowPreview)
         Q_EMIT triggerSplitPreview(this);
+}
+
+// DDE-LOCAL: 把窗口平铺到 clientArea 的指定分数区域（0..1）
+void Window::setTileFractionFromMenu(qreal fx, qreal fy, qreal fw, qreal fh)
+{
+    // 与 setQuickTileMode 的资格检查保持一致：不可缩放 / 小程序弹窗不参与分屏
+    if (!isResizable() || isAppletPopup()) {
+        return;
+    }
+    if (fw <= 0 || fh <= 0) {
+        return;
+    }
+
+    // 先按“当前”输出确定目标屏：随后 setMaximize/setQuickTileMode 会让 Electron 应用
+    // 恢复自己记忆的位置（可能在另一块屏），那时再算就晚了。
+    const QRect area = workspace()->clientArea(MaximizeArea, this).toRect();
+    if (maximizeMode() != MaximizeMode::MaximizeRestore) {
+        setMaximize(false, false, false);
+    }
+    setQuickTileMode(QuickTileMode(QuickTileFlag::None), false, false, LaunchTypeWindowButton);
+
+    // 用“窗口自己所在的输出”，不能用鼠标位置：快捷键唤出时鼠标可能停在另一块屏上
+    
+    const QRect target(area.x() + qRound(area.width() * fx),
+                       area.y() + qRound(area.height() * fy),
+                       qRound(area.width() * fw),
+                       qRound(area.height() * fh));
+    moveResize(QRectF(target), false);
+    if (workspace()->activeWindow() != this) {
+        workspace()->activateWindow(this, true);
+    }
+    // 分数区域分屏结束后 quickTileMode 已被清空，SplitPreviewEffect::toggle()
+    // 会因 getQuickTileMode(w)==0 直接返回，触发预览不会产生任何效果。
+    // 因此这里不再发 triggerSplitPreview（等预览路径支持分数区域后再接回）。
 }
 
 void Window::broadcastDbusDestroySignal(int pid)
