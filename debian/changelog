@@ -1,3 +1,12 @@
+kwin (4:6.1.72) unstable; urgency=medium
+
+  * feat: drop window thumbnails on another screen workspace
+  * refactor(multitaskviewex): split candidate wallpaper policy
+  * fix(multitaskview): support Meta+Shift+S toggle
+  * fix: use a compatible set lookup for Qt 5 builds 
+
+ -- lijunjie <lijunjie@uniontech.com>  Fri, 25 Dec 2026 10:25:41 +0800
+
 kwin (4:6.1.71) unstable; urgency=medium
 
   * fix: clip dde-lock scale animations to its output
