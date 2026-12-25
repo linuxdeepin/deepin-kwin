@@ -4709,7 +4709,13 @@ void Workspace::checkIfFirstWindowOfProcess(Window *client)
 {
     const auto process = m_reportedWindowClasses.find(client->pid());
     if (process != m_reportedWindowClasses.end()
-        && (!qobject_cast<X11Window *>(client) || process->second.contains({client->resourceName(), client->resourceClass()}))) {
+        && (!qobject_cast<X11Window *>(client)
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+            || process->second.find({client->resourceName(), client->resourceClass()}) != process->second.end()
+#else
+            || process->second.contains({client->resourceName(), client->resourceClass()})
+#endif
+            )) {
         client->setFirstComposite(EventTrackingState::Down);
     }
 }
