@@ -80,7 +80,7 @@
             "visibility": "public"
         },
         "windowTitleHintAlwaysVisible": {
-            "value": true,
+            "value": false,
             "serial": 0,
             "flags": [],
             "name": "Always show window titles",
