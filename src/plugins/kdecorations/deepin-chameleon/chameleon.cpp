@@ -41,6 +41,7 @@
 #include <QMouseEvent>
 #include <QObject>
 #include <QPainter>
+#include <QRegion>
 #include <QDebug>
 #include <QScreen>
 #include <QGuiApplication>
@@ -207,6 +208,10 @@ void Chameleon::init()
     connect(qGuiApp, &QGuiApplication::fontChanged, this, &Chameleon::updateTitleGeometry);
     connect(KWin::Workspace::self(), &KWin::Workspace::osRadiusChanged, this, &Chameleon::updateBorderPath);
     connect(ChameleonConfig::instance(), &ChameleonConfig::titlebarHeightChanged, this, &Chameleon::handleTitlebarHeightChanged);
+    connect(global_config, &ChameleonConfig::decorationBlurChanged, this, [this]() {
+        updateBlurRegion();
+        update();
+    });
     if (m_client) {
         KWin::Window* c = dynamic_cast<KWin::Window*>(m_client);
         connect(c, &KWin::Window::scissorForceChange, this, &Chameleon::updateBorderPath);
@@ -824,7 +829,25 @@ void Chameleon::updateBorderPath()
 
     m_borderPath = path;
 
+    updateBlurRegion();
     update();
+}
+
+void Chameleon::updateBlurRegion()
+{
+    QRegion region;
+
+    auto strongClient = client().toStrongRef();
+    if (!strongClient.isNull()) {
+        if (ChameleonConfig::instance()->decorationBlurEnabled() && !noTitleBar()) {
+            region = titleBar();
+            if (windowNeedRadius()) {
+                region &= QRegion(m_borderPath.toFillPolygon().toPolygon());
+            }
+        }
+    }
+
+    setBlurRegion(region);
 }
 
 void Chameleon::updateShadow()
@@ -968,10 +991,18 @@ QColor Chameleon::getTextColor() const
 
 QColor Chameleon::getBackgroundColor() const
 {
-    if (m_config->titlebarConfig.backgroundColor.isValid())
-        return m_config->titlebarConfig.backgroundColor;
+    QColor color;
 
-    auto c = client().toStrongRef().data();
+    if (m_config->titlebarConfig.backgroundColor.isValid()) {
+        color = m_config->titlebarConfig.backgroundColor;
+    } else {
+        auto c = client().toStrongRef().data();
+        color = c->color(c->isActive() ? KDecoration2::ColorGroup::Active : KDecoration2::ColorGroup::Inactive, KDecoration2::ColorRole::TitleBar);
+    }
 
-    return c->color(c->isActive() ? KDecoration2::ColorGroup::Active : KDecoration2::ColorGroup::Inactive, KDecoration2::ColorRole::TitleBar);
+    if (!ChameleonConfig::instance()->decorationBlurEnabled()) {
+        color.setAlpha(255);
+    }
+
+    return color;
 }

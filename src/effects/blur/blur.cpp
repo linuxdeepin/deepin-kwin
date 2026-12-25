@@ -163,7 +163,10 @@ BlurEffect::BlurEffect()
     connect(effects, &EffectsHandler::windowAdded, this, &BlurEffect::slotWindowAdded);
     connect(effects, &EffectsHandler::windowDeleted, this, &BlurEffect::slotWindowDeleted);
     connect(effects, &EffectsHandler::screenRemoved, this, &BlurEffect::slotScreenRemoved);
-    connect(effects, &EffectsHandler::windowDecorationChanged, this, &BlurEffect::setupDecorationConnections);
+    connect(effects, &EffectsHandler::windowDecorationChanged, this, [this](EffectWindow *w) {
+        setupDecorationConnections(w);
+        updateBlurRegion(w);
+    });
     connect(effects, &EffectsHandler::propertyNotify, this, &BlurEffect::slotPropertyNotify);
     connect(effects, &EffectsHandler::xcbConnectionChanged, this, [this]() {
         net_wm_blur_region = effects->announceSupportProperty(s_blurAtomName, this);
@@ -393,18 +396,36 @@ void BlurEffect::updateBlurRegion(EffectWindow *w)
     if (!valid && w->isSwitcherWin())
         valid = true;
 
-    if (valid) {
-        m_windows[w].region = region;
-        if (region.isEmpty()) {
-            w->setData(WindowBlurBehindRole, 1);
+    QRegion decorationRegion;
+    if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
+        decorationRegion = decorationBlurRegion(w);
+    }
+
+    if (valid || !decorationRegion.isEmpty()) {
+        QRegion effectiveRegion;
+        if (valid) {
+            if (region.isEmpty()) {
+                w->setData(WindowBlurBehindRole, 1);
+                effectiveRegion = QRegion();
+            } else {
+                w->setData(WindowBlurBehindRole, region);
+                effectiveRegion = decorationRegion;
+                effectiveRegion |= region.translated(w->contentsRect().topLeft().toPoint()) & w->decorationInnerRect().toRect();
+            }
         } else {
-            w->setData(WindowBlurBehindRole, region);
+            effectiveRegion = decorationRegion;
+            if (w->data(WindowBlurBehindRole).isValid()) {
+                w->setData(WindowBlurBehindRole, QVariant());
+            }
         }
-        updateBackgroundEffectItem(w, region, true);
+        m_windows[w].region = effectiveRegion;
+        updateBackgroundEffectItem(w, effectiveRegion, true);
     } else {
         if (auto it = m_windows.find(w); it != m_windows.end()) {
             updateBackgroundEffectItem(w, QRegion(), false);
-            w->setData(WindowBlurBehindRole, QVariant());
+            if (w->data(WindowBlurBehindRole).isValid()) {
+                w->setData(WindowBlurBehindRole, QVariant());
+            }
             effects->makeOpenGLContextCurrent();
             m_windows.erase(it);
         }
@@ -496,6 +517,7 @@ void BlurEffect::setupDecorationConnections(EffectWindow *w)
         return;
     }
 
+    disconnect(w->decoration(), nullptr, this, nullptr);
     connect(w->decoration(), &KDecoration2::Decoration::blurRegionChanged, this, [this, w]() {
         updateBlurRegion(w);
     });
@@ -563,19 +585,24 @@ QRegion BlurEffect::blurRegion(EffectWindow *w) const
     if (auto it = m_windows.find(w); it != m_windows.end()) {
         const QVariant value = w->data(WindowBlurBehindRole);
         const QRegion &appRegion = qvariant_cast<QRegion>(value);
-        if (!appRegion.isEmpty()) {
-            if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
-                region = decorationBlurRegion(w);
+        if (value.isValid()) {
+            if (!appRegion.isEmpty()) {
+                if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
+                    region = decorationBlurRegion(w);
+                }
+                region |= appRegion.translated(w->contentsRect().topLeft().toPoint()) & w->decorationInnerRect().toRect();
+            } else {
+                // An empty region means that the blur effect should be enabled
+                // for the whole window.
+                region = w->rect().toRect();
             }
-            region |= appRegion.translated(w->contentsRect().topLeft().toPoint()) & w->decorationInnerRect().toRect();
-        } else {
-            // An empty region means that the blur effect should be enabled
-            // for the whole window.
-            region = w->rect().toRect();
+            return region;
         }
-    } else if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
-        // If the client hasn't specified a blur region, we'll only enable
-        // the effect behind the decoration.
+    }
+
+    // If the client hasn't specified a blur region, we'll only enable
+    // the effect behind the decoration.
+    if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
         region = decorationBlurRegion(w);
     }
 
