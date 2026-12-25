@@ -23,6 +23,17 @@
             "description": "",
             "permissions": "read",
             "visibility": "public"
+        },
+        "decorationBlur": {
+            "value": false,
+            "serial": 0,
+            "flags": [],
+            "name": "Window_TitleBar_Decoration_Blur",
+            "name[zh_CN]": "窗口标题栏装饰模糊",
+            "description": "Force blur behind the window decoration (titlebar) area.",
+            "description[zh_CN]": "开启后在窗口装饰（标题栏）区域强制启用模糊效果。",
+            "permissions": "readwrite",
+            "visibility": "public"
         }
     }
   }
