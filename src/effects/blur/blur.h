@@ -25,6 +25,7 @@ namespace KWin
 {
 
 class BackgroundEffectItem;
+class Item;
 
 struct BlurCacheState
 {
@@ -65,6 +66,28 @@ struct BlurEffectData
     std::unordered_map<EffectScreen *, std::array<BlurRenderData, 2>> render;
 };
 
+struct MenuVeilData
+{
+    // Global logical coordinates of the menu frame expanded by the veil
+    // radius, already clipped to the virtual screen.
+    QRect haloRect;
+    // Global logical coordinates of the halo ring (haloRect minus the menu
+    // frame): only the ring is painted and tracked as veil damage.
+    QRegion ring;
+    bool cacheValid = false;
+    qreal scale = 1.0;
+    EffectScreen *output = nullptr;
+
+    // Geometry-only scene item that extends the window's item bounding
+    // rect so the halo area is part of the damage region painted for the window.
+    std::unique_ptr<Item> geometryItem;
+
+    std::unique_ptr<GLTexture> texture;
+    std::unique_ptr<GLFramebuffer> framebuffer;
+    QSize textureSize;
+    GLenum textureFormat = 0;
+};
+
 class BlurEffect : public KWin::Effect
 {
     Q_OBJECT
@@ -103,6 +126,7 @@ public Q_SLOTS:
 
 private Q_SLOTS:
     void onDConfigChanged(const QString &key);
+    void onDecorationDConfigChanged(const QString &key);
 
 private:
     void initBlurStrengthValues();
@@ -118,7 +142,13 @@ private:
     void initDConfig();
     template <typename T>
     T readDConfig(const QString &key, const T &defaultValue);
-
+    bool readMenuVeilBlur();
+    bool isMenuVeilWindow(const EffectWindow *w) const;
+    QRect menuVeilFrameRect(const EffectWindow *w) const;
+    void updateMenuVeilGeometry(EffectWindow *w, MenuVeilData &data);
+    void prePaintMenuVeil(EffectWindow *w, WindowPrePaintData &data);
+    void drawMenuVeil(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
+    void clearMenuVeils();
 private:
     struct
     {
@@ -160,6 +190,16 @@ private:
         int opacityLocation;
     } m_roundedOnscreenPass;
 
+    struct
+    {
+        std::unique_ptr<GLShader> shader;
+        int mvpMatrixLocation;
+        int uvStepLocation;
+        int boxLocation;
+        int radiusLocation;
+        int maxDistanceLocation;
+        int opacityLocation;
+    } m_veilPass;
     bool m_valid = false;
     long net_wm_blur_region = 0;
     QRegion m_currentBlur; // keeps track of the currently blured area of the windows(from bottom to top)
@@ -173,7 +213,9 @@ private:
     int m_expandSize;
     int m_noiseStrength;
     bool m_disableNormalWindowBlur = false;
+    bool m_menuVeilBlur = false;
     QDBusObjectPath m_dconfigPath;
+    QDBusObjectPath m_decorationDconfigPath;
 
     struct OffsetStruct
     {
@@ -194,7 +236,7 @@ private:
 
     QMap<EffectWindow *, QMetaObject::Connection> windowBlurChangedConnections;
     std::unordered_map<EffectWindow *, BlurEffectData> m_windows;
-
+    std::unordered_map<EffectWindow *, MenuVeilData> m_veils;
     static KWaylandServer::BlurManagerInterface *s_blurManager;
     static QTimer *s_blurManagerRemoveTimer;
 };

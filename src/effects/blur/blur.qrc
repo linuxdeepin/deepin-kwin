@@ -12,5 +12,7 @@
   <file>shaders/onscreen_rounded.frag</file>
   <file>shaders/onscreen_rounded_core.vert</file>
   <file>shaders/onscreen_rounded.vert</file>
+  <file>shaders/menuveil.frag</file>
+  <file>shaders/menuveil_core.frag</file>
 </qresource>
 </RCC>
