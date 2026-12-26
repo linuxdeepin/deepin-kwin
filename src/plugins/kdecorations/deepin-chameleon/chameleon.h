@@ -101,6 +101,7 @@ private:
     void updateConfig();
     void updateTitleBarArea();
     void updateBorderPath();
+    void updateBlurRegion();
     void updateShadow();
     void updateMouseInputAreaMargins();
 

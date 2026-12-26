@@ -12,6 +12,7 @@
 
 #include "effects.h"
 #include "scene/backgroundeffectitem.h"
+#include "scene/item.h"
 #include "scene/windowitem.h"
 #include "kwineffectsex.h"
 #include "libkwineffects/kwinglplatform.h"
@@ -50,6 +51,7 @@ namespace KWin
 {
 
 static const QByteArray s_blurAtomName = QByteArrayLiteral("_KDE_NET_WM_BLUR_BEHIND_REGION");
+static constexpr int s_menuVeilExtent = 200;
 
 static QRegion blurCacheExpand(const QRegion &region, int radius)
 {
@@ -138,6 +140,21 @@ BlurEffect::BlurEffect()
         m_noisePass.texStartPosLocation = m_noisePass.shader->uniformLocation("texStartPos");
     }
 
+    // The menu veil shader is optional: keep the existing blur effect working if it fails to load.
+    m_veilPass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
+                                                                          QStringLiteral(":/effects/blur/shaders/onscreen_rounded.vert"),
+                                                                          QStringLiteral(":/effects/blur/shaders/menuveil.frag"));
+    if (!m_veilPass.shader) {
+        qCWarning(KWIN_BLUR) << "Failed to load menu veil pass shader";
+    } else {
+        m_veilPass.mvpMatrixLocation = m_veilPass.shader->uniformLocation("modelViewProjectionMatrix");
+        m_veilPass.uvStepLocation = m_veilPass.shader->uniformLocation("kernelStep");
+        m_veilPass.boxLocation = m_veilPass.shader->uniformLocation("box");
+        m_veilPass.radiusLocation = m_veilPass.shader->uniformLocation("cornerRadius");
+        m_veilPass.maxDistanceLocation = m_veilPass.shader->uniformLocation("maxDistance");
+        m_veilPass.opacityLocation = m_veilPass.shader->uniformLocation("opacity");
+    }
+
     initBlurStrengthValues();
     reconfigure(ReconfigureAll);
 
@@ -163,7 +180,10 @@ BlurEffect::BlurEffect()
     connect(effects, &EffectsHandler::windowAdded, this, &BlurEffect::slotWindowAdded);
     connect(effects, &EffectsHandler::windowDeleted, this, &BlurEffect::slotWindowDeleted);
     connect(effects, &EffectsHandler::screenRemoved, this, &BlurEffect::slotScreenRemoved);
-    connect(effects, &EffectsHandler::windowDecorationChanged, this, &BlurEffect::setupDecorationConnections);
+    connect(effects, &EffectsHandler::windowDecorationChanged, this, [this](EffectWindow *w) {
+        setupDecorationConnections(w);
+        updateBlurRegion(w);
+    });
     connect(effects, &EffectsHandler::propertyNotify, this, &BlurEffect::slotPropertyNotify);
     connect(effects, &EffectsHandler::xcbConnectionChanged, this, [this]() {
         net_wm_blur_region = effects->announceSupportProperty(s_blurAtomName, this);
@@ -187,6 +207,8 @@ BlurEffect::~BlurEffect()
         window->setData(WindowBlurBehindRole, QVariant());
     }
 
+    effects->makeOpenGLContextCurrent();
+    m_veils.clear();
     // Drop the DConfig manager reference this effect acquired; the daemon keeps
     // the manager object alive until every holder has released it.
     if (!m_dconfigPath.path().isEmpty()) {
@@ -198,6 +220,16 @@ BlurEffect::~BlurEffect()
         manager.setTimeout(DBUS_TIMEOUT);
         manager.call(QStringLiteral("release"));
         m_dconfigPath = QDBusObjectPath();
+    }
+    if (!m_decorationDconfigPath.path().isEmpty()) {
+        QDBusConnection::systemBus().disconnect(CONFIGMANAGER_SERVICE, m_decorationDconfigPath.path(),
+                                                CONFIGMANAGER_MANAGER_INTERFACE, "valueChanged",
+                                                this, SLOT(onDecorationDConfigChanged(QString)));
+        QDBusInterface manager(CONFIGMANAGER_SERVICE, m_decorationDconfigPath.path(),
+                               CONFIGMANAGER_MANAGER_INTERFACE, QDBusConnection::systemBus());
+        manager.setTimeout(DBUS_TIMEOUT);
+        manager.call(QStringLiteral("release"));
+        m_decorationDconfigPath = QDBusObjectPath();
     }
 
     // When compositing is restarted, avoid removing the manager immediately.
@@ -280,6 +312,16 @@ void BlurEffect::reconfigure([[maybe_unused]] ReconfigureFlags flags)
     m_downsampleStartLevel = std::clamp(readDConfig<int>(QStringLiteral("downsampleStartLevel"), 0), 0, int(blurOffsets.size()) - 1);
     m_disableNormalWindowBlur = readDConfig<bool>(QStringLiteral("disableNormalWindowBlur"), false);
 
+    const bool wasMenuVeilBlur = m_menuVeilBlur;
+    m_menuVeilBlur = readMenuVeilBlur();
+    if (!m_menuVeilBlur) {
+        clearMenuVeils();
+    } else if (!wasMenuVeilBlur) {
+        for (auto &[window, veil] : m_veils) {
+            veil.cacheValid = false;
+        }
+    }
+
     // BlurConfig::blurStrength() comes from kwinrc and can be set out of range
     // from outside, so bound it before it indexes blurStrengthValues.
     const int blurStrength = std::clamp(BlurConfig::blurStrength() - 1, 0, int(blurStrengthValues.size()) - 1);
@@ -317,18 +359,50 @@ void BlurEffect::initDConfig()
     QDBusReply<QDBusObjectPath> reply = interfaceRequire.call("acquireManager", "org.kde.kwin", "org.kde.kwin.effects.blur", "");
     if (!reply.isValid()) {
         qCWarning(KWIN_BLUR) << "Failed to acquire DConfig manager for blur:" << reply.error();
+    } else {
+        m_dconfigPath = reply.value();
+
+        QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, m_dconfigPath.path(),
+                CONFIGMANAGER_MANAGER_INTERFACE, "valueChanged", this, SLOT(onDConfigChanged(QString)));
+    }
+
+    QDBusReply<QDBusObjectPath> decorationReply = interfaceRequire.call("acquireManager", "org.kde.kwin.decoration", "org.kde.kwin.decoration.titlebar", "");
+    if (!decorationReply.isValid()) {
+        qCWarning(KWIN_BLUR) << "Failed to acquire DConfig manager for decoration titlebar:" << decorationReply.error();
         return;
     }
-    m_dconfigPath = reply.value();
-
-    QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, m_dconfigPath.path(),
-            CONFIGMANAGER_MANAGER_INTERFACE, "valueChanged", this, SLOT(onDConfigChanged(QString)));
+    m_decorationDconfigPath = decorationReply.value();
+    QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, m_decorationDconfigPath.path(),
+            CONFIGMANAGER_MANAGER_INTERFACE, "valueChanged", this, SLOT(onDecorationDConfigChanged(QString)));
 }
 
 void BlurEffect::onDConfigChanged(const QString &key)
 {
     qCDebug(KWIN_BLUR) << "DConfig changed:" << key;
     reconfigure(ReconfigureAll);
+}
+
+void BlurEffect::onDecorationDConfigChanged(const QString &key)
+{
+    if (key == QLatin1String("menuVeilBlur")) {
+        reconfigure(ReconfigureAll);
+    }
+}
+
+bool BlurEffect::readMenuVeilBlur()
+{
+    if (m_decorationDconfigPath.path().isEmpty()) {
+        return false;
+    }
+    QDBusInterface manager(CONFIGMANAGER_SERVICE, m_decorationDconfigPath.path(),
+                           CONFIGMANAGER_MANAGER_INTERFACE, QDBusConnection::systemBus());
+    manager.setTimeout(DBUS_TIMEOUT);
+    const QDBusReply<QDBusVariant> reply = manager.call(QStringLiteral("value"), QStringLiteral("menuVeilBlur"));
+    if (!reply.isValid()) {
+        qCDebug(KWIN_BLUR) << "DConfig read failed for menuVeilBlur:" << reply.error();
+        return false;
+    }
+    return reply.value().variant().toBool();
 }
 
 template <typename T>
@@ -393,18 +467,36 @@ void BlurEffect::updateBlurRegion(EffectWindow *w)
     if (!valid && w->isSwitcherWin())
         valid = true;
 
-    if (valid) {
-        m_windows[w].region = region;
-        if (region.isEmpty()) {
-            w->setData(WindowBlurBehindRole, 1);
+    QRegion decorationRegion;
+    if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
+        decorationRegion = decorationBlurRegion(w);
+    }
+
+    if (valid || !decorationRegion.isEmpty()) {
+        QRegion effectiveRegion;
+        if (valid) {
+            if (region.isEmpty()) {
+                w->setData(WindowBlurBehindRole, 1);
+                effectiveRegion = QRegion();
+            } else {
+                w->setData(WindowBlurBehindRole, region);
+                effectiveRegion = decorationRegion;
+                effectiveRegion |= region.translated(w->contentsRect().topLeft().toPoint()) & w->decorationInnerRect().toRect();
+            }
         } else {
-            w->setData(WindowBlurBehindRole, region);
+            effectiveRegion = decorationRegion;
+            if (w->data(WindowBlurBehindRole).isValid()) {
+                w->setData(WindowBlurBehindRole, QVariant());
+            }
         }
-        updateBackgroundEffectItem(w, region, true);
+        m_windows[w].region = effectiveRegion;
+        updateBackgroundEffectItem(w, effectiveRegion, true);
     } else {
         if (auto it = m_windows.find(w); it != m_windows.end()) {
             updateBackgroundEffectItem(w, QRegion(), false);
-            w->setData(WindowBlurBehindRole, QVariant());
+            if (w->data(WindowBlurBehindRole).isValid()) {
+                w->setData(WindowBlurBehindRole, QVariant());
+            }
             effects->makeOpenGLContextCurrent();
             m_windows.erase(it);
         }
@@ -471,6 +563,11 @@ void BlurEffect::slotWindowDeleted(EffectWindow *w)
         disconnect(*it);
         windowBlurChangedConnections.erase(it);
     }
+    if (auto it = m_veils.find(w); it != m_veils.end()) {
+        effects->makeOpenGLContextCurrent();
+        it->second.geometryItem.reset();
+        m_veils.erase(it);
+    }
 }
 
 void BlurEffect::slotScreenRemoved(KWin::EffectScreen *screen)
@@ -479,6 +576,11 @@ void BlurEffect::slotScreenRemoved(KWin::EffectScreen *screen)
         if (auto it = data.render.find(screen); it != data.render.end()) {
             effects->makeOpenGLContextCurrent();
             data.render.erase(it);
+        }
+    }
+    for (auto &[window, veil] : m_veils) {
+        if (veil.output == screen) {
+            veil.cacheValid = false;
         }
     }
 }
@@ -496,6 +598,7 @@ void BlurEffect::setupDecorationConnections(EffectWindow *w)
         return;
     }
 
+    disconnect(w->decoration(), nullptr, this, nullptr);
     connect(w->decoration(), &KDecoration2::Decoration::blurRegionChanged, this, [this, w]() {
         updateBlurRegion(w);
     });
@@ -563,19 +666,24 @@ QRegion BlurEffect::blurRegion(EffectWindow *w) const
     if (auto it = m_windows.find(w); it != m_windows.end()) {
         const QVariant value = w->data(WindowBlurBehindRole);
         const QRegion &appRegion = qvariant_cast<QRegion>(value);
-        if (!appRegion.isEmpty()) {
-            if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
-                region = decorationBlurRegion(w);
+        if (value.isValid()) {
+            if (!appRegion.isEmpty()) {
+                if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
+                    region = decorationBlurRegion(w);
+                }
+                region |= appRegion.translated(w->contentsRect().topLeft().toPoint()) & w->decorationInnerRect().toRect();
+            } else {
+                // An empty region means that the blur effect should be enabled
+                // for the whole window.
+                region = w->rect().toRect();
             }
-            region |= appRegion.translated(w->contentsRect().topLeft().toPoint()) & w->decorationInnerRect().toRect();
-        } else {
-            // An empty region means that the blur effect should be enabled
-            // for the whole window.
-            region = w->rect().toRect();
+            return region;
         }
-    } else if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
-        // If the client hasn't specified a blur region, we'll only enable
-        // the effect behind the decoration.
+    }
+
+    // If the client hasn't specified a blur region, we'll only enable
+    // the effect behind the decoration.
+    if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
         region = decorationBlurRegion(w);
     }
 
@@ -633,7 +741,14 @@ void BlurEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::
         it->second.belowDamage = m_frameDamage;
     }
 
-    m_frameDamage |= data.paint;
+    const QRegion damageBeforeVeil = data.paint;
+    if (m_menuVeilBlur) {
+        prePaintMenuVeil(w, data);
+    }
+
+    // Only real damage propagates to later windows; the synthetic halo ring is
+    // private to this window's veil bookkeeping.
+    m_frameDamage |= damageBeforeVeil;
     m_currentBlur |= blurArea;
 }
 
@@ -681,6 +796,10 @@ bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintDa
 
 void BlurEffect::drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
+    if (m_menuVeilBlur) {
+        drawMenuVeil(w, mask, region, data);
+    }
+
     blur(w, mask, region, data);
 
     // Draw the window over the blurred area
@@ -1240,6 +1359,268 @@ bool BlurEffect::blocksDirectScanout() const
 {
     return false;
 }
+void BlurEffect::clearMenuVeils()
+{
+    if (m_veils.empty()) {
+        return;
+    }
+    effects->makeOpenGLContextCurrent();
+    m_veils.clear();
+}
+
+bool BlurEffect::isMenuVeilWindow(const EffectWindow *w) const
+{
+    return w->isPopupMenu() || w->isDropdownMenu() || w->isComboBox() || w->isMenu();
+}
+
+QRect BlurEffect::menuVeilFrameRect(const EffectWindow *w) const
+{
+    return w->frameGeometry().toAlignedRect();
+}
+
+void BlurEffect::updateMenuVeilGeometry(EffectWindow *w, MenuVeilData &data)
+{
+    if (!data.geometryItem) {
+        auto *windowItem = static_cast<EffectWindowImpl *>(w)->windowItem();
+        if (!windowItem) {
+            return;
+        }
+        data.geometryItem = std::make_unique<Item>(windowItem->scene(), windowItem);
+        // Invisible geometry-only item: widens the window item's bounding rect
+        // so damage clipping does not drop the halo paint outside the frame.
+        // It still participates in the bounding rect when hidden, which is
+        // also why the menu's expandedGeometry() includes the halo while the
+        // veil is active.
+        data.geometryItem->setZ(-1);
+        data.geometryItem->setVisible(false);
+    }
+    const QRectF localFrame = w->frameGeometry().translated(-w->pos());
+    const QRectF localHalo = localFrame.adjusted(-s_menuVeilExtent, -s_menuVeilExtent, s_menuVeilExtent, s_menuVeilExtent);
+    data.geometryItem->setPosition(localHalo.topLeft());
+    data.geometryItem->setSize(localHalo.size());
+}
+
+void BlurEffect::prePaintMenuVeil(EffectWindow *w, WindowPrePaintData &data)
+{
+    auto it = m_veils.find(w);
+    if (!isMenuVeilWindow(w)) {
+        if (it != m_veils.end()) {
+            // Window rules can turn a menu into another kind: clear the old
+            // halo pixels and release its item and GL objects.
+            data.paint |= it->second.ring;
+            effects->makeOpenGLContextCurrent();
+            it->second.geometryItem.reset();
+            m_veils.erase(it);
+        }
+        return;
+    }
+
+    // Align with drawMenuVeil/shouldBlur: while transformed (unless forced) or
+    // blocked nothing is drawn, so only drop the capture and repaint the halo
+    // once the window renders normally again.
+    const bool transformed = (data.mask & PAINT_WINDOW_TRANSFORMED) && !w->data(WindowForceBlurRole).toBool();
+    if (transformed || !hasBlur(w)) {
+        if (it != m_veils.end()) {
+            it->second.cacheValid = false;
+        }
+        return;
+    }
+
+    MenuVeilData &veil = m_veils[w];
+    updateMenuVeilGeometry(w, veil);
+    if (!veil.geometryItem) {
+        return;
+    }
+
+    const QRect frameRect = menuVeilFrameRect(w);
+    const QRect haloRect = frameRect.adjusted(-s_menuVeilExtent, -s_menuVeilExtent, s_menuVeilExtent, s_menuVeilExtent) & effects->virtualScreenGeometry();
+    const QRegion ring = (QRegion(haloRect) - QRegion(frameRect)) & effects->virtualScreenGeometry();
+    if (veil.haloRect != haloRect || veil.ring != ring) {
+        if (!veil.ring.isEmpty()) {
+            data.paint |= veil.ring;
+        }
+        veil.haloRect = haloRect;
+        veil.ring = ring;
+        veil.cacheValid = false;
+    }
+
+    if (!veil.cacheValid) {
+        // Repaint the ring until a valid capture exists; the menu frame itself
+        // is painted by the client and needs no halo damage.
+        data.paint |= veil.ring;
+    } else if (!((data.paint | m_frameDamage) & veil.ring).isEmpty()) {
+        // Backdrop damage inside the ring makes the cached capture stale. The
+        // menu's own frame is outside the ring, so menu repaints (hover, text
+        // updates) do not invalidate the veil.
+        data.paint |= veil.ring;
+        veil.cacheValid = false;
+    }
+}
+
+void BlurEffect::drawMenuVeil(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+{
+    if (!m_veilPass.shader || !isMenuVeilWindow(w)) {
+        return;
+    }
+    auto it = m_veils.find(w);
+    if (it == m_veils.end() || !it->second.geometryItem) {
+        return;
+    }
+    MenuVeilData &veil = it->second;
+    if (veil.haloRect.isNull() || !m_currentOutput || !shouldBlur(w, mask, data)) {
+        return;
+    }
+
+    const QRegion haloShape = QRegion(veil.haloRect) & effects->virtualScreenGeometry();
+    // Only the ring outside the menu frame is veiled; the menu paints over its own rect.
+    const QRegion haloRing = haloShape - QRegion(menuVeilFrameRect(w));
+    const QRegion effectiveShape = haloRing & region;
+    if (effectiveShape.isEmpty()) {
+        return;
+    }
+
+    const qreal scale = effects->renderTargetScale();
+    const QRect deviceHaloRect = scaledRect(QRectF(veil.haloRect), scale).toRect();
+    const QSize textureSize = deviceHaloRect.size();
+    if (textureSize.isEmpty()) {
+        return;
+    }
+
+    GLenum textureFormat = GL_RGBA8;
+    if (GLFramebuffer::currentFramebuffer() && GLFramebuffer::currentFramebuffer()->colorAttachment()) {
+        textureFormat = GLFramebuffer::currentFramebuffer()->colorAttachment()->internalFormat();
+    }
+    if (!veil.texture || veil.textureSize != textureSize || veil.textureFormat != textureFormat) {
+        veil.cacheValid = false;
+        veil.framebuffer.reset();
+        veil.texture.reset();
+        auto texture = std::make_unique<GLTexture>(textureFormat, textureSize);
+        if (!texture) {
+            qCWarning(KWIN_BLUR) << "Failed to allocate the menu veil texture";
+            return;
+        }
+        texture->setFilter(GL_LINEAR);
+        texture->setWrapMode(GL_CLAMP_TO_EDGE);
+        auto framebuffer = std::make_unique<GLFramebuffer>(texture.get());
+        if (!framebuffer->valid()) {
+            qCWarning(KWIN_BLUR) << "Failed to create the menu veil framebuffer";
+            return;
+        }
+        veil.texture = std::move(texture);
+        veil.framebuffer = std::move(framebuffer);
+        veil.textureSize = textureSize;
+        veil.textureFormat = textureFormat;
+    }
+
+    const bool reusable = veil.cacheValid && veil.scale == scale && veil.output == m_currentOutput;
+    if (!reusable) {
+        // Capture the whole halo backdrop in one blit; the halo is redrawn
+        // only when damage touches it, so a partial capture is not worth it.
+        const qreal textureScaleX = qreal(textureSize.width()) / veil.haloRect.width();
+        const qreal textureScaleY = qreal(textureSize.height()) / veil.haloRect.height();
+        const QRegion captureRegion = QRegion(veil.haloRect) & m_currentOutput->geometry();
+        for (const QRect &rect : captureRegion) {
+            const QRect local = rect.translated(-veil.haloRect.topLeft());
+            const QRect destination = blurScaleRect(QRectF(local), textureScaleX, textureScaleY) & QRect(QPoint(0, 0), textureSize);
+            if (destination.isEmpty()) {
+                continue;
+            }
+            const QRect source = blurScaleRect(QRectF(destination), 1.0 / textureScaleX, 1.0 / textureScaleY).translated(veil.haloRect.topLeft()) & veil.haloRect;
+            veil.framebuffer->blitFromFramebuffer(effects->mapToRenderTarget(QRectF(source)).toRect(), destination);
+        }
+    }
+
+    GLVertexBuffer *vbo = GLVertexBuffer::streamingBuffer();
+    vbo->reset();
+    vbo->setAttribLayout(GLVertexBuffer::GLVertex2DLayout, 2, sizeof(GLVertex2D));
+
+    const int vertexCount = effectiveShape.rectCount() * 6;
+    if (auto map = static_cast<GLVertex2D *>(vbo->map(vertexCount * sizeof(GLVertex2D)))) {
+        for (const QRect &rect : effectiveShape) {
+            const QRectF localRect = scaledRect(rect, scale).translated(-deviceHaloRect.topLeft());
+
+            const float x0 = std::round(localRect.left());
+            const float y0 = std::round(localRect.top());
+            const float x1 = std::round(localRect.right());
+            const float y1 = std::round(localRect.bottom());
+
+            const float u0 = x0 / deviceHaloRect.width();
+            const float v0 = 1.0f - y0 / deviceHaloRect.height();
+            const float u1 = x1 / deviceHaloRect.width();
+            const float v1 = 1.0f - y1 / deviceHaloRect.height();
+
+            *(map++) = GLVertex2D{
+                .position = QVector2D(x0, y0),
+                .texcoord = QVector2D(u0, v0),
+            };
+            *(map++) = GLVertex2D{
+                .position = QVector2D(x1, y1),
+                .texcoord = QVector2D(u1, v1),
+            };
+            *(map++) = GLVertex2D{
+                .position = QVector2D(x0, y1),
+                .texcoord = QVector2D(u0, v1),
+            };
+
+            *(map++) = GLVertex2D{
+                .position = QVector2D(x0, y0),
+                .texcoord = QVector2D(u0, v0),
+            };
+            *(map++) = GLVertex2D{
+                .position = QVector2D(x1, y0),
+                .texcoord = QVector2D(u1, v0),
+            };
+            *(map++) = GLVertex2D{
+                .position = QVector2D(x1, y1),
+                .texcoord = QVector2D(u1, v1),
+            };
+        }
+        vbo->unmap();
+    } else {
+        qCWarning(KWIN_BLUR) << "Failed to map the menu veil vertex buffer";
+        return;
+    }
+
+    vbo->bindArrays();
+    ShaderManager::instance()->pushShader(m_veilPass.shader.get());
+
+    QMatrix4x4 projectionMatrix = data.projectionMatrix();
+    projectionMatrix.translate(deviceHaloRect.x(), deviceHaloRect.y());
+
+    const QRectF deviceMenu = scaledRect(QRectF(menuVeilFrameRect(w)), scale).translated(-deviceHaloRect.topLeft());
+    // Same radius convention as the existing onscreen_rounded pass: the role
+    // and getOsRadius()*getOsScale() values are used as-is against the scaled box.
+    qreal radius = 0.0;
+    const QVariant valueRadius = w->data(WindowRadiusRole);
+    if (valueRadius.isValid()) {
+        radius = valueRadius.toPointF().x();
+    } else if (w->isScissorForce()) {
+        radius = effectsEx->getOsRadius() * effectsEx->getOsScale();
+    }
+    radius = std::min(radius, std::min(deviceMenu.width(), deviceMenu.height()) * 0.5);
+
+    m_veilPass.shader->setUniform(m_veilPass.mvpMatrixLocation, projectionMatrix);
+    m_veilPass.shader->setUniform(m_veilPass.uvStepLocation, QVector2D(1.5 * scale / deviceHaloRect.width(), 1.5 * scale / deviceHaloRect.height()));
+    m_veilPass.shader->setUniform(m_veilPass.boxLocation, QVector4D(deviceMenu.x() + deviceMenu.width() * 0.5, deviceMenu.y() + deviceMenu.height() * 0.5, deviceMenu.width() * 0.5, deviceMenu.height() * 0.5));
+    m_veilPass.shader->setUniform(m_veilPass.radiusLocation, float(radius));
+    m_veilPass.shader->setUniform(m_veilPass.maxDistanceLocation, float(s_menuVeilExtent * scale));
+    m_veilPass.shader->setUniform(m_veilPass.opacityLocation, float(w->opacity() * data.opacity()));
+
+    veil.texture->bind();
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    vbo->draw(GL_TRIANGLES, 0, vertexCount);
+    glDisable(GL_BLEND);
+
+    ShaderManager::instance()->popShader();
+    vbo->unbindArrays();
+
+    veil.cacheValid = true;
+    veil.scale = scale;
+    veil.output = m_currentOutput;
+}
+
 
 void BlurEffect::slotWindowGeometryShapeChanged(KWin::EffectWindow *w, const QRectF &old)
 {

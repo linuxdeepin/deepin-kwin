@@ -71,9 +71,13 @@ ChameleonConfig::ChameleonConfig(QObject *parent)
 
     QTimer::singleShot(100, this, [this]() { init(); });
 
-    QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, DConfigDecorationReplyPath(QStringLiteral("org.kde.kwin.decoration.titlebar")), CONFIGMANAGER_MANAGER_INTERFACE,
+    const QString titlebarConfigPath = DConfigDecorationReplyPath(QStringLiteral("org.kde.kwin.decoration.titlebar"));
+    QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, titlebarConfigPath, CONFIGMANAGER_MANAGER_INTERFACE,
                                          "valueChanged", this, SLOT(updateTitlebarHeight(QString)));
+    QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, titlebarConfigPath, CONFIGMANAGER_MANAGER_INTERFACE,
+                                         "valueChanged", this, SLOT(updateDecorationBlur(QString)));
     updateTitlebarHeightPrivate();
+    updateDecorationBlurPrivate();
     if (QX11Info::isPlatformX11()) {
         m_menuConfigPath = DConfigDecorationReplyPath(QStringLiteral("org.kde.kwin.decoration.appmenu"));
         if (!m_menuConfigPath.isEmpty()) {
@@ -964,6 +968,13 @@ void ChameleonConfig::updateTitlebarHeight(const QString& type)
     }
 }
 
+void ChameleonConfig::updateDecorationBlur(const QString &key)
+{
+    if (key == QLatin1String("decorationBlur")) {
+        updateDecorationBlurPrivate();
+    }
+}
+
 void ChameleonConfig::readGlobalMenu(const QString &key)
 {
     if (key != QLatin1String("global-menu")) {
@@ -1012,4 +1023,30 @@ void ChameleonConfig::updateTitlebarHeightPrivate()
     } else {
         qCWarning(CHAMELEON) << "dconfig reply.error: " << reply.error();
     }
+}
+
+void ChameleonConfig::updateDecorationBlurPrivate()
+{
+    QDBusInterface interfaceRequire(CONFIGMANAGER_SERVICE, "/", CONFIGMANAGER_INTERFACE, QDBusConnection::systemBus());
+    QDBusPendingReply<QDBusObjectPath> reply = interfaceRequire.call("acquireManager", "org.kde.kwin.decoration", "org.kde.kwin.decoration.titlebar", "");
+    reply.waitForFinished();
+    if (reply.isError()) {
+        qCWarning(CHAMELEON) << "dconfig reply.error: " << reply.error();
+        return;
+    }
+
+    QDBusInterface interfaceValue(CONFIGMANAGER_SERVICE, reply.value().path(), CONFIGMANAGER_MANAGER_INTERFACE, QDBusConnection::systemBus());
+    QDBusReply<QVariant> replyValue = interfaceValue.call("value", "decorationBlur");
+    if (!replyValue.isValid()) {
+        qCWarning(CHAMELEON) << "Failed to read decorationBlur:" << replyValue.error();
+        return;
+    }
+
+    const bool enabled = replyValue.value().toBool();
+    if (m_decorationBlurEnabled == enabled) {
+        return;
+    }
+
+    m_decorationBlurEnabled = enabled;
+    Q_EMIT decorationBlurChanged(m_decorationBlurEnabled);
 }

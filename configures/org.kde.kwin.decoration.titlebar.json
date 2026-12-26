@@ -23,6 +23,28 @@
             "description": "",
             "permissions": "read",
             "visibility": "public"
+        },
+        "decorationBlur": {
+            "value": false,
+            "serial": 0,
+            "flags": [],
+            "name": "Window_TitleBar_Decoration_Blur",
+            "name[zh_CN]": "窗口标题栏装饰模糊",
+            "description": "Force blur behind the window decoration (titlebar) area.",
+            "description[zh_CN]": "开启后在窗口装饰（标题栏）区域强制启用模糊效果。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        },
+        "menuVeilBlur": {
+            "value": false,
+            "serial": 0,
+            "flags": [],
+            "name": "Window_Menu_Veil_Blur",
+            "name[zh_CN]": "菜单外圈模糊",
+            "description": "Fade out a light blur and desaturation halo around popup menus.",
+            "description[zh_CN]": "开启后在菜单窗口外圈产生向外渐隐的轻微模糊。",
+            "permissions": "readwrite",
+            "visibility": "public"
         }
     }
   }

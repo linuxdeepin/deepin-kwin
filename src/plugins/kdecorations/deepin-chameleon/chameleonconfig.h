@@ -86,6 +86,10 @@ public:
     {
         return m_globalMenuEnabled;
     }
+    bool decorationBlurEnabled() const
+    {
+        return m_decorationBlurEnabled;
+    }
 
     QString theme() const;
 
@@ -101,6 +105,7 @@ Q_SIGNALS:
     void windowTypeChanged(QObject *window);
     void titlebarHeightChanged();
     void globalMenuEnabledChanged(bool enabled);
+    void decorationBlurChanged(bool enabled);
 
 protected:
     explicit ChameleonConfig(QObject *parent = nullptr);
@@ -129,6 +134,7 @@ private Q_SLOTS:
     void onShellClientAdded(KWin::WaylandWindow *client);
     void updateWindowRadius();
     void updateTitlebarHeight(const QString& type);
+    void updateDecorationBlur(const QString &key);
     void readGlobalMenu(const QString &key);
 
 private:
@@ -144,9 +150,11 @@ private:
     bool setWindowOverrideType(QObject *client, bool enable);
     QString DConfigDecorationReplyPath(const QString &resource);
     void updateTitlebarHeightPrivate();
+    void updateDecorationBlurPrivate();
 
     QString m_menuConfigPath;
     bool m_globalMenuEnabled = false;
+    bool m_decorationBlurEnabled = false;
     bool m_activated = false;
     QString m_theme;
 
