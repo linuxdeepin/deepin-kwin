@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Fades out a light blur and desaturation halo around menu windows",
+        "Description[zh_CN]": "在菜单窗口外圈绘制向外渐隐的轻微模糊与降饱和光晕",
+        "EnabledByDefault": false,
+        "Id": "halo",
+        "License": "GPL",
+        "Name": "Halo",
+        "Name[zh_CN]": "窗口外圈模糊"
+    }
+}

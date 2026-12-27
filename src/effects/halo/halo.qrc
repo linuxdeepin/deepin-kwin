@@ -1,0 +1,10 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource prefix="/effects/halo/">
+  <file>shaders/halo.frag</file>
+  <file>shaders/halo_core.frag</file>
+  <file>shaders/halo_gauss.frag</file>
+  <file>shaders/halo_gauss_core.frag</file>
+  <file>shaders/halo.vert</file>
+  <file>shaders/halo_core.vert</file>
+</qresource>
+</RCC>

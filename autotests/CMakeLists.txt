@@ -322,3 +322,19 @@ target_link_libraries(testSnowSettings
 )
 add_test(NAME kwin-testSnowSettings COMMAND testSnowSettings)
 ecm_mark_as_test(testSnowSettings)
+
+########################################################
+# Test halo geometry computation
+########################################################
+set(testHaloGeometry_SRCS
+    ../src/effects/halo/halogeometry.cpp
+    test_halo_geometry.cpp
+)
+add_executable(testHaloGeometry ${testHaloGeometry_SRCS})
+target_include_directories(testHaloGeometry PRIVATE ../src/effects/halo)
+target_link_libraries(testHaloGeometry
+    Qt${QT_MAJOR_VERSION}::Test
+    Qt${QT_MAJOR_VERSION}::Gui
+)
+add_test(NAME kwin-testHaloGeometry COMMAND testHaloGeometry)
+ecm_mark_as_test(testHaloGeometry)
