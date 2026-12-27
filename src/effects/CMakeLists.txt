@@ -111,6 +111,7 @@ add_subdirectory(maximizeex)
 # OpenGL-specific effects
 add_subdirectory(blendchanges)
 add_subdirectory(blur)
+add_subdirectory(halo)
 add_subdirectory(backgroundcontrast)
 add_subdirectory(glide)
 add_subdirectory(invert)
