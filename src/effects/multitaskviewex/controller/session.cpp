@@ -286,6 +286,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
                     win->setKeepAbove(!w->keepAbove());
                 }
             }
+            effects->activateWindow(w);
             effects->addRepaintFull();
         }
     });
