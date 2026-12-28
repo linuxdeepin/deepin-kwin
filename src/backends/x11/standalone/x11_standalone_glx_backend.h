@@ -133,6 +133,8 @@ private:
     bool m_haveSGISwapControl = false;
     Display *m_x11Display;
     X11StandaloneBackend *m_backend;
+    GLuint m_vao = 0;
+    bool m_vaoChecked = false;
     std::unique_ptr<VsyncMonitor> m_vsyncMonitor;
     std::unique_ptr<GlxLayer> m_layer;
     friend class GlxPixmapTexturePrivate;

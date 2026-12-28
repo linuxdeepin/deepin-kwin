@@ -92,6 +92,15 @@ void AbstractEglBackend::teardown()
 
 void AbstractEglBackend::cleanup()
 {
+    if (m_vao != 0) {
+        // The VAO lives in the context that is about to be destroyed. After a graphics reset no
+        // context can be made current anymore, and GL deletion is skipped in that case.
+        if (!hasDetectedGraphicsReset() && makeCurrent()) {
+            glDeleteVertexArrays(1, &m_vao);
+        }
+        m_vao = 0;
+        m_vaoChecked = false;
+    }
     cleanupSurfaces();
     cleanupGL();
     doneCurrent();
@@ -256,6 +265,28 @@ bool AbstractEglBackend::makeCurrent()
         context->doneCurrent();
     }
     const bool current = eglMakeCurrent(m_display, m_surface, m_surface, m_context);
+    if (current && !isOpenGLES()) {
+        // It is not legal to have no vertex array object bound in a core profile context. We never
+        // create any other VAO, so bind a dummy one that is used for everything. Whether the
+        // extension exists is only known after the first successful context activation, so try
+        // once and remember the outcome.
+        if (!m_vaoChecked) {
+            m_vaoChecked = true;
+            // Pending errors from earlier GL work must not fail the probe.
+            while (glGetError() != GL_NO_ERROR) {
+            }
+            glGenVertexArrays(1, &m_vao);
+            if (glGetError() != GL_NO_ERROR) {
+                qCWarning(KWIN_OPENGL) << "Vertex array objects are not supported, rendering may fail.";
+                m_vao = 0;
+            }
+        }
+        if (m_vao != 0) {
+            // Binding a VAO is per-context state and nothing in the tree unbinds it, so the
+            // backends that call eglMakeCurrent() directly (GBM, Wayland) keep it bound too.
+            glBindVertexArray(m_vao);
+        }
+    }
     return current;
 }
 

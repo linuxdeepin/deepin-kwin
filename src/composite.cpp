@@ -16,8 +16,8 @@
 #include "core/overlaywindow.h"
 #include "core/renderlayer.h"
 #include "core/renderloop.h"
-#include "cursordelegate_opengl.h"
-#include "cursordelegate_qpainter.h"
+#include "scene/cursordelegate_opengl.h"
+#include "scene/cursordelegate_qpainter.h"
 #include "dbusinterface.h"
 #include "debugpixmap.h"
 #include "decorations/decoratedclient.h"
@@ -556,8 +556,6 @@ void Compositor::cleanupX11()
 void Compositor::startupWithWorkspace()
 {
     Q_ASSERT(m_scene);
-    m_scene->initialize();
-    m_cursorScene->initialize();
 
     const QList<Output *> outputs = workspace()->outputs();
     if (kwinApp()->operationMode() == Application::OperationModeX11) {
@@ -645,6 +643,10 @@ Output *Compositor::findOutput(RenderLoop *loop) const
 void Compositor::addOutput(Output *output)
 {
     Q_ASSERT(kwinApp()->operationMode() != Application::OperationModeX11);
+    if (output->isPlaceholder()) {
+        // A placeholder output has no backend layer, compositing it would dereference null.
+        return;
+    }
 
     auto workspaceLayer = new RenderLayer(output->renderLoop());
     workspaceLayer->setDelegate(std::make_unique<SceneDelegate>(m_scene.get(), output));
@@ -656,9 +658,9 @@ void Compositor::addOutput(Output *output)
     auto cursorLayer = new RenderLayer(output->renderLoop());
     cursorLayer->setVisible(false);
     if (m_backend->compositingType() == OpenGLCompositing) {
-        cursorLayer->setDelegate(std::make_unique<CursorDelegateOpenGL>());
+        cursorLayer->setDelegate(std::make_unique<CursorDelegateOpenGL>(output));
     } else {
-        cursorLayer->setDelegate(std::make_unique<CursorDelegateQPainter>());
+        cursorLayer->setDelegate(std::make_unique<CursorDelegateQPainter>(output));
     }
     cursorLayer->setParent(workspaceLayer);
     cursorLayer->setSuperlayer(workspaceLayer);
@@ -731,7 +733,10 @@ void Compositor::addOutput(Output *output)
 
 void Compositor::removeOutput(Output *output)
 {
-    removeSuperLayer(m_superlayers[output->renderLoop()]);
+    // Placeholder outputs never get a super layer, so this must not assume one exists.
+    if (RenderLayer *layer = m_superlayers.take(output->renderLoop())) {
+        removeSuperLayer(layer);
+    }
     m_cursorLayers.remove(output->renderLoop());
     m_captureCounts.remove(output);
     m_captureFrames.remove(output);
@@ -745,6 +750,9 @@ void Compositor::addSuperLayer(RenderLayer *layer)
 
 void Compositor::removeSuperLayer(RenderLayer *layer)
 {
+    if (!layer) {
+        return;
+    }
     m_superlayers.remove(layer->loop());
     disconnect(layer->loop(), &RenderLoop::frameRequested, this, &Compositor::handleFrameRequested);
     delete layer;
@@ -1046,9 +1054,15 @@ void Compositor::composite(RenderLoop *renderLoop)
     OutputLayer *primaryLayer = m_backend->primaryLayer(output);
     fTraceDuration("Paint (", output->name(), ")");
 
-    RenderLayer *superLayer = m_superlayers[renderLoop];
-    prePaintPass(superLayer);
+    RenderLayer *superLayer = m_superlayers.value(renderLoop);
+    if (!superLayer) {
+        // placeholder outputs have no layer of their own; nothing to paint for them.
+        return;
+    }
+    // setOutputLayer() repaints through the old layer, so it has to happen before pre-paint.
     superLayer->setOutputLayer(primaryLayer);
+    QRegion prePaintDamage;
+    prePaintPass(superLayer, &prePaintDamage);
 
     auto ddeRestrict = waylandServer() ? waylandServer()->ddeRestrict() : nullptr;
     const bool prohibitActive = (waylandServer() || hasX11Capture())
@@ -1079,6 +1093,7 @@ void Compositor::composite(RenderLoop *renderLoop)
     if (!directScanout) {
         QRegion surfaceDamage = primaryLayer->repaints();
         primaryLayer->resetRepaints();
+        surfaceDamage += prePaintDamage;
         preparePaintPass(superLayer, &surfaceDamage);
 
         if (auto beginInfo = primaryLayer->beginFrame()) {
@@ -1109,7 +1124,7 @@ void Compositor::composite(RenderLoop *renderLoop)
                 surfaceDamage = bufferDamage;
             }
 
-            paintPass(superLayer, &renderTarget, bufferDamage);
+            paintPass(superLayer, renderTarget, bufferDamage);
             primaryLayer->endFrame(bufferDamage, dlPartialDamage ? copyDamage : surfaceDamage);
         }
     } else {
@@ -1117,6 +1132,9 @@ void Compositor::composite(RenderLoop *renderLoop)
     }
 
     m_backend->present(output);
+    if (waylandServer()) {
+        m_scene->frameCallbacks(output);
+    }
     if (!captureDamage.isEmpty()) {
         auto it = m_captureFrames.find(output);
         if (it != m_captureFrames.end()) {
@@ -1128,7 +1146,7 @@ void Compositor::composite(RenderLoop *renderLoop)
                     EffectsHandler::setCaptureFrameGeneration(previousGeneration);
                 });
                 effects->setCaptureFrameGeneration(m_captureGeneration);
-                m_scene->paint(&target, captureDamage);
+                m_scene->paint(target, captureDamage);
                 frame.generation = m_captureGeneration;
             }
             if (captureFrameForOutput(output)) {
@@ -1165,12 +1183,23 @@ void Compositor::composite(RenderLoop *renderLoop)
     }
 }
 
-void Compositor::prePaintPass(RenderLayer *layer)
+void Compositor::prePaintPass(RenderLayer *layer, QRegion *damage)
 {
-    layer->delegate()->prePaint();
+    if (const QRegion repaints = layer->repaints(); !repaints.isEmpty()) {
+        *damage += layer->mapToGlobal(repaints);
+        layer->resetRepaints();
+    }
+
+    const QRegion repaints = layer->delegate()->prePaint();
+    if (!repaints.isEmpty()) {
+        *damage += layer->mapToGlobal(repaints);
+    }
+
     const auto sublayers = layer->sublayers();
     for (RenderLayer *sublayer : sublayers) {
-        prePaintPass(sublayer);
+        if (sublayer->isVisible()) {
+            prePaintPass(sublayer, damage);
+        }
     }
 }
 
@@ -1179,6 +1208,9 @@ void Compositor::postPaintPass(RenderLayer *layer)
     layer->delegate()->postPaint();
     const auto sublayers = layer->sublayers();
     for (RenderLayer *sublayer : sublayers) {
+        if (!sublayer->isVisible()) {
+            continue;
+        }
         postPaintPass(sublayer);
     }
 }
@@ -1196,7 +1228,7 @@ void Compositor::preparePaintPass(RenderLayer *layer, QRegion *repaint)
     }
 }
 
-void Compositor::paintPass(RenderLayer *layer, RenderTarget *target, const QRegion &region)
+void Compositor::paintPass(RenderLayer *layer, const RenderTarget &target, const QRegion &region)
 {
     const bool x11 = kwinApp()->operationMode() == Application::OperationModeX11;
     layer->delegate()->paint(target, x11 ? layer->mapFromGlobal(region) : region);
@@ -1267,7 +1299,7 @@ void Compositor::paintCaptureCursor(Output *output, RenderTarget *target)
 {
     RenderLayer *cursorLayer = m_cursorLayers.value(output->renderLoop());
     if (m_screenShotRunning && cursorLayer && !Cursors::self()->isCursorHidden()) {
-        cursorLayer->delegate()->paint(target, output->rect());
+        cursorLayer->delegate()->paint(*target, output->rect());
     }
 }
 
@@ -1345,29 +1377,29 @@ QRegion Compositor::prepareCaptureFrame(Output *output, const QRegion &region)
 
 // Copy after non-cursor layers and before the software cursor. Both capture modes
 // keep native framebuffer pixels and expose their orientation through GLTexture.
-void Compositor::updateCaptureFrame(Output *output, RenderTarget *target, const QRegion &region)
+void Compositor::updateCaptureFrame(Output *output, const RenderTarget &target, const QRegion &region)
 {
     auto it = m_captureFrames.find(output);
     if (m_prohibitActive || it == m_captureFrames.end() || !it->framebuffer->valid()) {
         return;
     }
-    const auto nativeHandle = target->nativeHandle();
+    const auto nativeHandle = target.nativeHandle();
     const auto *source = std::get_if<GLFramebuffer *>(&nativeHandle);
     if (!source || !*source) {
         return;
     }
-
     CaptureFrame &frame = it.value();
     const QRect bounds(QPoint(), frame.texture->size());
     QRegion copyRegion;
     if (frame.generation != m_captureGeneration) {
         copyRegion = bounds;
     } else if (hasX11Capture()) {
-        copyRegion = m_scene->renderer()->mapToRenderTarget(region) & bounds;
+        // The X11 capture texture covers the whole workspace and is never scaled.
+        const RenderViewport viewport(QRectF(workspace()->geometry()), 1.0, target);
+        copyRegion = viewport.mapToRenderTarget(region) & bounds;
     } else {
-        for (const QRect &rect : region) {
-            copyRegion += scaledRect(rect, m_scene->renderer()->renderTargetScale()).toAlignedRect() & bounds;
-        }
+        const RenderViewport viewport(QRectF(QPoint(0, 0), output->fractionalGeometry().size()), output->scale(), target);
+        copyRegion = viewport.mapToRenderTarget(region) & bounds;
     }
     GLFramebuffer::pushFramebuffer(*source);
     for (const QRect &rect : copyRegion) {

@@ -322,10 +322,10 @@ void X11WindowedOutput::renderCursorOpengl(X11WindowedEglBackend *backend, Curso
     renderTarget->setDevicePixelRatio(scale());
 
     RenderLayer renderLayer(m_renderLoop.get());
-    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene()));
+    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene(), this));
 
     renderLayer.delegate()->prePaint();
-    renderLayer.delegate()->paint(renderTarget, infiniteRegion());
+    renderLayer.delegate()->paint(*renderTarget, infiniteRegion());
     renderLayer.delegate()->postPaint();
 
     cursorLayer->endFrame(infiniteRegion(), infiniteRegion());
@@ -351,10 +351,10 @@ void X11WindowedOutput::renderCursorQPainter(X11WindowedQPainterBackend *backend
     renderTarget->setDevicePixelRatio(scale());
 
     RenderLayer renderLayer(m_renderLoop.get());
-    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene()));
+    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene(), this));
 
     renderLayer.delegate()->prePaint();
-    renderLayer.delegate()->paint(renderTarget, infiniteRegion());
+    renderLayer.delegate()->paint(*renderTarget, infiniteRegion());
     renderLayer.delegate()->postPaint();
 
     cursorLayer->endFrame(infiniteRegion(), infiniteRegion());

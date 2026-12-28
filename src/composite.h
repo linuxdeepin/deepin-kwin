@@ -241,15 +241,15 @@ private:
     void addSuperLayer(RenderLayer *layer);
     void removeSuperLayer(RenderLayer *layer);
 
-    void prePaintPass(RenderLayer *layer);
+    void prePaintPass(RenderLayer *layer, QRegion *damage);
     void postPaintPass(RenderLayer *layer);
     void preparePaintPass(RenderLayer *layer, QRegion *repaint);
-    void paintPass(RenderLayer *layer, RenderTarget *target, const QRegion &region);
+    void paintPass(RenderLayer *layer, const RenderTarget &target, const QRegion &region);
 
     bool needsCaptureFrame(Output *output) const;
     void invalidateCaptureFrames();
     QRegion prepareCaptureFrame(Output *output, const QRegion &region);
-    void updateCaptureFrame(Output *output, RenderTarget *target, const QRegion &region);
+    void updateCaptureFrame(Output *output, const RenderTarget &target, const QRegion &region);
 
     struct CaptureFrame
     {

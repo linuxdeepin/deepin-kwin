@@ -175,10 +175,10 @@ bool DrmOutput::setCursor(CursorSource *source)
         renderTarget->setDevicePixelRatio(scale());
 
         RenderLayer renderLayer(m_renderLoop.get());
-        renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene()));
+        renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene(), this));
 
         renderLayer.delegate()->prePaint();
-        renderLayer.delegate()->paint(renderTarget, infiniteRegion());
+        renderLayer.delegate()->paint(*renderTarget, infiniteRegion());
         renderLayer.delegate()->postPaint();
 
         rendered = layer->endFrame(infiniteRegion(), infiniteRegion());

@@ -179,6 +179,9 @@ void ApplicationWayland::performStartup()
     createTabletModeManager();
 
     WaylandCompositor::create();
+    // Workspace must exist before the scene is created: WorkspaceScene's
+    // constructor reads workspace()->geometry().
+    createWorkspace();
 
     connect(Compositor::self(), &Compositor::sceneCreated, outputBackend(), &OutputBackend::sceneInitialized);
     connect(Compositor::self(), &Compositor::sceneCreated, this, &ApplicationWayland::continueStartupWithScene);
@@ -189,8 +192,6 @@ void ApplicationWayland::continueStartupWithScene()
     qInfo() << "Start scene";
     disconnect(Compositor::self(), &Compositor::sceneCreated, this, &ApplicationWayland::continueStartupWithScene);
 
-    // Note that we start accepting client connections after creating the Workspace.
-    createWorkspace();
     createColorManager();
     createPlugins();
 

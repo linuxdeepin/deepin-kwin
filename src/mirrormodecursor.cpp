@@ -14,6 +14,7 @@
 #include "main.h"
 #include "scene/workspacescene.h"
 #include "utils/common.h"
+#include "utils/c_ptr.h"
 #include "workspace.h"
 
 #include <QtMath>
