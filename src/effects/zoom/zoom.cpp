@@ -11,6 +11,8 @@
 #include "zoom.h"
 // KConfigSkeleton
 #include "effects.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "kwinglplatform.h"
 #include "scene/windowitem.h"
 #include "zoomconfig.h"
@@ -20,6 +22,8 @@
 #if HAVE_ACCESSIBILITY
 #include "accessibilityintegration.h"
 #endif
+
+Q_LOGGING_CATEGORY(KWIN_ZOOM, "kwin_effect_zoom", QtWarningMsg)
 
 #include <KConfigGroup>
 #include <KGlobalAccel>
@@ -433,10 +437,14 @@ void ZoomEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &d
     ShaderManager::instance()->popShader();
 
     if (zoom != 1.0) {
-        ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
         WorkspaceScene *scene = static_cast<EffectsHandlerImpl *>(effects)->scene();
         const WorkspaceScene::PaintContext &paintContext = scene->paintContext();
-        WindowPaintData wdata(renderer->renderTargetProjectionMatrix());
+        const RenderTarget *renderTarget = static_cast<EffectsHandlerImpl *>(effects)->paintRenderTarget();
+        const RenderViewport *renderViewport = static_cast<EffectsHandlerImpl *>(effects)->paintViewport();
+        if (!renderViewport) {
+            qCWarning(KWIN_ZOOM) << "No render viewport during the paint pass, falling back to an identity projection";
+        }
+        WindowPaintData wdata(renderViewport ? renderViewport->projectionMatrix() : QMatrix4x4());
         wdata.setZTranslation(1.0f);
 
         for (const WorkspaceScene::Phase2Data &paintData : std::as_const(paintContext.phase2Data)) {
@@ -451,7 +459,9 @@ void ZoomEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &d
 
             // Flag to distinguish paintWindow calls from effects subsystem (flag=false) vs zoom internal calls (flag=true)
             inSkipZoom = true;
-            effects->paintWindow(window, paintData.mask, paintData.region, wdata);
+            if (renderTarget && renderViewport) {
+                effects->paintWindow(*renderTarget, *renderViewport, window, paintData.mask, paintData.region, wdata);
+            }
             inSkipZoom = false;
         }
     }

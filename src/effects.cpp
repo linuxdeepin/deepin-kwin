@@ -10,6 +10,8 @@
 
 #include "effects.h"
 
+#include <QScopeGuard>
+
 #include "eventlog.h"
 #include <config-kwin.h>
 
@@ -21,6 +23,8 @@
 #endif
 #include "core/renderbackend.h"
 #include "core/renderlayer.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "cursor.h"
 #include "deleted.h"
 #include "group.h"
@@ -419,8 +423,19 @@ void EffectsHandlerImpl::paintScreen(int mask, const QRegion &region, ScreenPain
     if (m_currentPaintScreenIterator != m_activeEffects.constEnd()) {
         (*m_currentPaintScreenIterator++)->paintScreen(mask, region, data);
         --m_currentPaintScreenIterator;
-    } else {
-        m_scene->finalPaintScreen(mask, region, data);
+    } else if (m_paintRenderTarget && m_paintViewport) {
+        m_scene->finalPaintScreen(*m_paintRenderTarget, *m_paintViewport, mask, region, m_paintOutput);
+    } else if (GLFramebuffer *const fbo = GLFramebuffer::currentFramebuffer()) {
+        // The legacy chain was started outside of the paint pass wrapper; paint into whatever
+        // framebuffer is current instead of doing nothing.
+        Output *const output = Workspace::self()->getCurrentPaintingScreen();
+        if (!output) {
+            return;
+        }
+        RenderTarget renderTarget(fbo);
+        renderTarget.setDevicePixelRatio(output->scale());
+        const RenderViewport viewport(QRectF(output->fractionalGeometry()), output->scale(), renderTarget);
+        m_scene->finalPaintScreen(renderTarget, viewport, mask, region, output);
     }
 }
 
@@ -447,9 +462,80 @@ void EffectsHandlerImpl::paintWindow(EffectWindow *w, int mask, const QRegion &r
     if (m_currentPaintWindowIterator != m_activeEffects.constEnd()) {
         (*m_currentPaintWindowIterator++)->paintWindow(w, mask, region, data);
         --m_currentPaintWindowIterator;
-    } else {
-        m_scene->finalPaintWindow(static_cast<EffectWindowImpl *>(w), mask, region, data);
+    } else if (m_paintRenderTarget && m_paintViewport) {
+        m_scene->finalPaintWindow(*m_paintRenderTarget, *m_paintViewport, static_cast<EffectWindowImpl *>(w), mask, region, data);
+    } else if (GLFramebuffer *const fbo = GLFramebuffer::currentFramebuffer()) {
+        Output *const output = Workspace::self()->getCurrentPaintingScreen();
+        if (!output) {
+            return;
+        }
+        RenderTarget renderTarget(fbo);
+        renderTarget.setDevicePixelRatio(output->scale());
+        const RenderViewport viewport(QRectF(output->fractionalGeometry()), output->scale(), renderTarget);
+        m_scene->finalPaintWindow(renderTarget, viewport, static_cast<EffectWindowImpl *>(w), mask, region, data);
     }
+}
+void EffectsHandlerImpl::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
+{
+    // The viewport only lives during this call, but effects may query the render target geometry
+    // after the pass, so keep a copy. The pointers themselves must not outlive the pass. Effect
+    // chains nest (a paintScreen pass paints windows through paintWindow, and an effect may call
+    // renderScreen()), so restore the previous state instead of clearing it.
+    const QRect previousRect = m_renderTargetRect;
+    const qreal previousScale = m_renderTargetScale;
+    const QMatrix4x4 previousProjection = m_renderTargetProjectionMatrix;
+    const bool previousSet = m_renderTargetSet;
+    m_renderTargetRect = viewport.renderRect().toAlignedRect();
+    m_renderTargetScale = viewport.scale();
+    m_renderTargetProjectionMatrix = viewport.projectionMatrix();
+    m_renderTargetSet = true;
+    const RenderTarget *previousRenderTarget = std::exchange(m_paintRenderTarget, &renderTarget);
+    const RenderViewport *previousViewport = std::exchange(m_paintViewport, &viewport);
+    Output *previousOutput = std::exchange(m_paintOutput, screen);
+    const auto resetPaintTarget = qScopeGuard([this, previousRenderTarget, previousViewport, previousOutput,
+                                               previousRect, previousScale, previousProjection, previousSet]() {
+        m_paintRenderTarget = previousRenderTarget;
+        m_paintViewport = previousViewport;
+        m_paintOutput = previousOutput;
+        m_renderTargetRect = previousRect;
+        m_renderTargetScale = previousScale;
+        m_renderTargetProjectionMatrix = previousProjection;
+        m_renderTargetSet = previousSet;
+    });
+    EffectScreen *effectScreen = nullptr;
+    if (screen) {
+        effectScreen = findScreen(screen);
+        if (!effectScreen) {
+            qCDebug(KWIN_CORE) << "paintScreen: no EffectScreen for Output" << screen;
+        }
+    }
+    ScreenPaintData data(viewport.projectionMatrix(), effectScreen);
+    paintScreen(mask, region, data);
+}
+
+void EffectsHandlerImpl::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+{
+    const QRect previousRect = m_renderTargetRect;
+    const qreal previousScale = m_renderTargetScale;
+    const QMatrix4x4 previousProjection = m_renderTargetProjectionMatrix;
+    const bool previousSet = m_renderTargetSet;
+    m_renderTargetRect = viewport.renderRect().toAlignedRect();
+    m_renderTargetScale = viewport.scale();
+    m_renderTargetProjectionMatrix = viewport.projectionMatrix();
+    m_renderTargetSet = true;
+    const RenderTarget *previousRenderTarget = std::exchange(m_paintRenderTarget, &renderTarget);
+    const RenderViewport *previousViewport = std::exchange(m_paintViewport, &viewport);
+    const auto resetPaintTarget = qScopeGuard([this, previousRenderTarget, previousViewport,
+                                               previousRect, previousScale, previousProjection, previousSet]() {
+        m_paintRenderTarget = previousRenderTarget;
+        m_paintViewport = previousViewport;
+        m_renderTargetRect = previousRect;
+        m_renderTargetScale = previousScale;
+        m_renderTargetProjectionMatrix = previousProjection;
+        m_renderTargetSet = previousSet;
+    });
+    data.setProjectionMatrix(viewport.projectionMatrix());
+    paintWindow(w, mask, region, data);
 }
 
 void EffectsHandlerImpl::postPaintWindow(EffectWindow *w)
@@ -476,14 +562,36 @@ void EffectsHandlerImpl::drawWindow(EffectWindow *w, int mask, const QRegion &re
     if (m_currentDrawWindowIterator != m_activeEffects.constEnd()) {
         (*m_currentDrawWindowIterator++)->drawWindow(w, mask, region, data);
         --m_currentDrawWindowIterator;
+    } else if (m_paintRenderTarget && m_paintViewport) {
+        m_scene->finalDrawWindow(*m_paintRenderTarget, *m_paintViewport, static_cast<EffectWindowImpl *>(w), mask, region, data);
     } else {
-        m_scene->finalDrawWindow(static_cast<EffectWindowImpl *>(w), mask, region, data);
+        drawWindowOfScreenPass(w, mask, region, data);
     }
 }
 
 void EffectsHandlerImpl::renderWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
-    m_scene->finalDrawWindow(static_cast<EffectWindowImpl *>(w), mask, region, data);
+    if (m_paintRenderTarget && m_paintViewport) {
+        m_scene->finalDrawWindow(*m_paintRenderTarget, *m_paintViewport, static_cast<EffectWindowImpl *>(w), mask, region, data);
+    } else {
+        drawWindowOfScreenPass(w, mask, region, data);
+    }
+}
+
+// Effects such as the offscreen effects render windows outside of a paint pass. There is no
+// viewport then, so derive one from the current framebuffer and the virtual screen geometry,
+// like EffectsHandlerImpl::renderScreen() does.
+void EffectsHandlerImpl::drawWindowOfScreenPass(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+{
+    GLFramebuffer *const fbo = GLFramebuffer::currentFramebuffer();
+    Output *const output = Workspace::self()->getCurrentPaintingScreen();
+    if (!fbo || !output) {
+        return;
+    }
+    RenderTarget renderTarget(fbo);
+    renderTarget.setDevicePixelRatio(output->scale());
+    const RenderViewport viewport(QRectF(output->fractionalGeometry()), output->scale(), renderTarget);
+    m_scene->finalDrawWindow(renderTarget, viewport, static_cast<EffectWindowImpl *>(w), mask, region, data);
 }
 
 bool EffectsHandlerImpl::hasDecorationShadows() const
@@ -2021,9 +2129,9 @@ void EffectsHandlerImpl::renderOffscreenQuickView(OffscreenQuickView *w) const
         }
 
         GLShader *shader = ShaderManager::instance()->pushShader(traits);
-        const QRectF rect = scaledRect(w->geometry(), m_scene->renderer()->renderTargetScale());
+        const QRectF rect = scaledRect(w->geometry(), renderTargetScale());
 
-        QMatrix4x4 mvp(m_scene->renderer()->renderTargetProjectionMatrix());
+        QMatrix4x4 mvp(renderTargetProjectionMatrix());
         mvp.translate(rect.x(), rect.y());
         shader->setUniform(GLShader::ModelViewProjectionMatrix, mvp);
 
@@ -2034,7 +2142,7 @@ void EffectsHandlerImpl::renderOffscreenQuickView(OffscreenQuickView *w) const
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         t->bind();
-        t->render(w->geometry(), m_scene->renderer()->renderTargetScale());
+        t->render(w->geometry(), renderTargetScale());
         t->unbind();
         glDisable(GL_BLEND);
 
@@ -2114,7 +2222,7 @@ void EffectsHandlerImpl::renderScreen(EffectScreen *screen)
     delegate.setLayer(&layer);
 
     m_scene->prePaint(&delegate);
-    m_scene->paint(&renderTarget, output->geometry());
+    m_scene->paint(renderTarget, output->geometry());
     m_scene->postPaint();
 }
 
@@ -2125,12 +2233,42 @@ bool EffectsHandlerImpl::isCursorHidden() const
 
 QRect EffectsHandlerImpl::renderTargetRect() const
 {
-    return m_scene->renderer()->renderTargetRect();
+    if (m_renderTargetSet) {
+        return m_renderTargetRect;
+    }
+    if (Output *output = Workspace::self()->getCurrentPaintingScreen()) {
+        return output->fractionalGeometry().toAlignedRect();
+    }
+    return {};
 }
 
 qreal EffectsHandlerImpl::renderTargetScale() const
 {
-    return m_scene->renderer()->renderTargetScale();
+    if (m_renderTargetSet) {
+        return m_renderTargetScale;
+    }
+    if (Output *output = Workspace::self()->getCurrentPaintingScreen()) {
+        return output->scale();
+    }
+    return 1.0;
+}
+
+QMatrix4x4 EffectsHandlerImpl::renderTargetProjectionMatrix() const
+{
+    if (m_paintViewport) {
+        return m_paintViewport->projectionMatrix();
+    }
+    if (m_renderTargetSet) {
+        return m_renderTargetProjectionMatrix;
+    }
+    // Effects can render offscreen outside of a paint pass; reuse the same fallback as
+    // renderTargetRect()/renderTargetScale() so the projection matches that output instead of
+    // collapsing to the identity matrix.
+    if (Output *output = Workspace::self()->getCurrentPaintingScreen()) {
+        const RenderTarget renderTarget(GLFramebuffer::currentFramebuffer());
+        return RenderViewport(output->fractionalGeometry(), output->scale(), renderTarget).projectionMatrix();
+    }
+    return {};
 }
 
 KWin::EffectWindow *EffectsHandlerImpl::inputPanel() const
@@ -2391,7 +2529,7 @@ void EffectWindowImpl::addRepaintFull()
 
 void EffectWindowImpl::addLayerRepaint(const QRect &r)
 {
-    m_windowItem->scheduleRepaint(m_windowItem->mapFromGlobal(r));
+    m_windowItem->scheduleRepaint(m_windowItem->mapFromScene(QRectF(r)));
 }
 
 const EffectWindowGroup *EffectWindowImpl::group() const
@@ -3216,8 +3354,7 @@ void EffectFrameImpl::renderPixmap(const QRegion &region, double opacity)
     if (m_pixmap.isNull())
         return;
 
-    const ItemRenderer *renderer = Compositor::self()->scene()->renderer();
-    const QRectF rect = scaledRect(m_geometry, renderer->renderTargetScale());
+    const QRectF rect = scaledRect(m_geometry, effects->renderTargetScale());
 
     ShaderTraits traits = ShaderTrait::MapTexture;
     if (opacity < 1.0) {
@@ -3225,7 +3362,7 @@ void EffectFrameImpl::renderPixmap(const QRegion &region, double opacity)
     }
     GLShader *shader = ShaderManager::instance()->pushShader(traits);
 
-    QMatrix4x4 mvp(renderer->renderTargetProjectionMatrix());
+    QMatrix4x4 mvp(static_cast<EffectsHandlerImpl *>(effects)->renderTargetProjectionMatrix());
     mvp.translate(rect.x(), rect.y());
     shader->setUniform(GLShader::ModelViewProjectionMatrix, mvp);
     if (opacity < 1.0) {
@@ -3240,7 +3377,7 @@ void EffectFrameImpl::renderPixmap(const QRegion &region, double opacity)
         m_texture = std::make_unique<GLTexture>(m_pixmap);
     }
     m_texture->bind();
-    m_texture->render(region, m_geometry, renderer->renderTargetScale());
+    m_texture->render(region, m_geometry, effects->renderTargetScale());
     m_texture->unbind();
 
     glDisable(GL_BLEND);

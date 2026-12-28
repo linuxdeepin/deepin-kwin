@@ -5,4 +5,10 @@
         <file>../themes/inactive.svg</file>
         <file>../themes/icon-lock.svg</file>
     </qresource>
+    <qresource prefix="/">
+        <file>scene/shaders/debug_fractional.frag</file>
+        <file>scene/shaders/debug_fractional.vert</file>
+        <file>scene/shaders/debug_fractional_core.frag</file>
+        <file>scene/shaders/debug_fractional_core.vert</file>
+    </qresource>
 </RCC>

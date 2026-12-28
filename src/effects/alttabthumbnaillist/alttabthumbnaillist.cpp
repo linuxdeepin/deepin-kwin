@@ -159,8 +159,8 @@ void AltTabThumbnailListEffect::paintScreen(int mask, const QRegion &region, Scr
     m_thumbnailStrip->paint(data);
     if (m_waterMarkWindow && m_thumbnailStrip->active()) {
         m_paintingWaterMark = true;
-        ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-        WindowPaintData watermark(renderer->renderTargetProjectionMatrix());
+        const RenderViewport *viewport = static_cast<EffectsHandlerImpl *>(effects)->paintViewport();
+        WindowPaintData watermark(viewport ? viewport->projectionMatrix() : QMatrix4x4());
 
         watermark.setOpacity(m_thumbnailStrip->opacity());
         watermark.translate(0, m_thumbnailStrip->offset());

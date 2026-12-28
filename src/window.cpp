@@ -260,7 +260,7 @@ void Window::disownDataPassedToDeleted()
 QRectF Window::visibleGeometry() const
 {
     if (const WindowItem *item = windowItem()) {
-        return item->mapToGlobal(item->boundingRect());
+        return item->mapToScene(item->boundingRect());
     }
     return QRectF();
 }
@@ -399,7 +399,7 @@ bool Window::setupCompositing()
         connect(this, &Window::waylandWindowEffectChanged, Workspace::self()->getWindowStyleMgr(), &WindowStyleManager::onWaylandWindowCustomEffect);
         connect(this, &Window::waylandWindowStartUpEffectChanged, Workspace::self()->getWindowStyleMgr(), &WindowStyleManager::onWaylandWindowStartUpEffect);
     }
-    m_windowItem = createItem(scene);
+    m_windowItem = createItem(scene->containerItem());
     m_effectWindow->setWindowItem(m_windowItem.get());
 
     connect(windowItem(), &WindowItem::positionChanged, this, &Window::visibleGeometryChanged);

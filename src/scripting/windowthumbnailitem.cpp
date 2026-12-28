@@ -9,6 +9,8 @@
 #include "windowthumbnailitem.h"
 #include "composite.h"
 #include "core/renderbackend.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "effects.h"
 #include "scene/itemrenderer.h"
 #include "scene/windowitem.h"
@@ -426,30 +428,27 @@ void WindowThumbnailItem::updateOffscreenTexture()
     textureSize *= m_devicePixelRatio;
 
     if (!m_offscreenTexture || m_offscreenTexture->size() != textureSize) {
-        m_offscreenTexture.reset(new GLTexture(GL_RGBA8, textureSize));
+        m_offscreenTexture = std::shared_ptr<GLTexture>(GLTexture::allocate(GL_RGBA8, textureSize));
+        if (!m_offscreenTexture) {
+            return;
+        }
+        m_offscreenTexture->setContentTransform(OutputTransform::FlipY);
         m_offscreenTexture->setFilter(GL_LINEAR);
         m_offscreenTexture->setWrapMode(GL_CLAMP_TO_EDGE);
         m_offscreenTarget.reset(new GLFramebuffer(m_offscreenTexture.get()));
     }
 
+    RenderTarget offscreenRenderTarget(m_offscreenTarget.get());
+    RenderViewport offscreenViewport(geometry, m_devicePixelRatio, offscreenRenderTarget);
     GLFramebuffer::pushFramebuffer(m_offscreenTarget.get());
     glClearColor(0.0, 0.0, 0.0, 0.0);
     glClear(GL_COLOR_BUFFER_BIT);
-
-    auto scale = Compositor::self()->scene()->renderer()->renderTargetScale();
-
-    QMatrix4x4 projectionMatrix;
-    projectionMatrix.ortho(geometry.x() * scale, (geometry.x() + geometry.width()) * scale,
-                           geometry.y() * scale, (geometry.y() + geometry.height()) * scale, -1, 1);
-
-    WindowPaintData data;
-    data.setProjectionMatrix(projectionMatrix);
 
     // The thumbnail must be rendered using kwin's opengl context as VAOs are not
     // shared across contexts. Unfortunately, this also introduces a latency of 1
     // frame, which is not ideal, but it is acceptable for things such as thumbnails.
     const int mask = Scene::PAINT_WINDOW_TRANSFORMED;
-    Compositor::self()->scene()->renderer()->renderItem(m_client->windowItem(), mask, infiniteRegion(), data);
+    Compositor::self()->scene()->renderer()->renderItem(offscreenRenderTarget, offscreenViewport, m_client->windowItem(), mask, infiniteRegion(), WindowPaintData{});
     GLFramebuffer::popFramebuffer();
 
     // The fence is needed to avoid the case where qtquick renderer starts using

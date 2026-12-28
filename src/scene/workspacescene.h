@@ -9,17 +9,11 @@
 
 #pragma once
 
+#include "core/colorspace.h"
+#include "core/renderviewport.h"
 #include "scene/scene.h"
 
-#include "kwineffects.h"
-#include "utils/common.h"
-#include "window.h"
-
-#include <optional>
-
-#include <QElapsedTimer>
-#include <QHash>
-#include <QMatrix4x4>
+#include <xcb/render.h>
 
 namespace KWin
 {
@@ -32,16 +26,20 @@ class DecoratedClientImpl;
 class DecorationRenderer;
 class Deleted;
 class DragAndDropIconItem;
-class EffectWindowImpl;
+class EffectWindow;
 class GLTexture;
-class ImageItem;
 class Item;
 class RenderLoop;
 class WorkspaceScene;
 class Shadow;
 class ShadowItem;
+class ShadowTextureProvider;
 class SurfaceItem;
 class WindowItem;
+class WindowPaintData;
+class OpenGlContext;
+
+class ImageItem;
 
 class KWIN_EXPORT WorkspaceScene : public Scene
 {
@@ -51,8 +49,26 @@ public:
     explicit WorkspaceScene(std::unique_ptr<ItemRenderer> renderer);
     ~WorkspaceScene() override;
 
-    void addRepaint(const QRegion &region) override;
+
+    Item *containerItem() const;
+    Item *overlayItem() const;
+
+    SurfaceItem *scanoutCandidate() const override;
+    virtual xcb_render_picture_t xrenderBufferPicture() const;
+    virtual std::unique_ptr<Shadow> createShadow(Window *window) = 0;
+    QRegion damage() const override;
+
+    /**
+     * Sends wl_surface.frame callbacks to the surfaces of the windows that were painted into @p output.
+     *
+     * Must be called once the frame has been presented.
+     */
+    void frameCallbacks(Output *output);
     using Scene::addRepaint;
+    void addRepaint(const QRegion &region) override;
+    QRegion prePaint(SceneDelegate *delegate) override;
+    void postPaint() override;
+    void paint(const RenderTarget &renderTarget, const QRegion &region) override;
 
     // saved data for 2nd pass of optimized screen painting
     struct Phase2Data
@@ -67,32 +83,20 @@ public:
     {
         QRegion damage;
         int mask = 0;
-        QVector<Phase2Data> phase2Data;
+        QList<Phase2Data> phase2Data;
     };
-
-    void initialize();
-
-    QRegion damage() const override;
-    SurfaceItem *scanoutCandidate() const override;
-    void prePaint(SceneDelegate *delegate) override;
-    void postPaint() override;
-    void paint(RenderTarget *renderTarget, const QRegion &region) override;
-
-    /**
-     * @brief Creates the Scene specific Shadow subclass.
-     *
-     * An implementing class has to create a proper instance. It is not allowed to
-     * return @c null.
-     *
-     * @param window The Window for which the Shadow needs to be created.
-     */
-    virtual std::unique_ptr<Shadow> createShadow(Window *window) = 0;
+    const PaintContext &paintContext() const
+    {
+        return m_paintContext;
+    }
 
     virtual bool makeOpenGLContextCurrent();
     virtual void doneOpenGLContextCurrent();
     virtual bool supportsNativeFence() const;
+    virtual OpenGlContext *openglContext() const;
 
-    virtual DecorationRenderer *createDecorationRenderer(Decoration::DecoratedClientImpl *) = 0;
+    virtual std::unique_ptr<DecorationRenderer> createDecorationRenderer(Decoration::DecoratedClientImpl *) = 0;
+    virtual std::unique_ptr<ShadowTextureProvider> createShadowTextureProvider(Shadow *shadow) = 0;
 
     /**
      * Whether the Scene is able to drive animations.
@@ -102,15 +106,9 @@ public:
      */
     virtual bool animationsSupported() const = 0;
 
-    virtual std::shared_ptr<GLTexture> textureForOutput(Output *output) const
+    virtual std::pair<std::shared_ptr<GLTexture>, ColorDescription> textureForOutput(Output *output) const
     {
-        return {};
-    }
-
-    void printFPS(SceneDelegate *delegate);
-
-    PaintContext paintContext() const {
-        return m_paintContext;
+        return {nullptr, ColorDescription::sRGB};
     }
 
 Q_SIGNALS:
@@ -120,56 +118,55 @@ Q_SIGNALS:
 protected:
     void createStackingOrder();
     void clearStackingOrder();
+    friend class EffectsHandler;
     friend class EffectsHandlerImpl;
     // called after all effects had their paintScreen() called
-    void finalPaintScreen(int mask, const QRegion &region, ScreenPaintData &data);
+    void finalPaintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen);
     // shared implementation of painting the screen in the generic
     // (unoptimized) way
     void preparePaintGenericScreen();
-    void paintGenericScreen(int mask, const ScreenPaintData &data);
+    void paintGenericScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, Output *screen);
     // shared implementation of painting the screen in an optimized way
     void preparePaintSimpleScreen();
-    void paintSimpleScreen(int mask, const QRegion &region);
+    void paintSimpleScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region);
     // called after all effects had their paintWindow() called
-    void finalPaintWindow(EffectWindowImpl *w, int mask, const QRegion &region, WindowPaintData &data);
+    void finalPaintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
     // shared implementation, starts painting the window
-    void paintWindow(WindowItem *w, int mask, const QRegion &region);
+    void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, WindowItem *w, int mask, const QRegion &region);
     // called after all effects had their drawWindow() called
-    void finalDrawWindow(EffectWindowImpl *w, int mask, const QRegion &region, WindowPaintData &data);
+    void finalDrawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
+
 
     // The screen that is being currently painted
     Output *painted_screen = nullptr;
     SceneDelegate *painted_delegate = nullptr;
 
     // windows in their stacking order
-    QVector<WindowItem *> stacking_order;
+    QList<WindowItem *> stacking_order;
 
-private:
-    void createDndIconItem();
-    void destroyDndIconItem();
-    // Mirror mode: secondary outputs show a scaled, letterboxed copy of the
-    // listed windows of the primary screen.
-    void paintMirrorModeMirrors();
-
-    std::unique_ptr<ImageItem> m_mirrorBackground;
-    std::unique_ptr<ImageItem> m_mirrorCursor;
-
-    // The timestamp that is handed to the effects. It has to be monotonic across all screens,
-    // because effects share their animation state between them and TimeLine::advance() aborts if
-    // it is advanced with a smaller value than before.
-    std::chrono::milliseconds m_expectedPresentTimestamp = std::chrono::milliseconds::zero();
-    // The last timestamp of each screen. The timestamp of one screen may legitimately be behind
-    // the one of another screen, so this is only used to detect and report a screen whose own
-    // presentation timestamps went backwards.
-    QHash<Output *, std::chrono::milliseconds> m_screenPresentTimestamps;
-    // how many times finalPaintScreen() has been called
-    int m_paintScreenCount = 0;
-    PaintContext m_paintContext;
-    std::unique_ptr<DragAndDropIconItem> m_dndIcon;
+    void printFPS(SceneDelegate *delegate);
 
     QMap<SceneDelegate *, uint32_t> m_frames;
     QMap<SceneDelegate *, uint32_t> m_fps_time;
     QMap<SceneDelegate *, uint32_t> m_fps;
+
+private:
+    void createDndIconItem();
+    void destroyDndIconItem();
+
+    std::chrono::milliseconds m_expectedPresentTimestamp = std::chrono::milliseconds::zero();
+    // how many times finalPaintScreen() has been called
+    int m_paintScreenCount = 0;
+    PaintContext m_paintContext;
+    std::unique_ptr<Item> m_containerItem;
+    std::unique_ptr<Item> m_overlayItem;
+    std::unique_ptr<DragAndDropIconItem> m_dndIcon;
+    bool m_painting = false;
+    // Mirror mode: secondary outputs show a scaled, letterboxed copy of the
+    // listed windows of the primary screen.
+    void paintMirrorModeMirrors(const RenderTarget &renderTarget, const RenderViewport &viewport);
+    std::unique_ptr<ImageItem> m_mirrorBackground;
+    std::unique_ptr<ImageItem> m_mirrorCursor;
 };
 
 } // namespace

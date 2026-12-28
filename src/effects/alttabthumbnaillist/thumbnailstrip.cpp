@@ -8,6 +8,9 @@
 #include "scene/windowitem.h"
 #include "workspace.h"
 
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
+
 #include <kwinglutils.h>
 
 #include <QHash>
@@ -566,13 +569,12 @@ void ThumbnailStrip::Item::capture()
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
     ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-    const qreal targetScale = renderer->renderTargetScale();
-    WindowPaintData paintData(captureProjection(geometry, targetScale));
+    const qreal targetScale = effects->renderTargetScale();
+    RenderTarget renderTarget(fbo.get());
+    RenderViewport viewport(geometry, targetScale, renderTarget);
+    WindowPaintData paintData(viewport.projectionMatrix());
     WindowItem *windowItem = static_cast<EffectWindowImpl *>(window.data())->windowItem();
-    // renderItem() 会覆盖根 Item 的 transform；缩略图捕获不得污染常态场景状态。
-    const QMatrix4x4 originalTransform = windowItem->transform();
-    renderer->renderItem(windowItem, Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), paintData);
-    windowItem->setTransform(originalTransform);
+    renderer->renderItem(renderTarget, viewport, windowItem, Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), paintData);
     GLFramebuffer::popFramebuffer();
     dirty = false;
 }

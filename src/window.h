@@ -64,6 +64,7 @@ class Shadow;
 class SurfaceItem;
 class VirtualDesktop;
 class WindowItem;
+class Item;
 class DecorationStyle;
 
 /**
@@ -1758,7 +1759,7 @@ protected:
     void getWmOpaqueRegion();
     void discardShapeRegion();
 
-    virtual std::unique_ptr<WindowItem> createItem(Scene *scene) = 0;
+    virtual std::unique_ptr<WindowItem> createItem(Item *parentItem) = 0;
 
     void getResourceClass();
     void setResourceClass(const QString &name, const QString &className = QString());

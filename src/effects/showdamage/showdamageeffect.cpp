@@ -57,26 +57,14 @@ void ShowDamageEffect::paintWindow(EffectWindow *w, int mask, QRegion region, Wi
 
 static QRegion mapDamageToGlobal(SurfaceItem *surfaceItem, const QRegion &bufferDamage)
 {
-    // SurfaceItem::damage() is expressed in buffer coordinates, while the item position is
-    // in surface (device independent) coordinates and Item::mapToGlobal() only adds the root
-    // position, so the surface-to-buffer matrix has to be undone first.
-    const QMatrix4x4 surfaceToBuffer = surfaceItem->surfaceToBufferMatrix();
-    const bool identity = surfaceToBuffer.isIdentity();
-    bool invertible = true;
-    const QMatrix4x4 inverse = identity ? QMatrix4x4() : surfaceToBuffer.inverted(&invertible);
-    if (!identity && !invertible) {
+    // SurfaceItem::damage() is expressed in buffer coordinates. Map it back to the
+    // surface's local coordinate space first, then through the item tree to scene
+    // coordinates.
+    const QRegion local = surfaceItem->mapFromBuffer(bufferDamage);
+    if (local.isEmpty()) {
         return QRegion();
     }
-
-    QRegion region;
-    for (const QRect &rect : bufferDamage) {
-        QRectF local(rect);
-        if (!identity) {
-            local = inverse.mapRect(local);
-        }
-        region += surfaceItem->mapToGlobal(local).toAlignedRect();
-    }
-    return region;
+    return surfaceItem->mapToScene(local);
 }
 
 void ShowDamageEffect::collectWindowDamage(EffectWindow *w, const QRegion &paintRegion)
@@ -122,12 +110,12 @@ void ShowDamageEffect::collectWindowDamage(EffectWindow *w, const QRegion &paint
     // The renderer's damage covers the whole frame including the client hole, so mask it with
     // the decoration's border rects to only paint the parts that really are the decoration.
     QRegion decoShape;
-    const QVector<QRectF> shape = decorationItem->shape();
+    const QList<QRectF> shape = decorationItem->shape();
     for (const QRectF &quad : shape) {
         decoShape += quad.toAlignedRect();
     }
     const QRegion decoRegion = decoShape.isEmpty() ? decoDamage : (decoDamage & decoShape);
-    const QRegion region = decorationItem->mapToGlobal(decoRegion) & paintRegion;
+    const QRegion region = decorationItem->mapToScene(decoRegion) & paintRegion;
     if (!region.isEmpty()) {
         m_decoRecords[w] |= region;
     }

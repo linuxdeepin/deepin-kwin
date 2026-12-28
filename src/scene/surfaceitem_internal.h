@@ -15,6 +15,7 @@ namespace KWin
 
 class Deleted;
 class InternalWindow;
+class Window;
 
 /**
  * The SurfaceItemInternal class represents an internal surface in the scene.
@@ -24,14 +25,14 @@ class KWIN_EXPORT SurfaceItemInternal : public SurfaceItem
     Q_OBJECT
 
 public:
-    explicit SurfaceItemInternal(InternalWindow *window, Scene *scene, Item *parent = nullptr);
+    explicit SurfaceItemInternal(InternalWindow *window, Item *parent = nullptr);
 
     Window *window() const;
 
-    QVector<QRectF> shape() const override;
+    QList<QRectF> shape() const override;
 
 private Q_SLOTS:
-    void handleBufferGeometryChanged(Window *window, const QRectF &old);
+    void handleBufferGeometryChanged(Window *window, const QRectF &oldGeometry);
     void handleWindowClosed(Window *original, Deleted *deleted);
 
 protected:
@@ -39,6 +40,7 @@ protected:
 
 private:
     Window *m_window;
+    qreal m_bufferScale = 1.0;
 };
 
 class KWIN_EXPORT SurfacePixmapInternal final : public SurfacePixmap

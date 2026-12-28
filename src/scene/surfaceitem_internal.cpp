@@ -9,14 +9,15 @@
 #include "core/renderbackend.h"
 #include "deleted.h"
 #include "internalwindow.h"
+#include "window.h"
 
 #include <QOpenGLFramebufferObject>
 
 namespace KWin
 {
 
-SurfaceItemInternal::SurfaceItemInternal(InternalWindow *window, Scene *scene, Item *parent)
-    : SurfaceItem(scene, parent)
+SurfaceItemInternal::SurfaceItemInternal(InternalWindow *window, Item *parent)
+    : SurfaceItem(parent)
     , m_window(window)
 {
     connect(window, &Window::bufferGeometryChanged,
@@ -24,20 +25,20 @@ SurfaceItemInternal::SurfaceItemInternal(InternalWindow *window, Scene *scene, I
     connect(window, &Window::windowClosed,
             this, &SurfaceItemInternal::handleWindowClosed);
 
-    setSize(window->bufferGeometry().size());
-
-    // The device pixel ratio of the internal window is static.
-    QMatrix4x4 surfaceToBufferMatrix;
-    surfaceToBufferMatrix.scale(window->bufferScale());
-    setSurfaceToBufferMatrix(surfaceToBufferMatrix);
+    setDestinationSize(window->bufferGeometry().size());
+    setBufferSourceBox(QRectF(QPointF(0, 0), window->bufferGeometry().size() * window->bufferScale()));
+    setBufferSize((window->bufferGeometry().size() * window->bufferScale()).toSize());
+    m_bufferScale = window->bufferScale();
 }
+
+
 
 Window *SurfaceItemInternal::window() const
 {
     return m_window;
 }
 
-QVector<QRectF> SurfaceItemInternal::shape() const
+QList<QRectF> SurfaceItemInternal::shape() const
 {
     return {rect()};
 }
@@ -47,16 +48,23 @@ std::unique_ptr<SurfacePixmap> SurfaceItemInternal::createPixmap()
     return std::make_unique<SurfacePixmapInternal>(this);
 }
 
-void SurfaceItemInternal::handleBufferGeometryChanged(Window *window, const QRectF &old)
+void SurfaceItemInternal::handleBufferGeometryChanged(Window *window, const QRectF &oldGeometry)
 {
-    if (window->bufferGeometry().size() != old.size()) {
+    if (window->bufferGeometry().size() != oldGeometry.size()) {
         discardPixmap();
     }
-    setSize(window->bufferGeometry().size());
+    setDestinationSize(window->bufferGeometry().size());
+    setBufferSourceBox(QRectF(QPointF(0, 0), window->bufferGeometry().size() * m_bufferScale));
+    setBufferSize((window->bufferGeometry().size() * m_bufferScale).toSize());
 }
 
 void SurfaceItemInternal::handleWindowClosed(Window *original, Deleted *deleted)
 {
+    if (!deleted) {
+        // On shutdown the window is closed without a Deleted stand-in. Keep the current
+        // pointer instead of nulling it; the scene is torn down right after.
+        return;
+    }
     m_window = deleted;
 }
 
@@ -102,3 +110,5 @@ bool SurfacePixmapInternal::isValid() const
 }
 
 } // namespace KWin
+
+#include "moc_surfaceitem_internal.cpp"

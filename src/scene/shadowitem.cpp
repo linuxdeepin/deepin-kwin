@@ -5,16 +5,29 @@
 */
 
 #include "scene/shadowitem.h"
+#include "composite.h"
 #include "deleted.h"
+#include "scene/workspacescene.h"
 #include "shadow.h"
+#include "window.h"
 
 namespace KWin
 {
 
-ShadowItem::ShadowItem(Shadow *shadow, Window *window, Scene *scene, Item *parent)
-    : Item(scene, parent)
+ShadowTextureProvider::ShadowTextureProvider(Shadow *shadow)
+    : m_shadow(shadow)
+{
+}
+
+ShadowTextureProvider::~ShadowTextureProvider()
+{
+}
+
+ShadowItem::ShadowItem(Shadow *shadow, Window *window, Item *parent)
+    : Item(parent)
     , m_window(window)
     , m_shadow(shadow)
+    , m_textureProvider(Compositor::self()->scene()->createShadowTextureProvider(shadow))
 {
     connect(window, &Window::windowClosed, this, &ShadowItem::handleWindowClosed);
 
@@ -35,6 +48,11 @@ Shadow *ShadowItem::shadow() const
     return m_shadow;
 }
 
+ShadowTextureProvider *ShadowItem::textureProvider() const
+{
+    return m_textureProvider.get();
+}
+
 void ShadowItem::updateGeometry()
 {
     const QRectF rect = m_shadow->rect() + m_shadow->offset();
@@ -44,15 +62,22 @@ void ShadowItem::updateGeometry()
     discardQuads();
 }
 
+void ShadowItem::handleWindowClosed(Window *original, Deleted *deleted)
+{
+    if (!deleted) {
+        // On shutdown the window is closed without a Deleted stand-in. Keep the current
+        // pointer instead of nulling it; the scene is torn down right after.
+        return;
+    }
+    Q_UNUSED(original)
+    m_window = deleted;
+}
+
 void ShadowItem::handleTextureChanged()
 {
     scheduleRepaint(rect());
     discardQuads();
-}
-
-void ShadowItem::handleWindowClosed(Window *original, Deleted *deleted)
-{
-    m_window = deleted;
+    m_textureDirty = true;
 }
 
 static inline void distributeHorizontally(QRectF &leftRect, QRectF &rightRect)
@@ -287,4 +312,14 @@ WindowQuadList ShadowItem::buildQuads() const
     return quads;
 }
 
+void ShadowItem::preprocess()
+{
+    if (m_textureDirty) {
+        m_textureDirty = false;
+        m_textureProvider->update();
+    }
+}
+
 } // namespace KWin
+
+#include "moc_shadowitem.cpp"

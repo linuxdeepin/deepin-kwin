@@ -7,20 +7,21 @@
 #include "scene/surfaceitem_x11.h"
 #include "composite.h"
 #include "core/renderbackend.h"
-#include "deleted.h"
 #include "x11syncmanager.h"
+#include "deleted.h"
+#include "x11window.h"
 
 namespace KWin
 {
 
-SurfaceItemX11::SurfaceItemX11(Window *window, Scene *scene, Item *parent)
-    : SurfaceItem(scene, parent)
+SurfaceItemX11::SurfaceItemX11(Window *window, Item *parent)
+    : SurfaceItem(parent)
     , m_window(window)
 {
     connect(window, &Window::bufferGeometryChanged,
             this, &SurfaceItemX11::handleBufferGeometryChanged);
     connect(window, &Window::geometryShapeChanged,
-            this, &SurfaceItemX11::handleGeometryShapeChanged);
+            this, [this](Window *, const QRectF &) { handleShapeChanged(); });
     connect(window, &Window::windowClosed,
             this, &SurfaceItemX11::handleWindowClosed);
 
@@ -36,7 +37,9 @@ SurfaceItemX11::SurfaceItemX11(Window *window, Scene *scene, Item *parent)
         m_isDamaged = true;
     }
 
-    setSize(window->bufferGeometry().size());
+    setDestinationSize(window->bufferGeometry().size());
+    setBufferSourceBox(QRectF(QPointF(0, 0), window->bufferGeometry().size()));
+    setBufferSize(window->bufferGeometry().size().toSize());
 }
 
 SurfaceItemX11::~SurfaceItemX11()
@@ -47,11 +50,6 @@ SurfaceItemX11::~SurfaceItemX11()
 Window *SurfaceItemX11::window() const
 {
     return m_window;
-}
-
-void SurfaceItemX11::handleWindowClosed(Window *original, Deleted *deleted)
-{
-    m_window = deleted;
 }
 
 void SurfaceItemX11::preprocess()
@@ -113,7 +111,7 @@ void SurfaceItemX11::waitForDamage()
     if (rectCount > 1 && rectCount < 16) {
         xcb_rectangle_t *rects = xcb_xfixes_fetch_region_rectangles(reply);
 
-        QVector<QRect> qtRects;
+        QList<QRect> qtRects;
         qtRects.reserve(rectCount);
 
         for (int i = 0; i < rectCount; ++i) {
@@ -145,36 +143,45 @@ void SurfaceItemX11::destroyDamage()
     }
 }
 
-void SurfaceItemX11::handleBufferGeometryChanged(Window *window, const QRectF &old)
+void SurfaceItemX11::handleBufferGeometryChanged(Window *window, const QRectF &oldGeometry)
 {
-    if (window->bufferGeometry().size() != old.size()) {
-        discardPixmap();
-    }
-    setSize(window->bufferGeometry().size());
+    setDestinationSize(m_window->bufferGeometry().size());
+    setBufferSourceBox(QRectF(QPointF(0, 0), m_window->bufferGeometry().size()));
+    setBufferSize(m_window->bufferGeometry().size().toSize());
 }
 
-void SurfaceItemX11::handleGeometryShapeChanged()
+void SurfaceItemX11::handleShapeChanged()
 {
     scheduleRepaint(boundingRect());
     discardQuads();
 }
 
-QVector<QRectF> SurfaceItemX11::shape() const
+void SurfaceItemX11::handleWindowClosed(Window *original, Deleted *deleted)
+{
+    if (!deleted) {
+        // On shutdown the window is closed without a Deleted stand-in. Keep the current
+        // pointer instead of nulling it; the scene is torn down right after.
+        return;
+    }
+    m_window = deleted;
+}
+
+QList<QRectF> SurfaceItemX11::shape() const
 {
     const QRectF clipRect = m_window->clientGeometry().translated(-m_window->bufferGeometry().topLeft());
-    QVector<QRectF> shape = m_window->shapeRegion();
+    QList<QRectF> shapeRegion;
     // bounded to clipRect
-    for (QRectF &shapePart : shape) {
-        shapePart = shapePart.intersected(clipRect);
+    for (const QRectF &shapePart : m_window->shapeRegion()) {
+        shapeRegion += shapePart.intersected(clipRect);
     }
-    return shape;
+    return shapeRegion;
 }
 
 QRegion SurfaceItemX11::opaque() const
 {
     QRegion shapeRegion;
     for (const QRectF &shapePart : shape()) {
-        shapeRegion |= shapePart.toRect();
+        shapeRegion += shapePart.toRect();
     }
     if (!m_window->hasAlpha()) {
         return shapeRegion;
@@ -263,3 +270,5 @@ void SurfacePixmapX11::create()
 }
 
 } // namespace KWin
+
+#include "moc_surfaceitem_x11.cpp"

@@ -27,7 +27,7 @@ class KWIN_EXPORT BackgroundEffectItem : public Item
     Q_OBJECT
 
 public:
-    explicit BackgroundEffectItem(Scene *scene, Item *parent = nullptr);
+    explicit BackgroundEffectItem(Item *parent = nullptr);
     ~BackgroundEffectItem() override;
 
     void setRegion(const QRegion &region);

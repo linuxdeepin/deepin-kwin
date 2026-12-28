@@ -8,11 +8,12 @@
 */
 #pragma once
 
-#include "qpainterbackend.h"
+#include "platformsupport/scenes/qpainter/qpainterbackend.h"
 
-#include "scene/decorationitem.h"
-#include "scene/workspacescene.h"
 #include "shadow.h"
+#include "scene/decorationitem.h"
+#include "scene/shadowitem.h"
+#include "scene/workspacescene.h"
 
 namespace KWin
 {
@@ -25,8 +26,9 @@ public:
     explicit WorkspaceSceneQPainter(QPainterBackend *backend);
     ~WorkspaceSceneQPainter() override;
 
+    std::unique_ptr<DecorationRenderer> createDecorationRenderer(Decoration::DecoratedClientImpl *impl) override;
+    std::unique_ptr<ShadowTextureProvider> createShadowTextureProvider(Shadow *shadow) override;
     std::unique_ptr<Shadow> createShadow(Window *window) override;
-    DecorationRenderer *createDecorationRenderer(Decoration::DecoratedClientImpl *impl) override;
 
     bool animationsSupported() const override
     {
@@ -45,12 +47,20 @@ private:
 class SceneQPainterShadow : public Shadow
 {
 public:
-    SceneQPainterShadow(Window *window);
+    explicit SceneQPainterShadow(Window *window);
     ~SceneQPainterShadow() override;
 
 protected:
     bool prepareBackend() override;
     void resetTexture() override;
+};
+
+class QPainterShadowTextureProvider : public ShadowTextureProvider
+{
+public:
+    explicit QPainterShadowTextureProvider(Shadow *shadow);
+
+    void update() override;
 };
 
 class SceneQPainterDecorationRenderer : public DecorationRenderer

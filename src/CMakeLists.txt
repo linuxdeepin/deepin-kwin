@@ -147,6 +147,9 @@ target_sources(kwin PRIVATE
     rootinfo_filter.cpp
     rulebooksettings.cpp
     rules.cpp
+    scene/rootitem.cpp
+    scene/cursordelegate_opengl.cpp
+    scene/cursordelegate_qpainter.cpp
     scene/cursoritem.cpp
     scene/cursorscene.cpp
     scene/backgroundeffectitem.cpp
@@ -495,6 +498,7 @@ install(
         ${KDE_INSTALL_DBUSINTERFACEDIR}
 )
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kwin_export.h DESTINATION ${KDE_INSTALL_INCLUDEDIR} COMPONENT Devel)
+
 
 # Install the KWin/Script service type
 if (KF_MAJOR_VERSION EQUAL "5")

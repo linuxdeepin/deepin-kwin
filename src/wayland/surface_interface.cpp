@@ -1101,6 +1101,14 @@ QSize SurfaceInterface::bufferSize() const
     return d->bufferSize;
 }
 
+QRectF SurfaceInterface::bufferSourceBox() const
+{
+    if (d->current.viewport.sourceGeometry.isValid()) {
+        return d->current.viewport.sourceGeometry;
+    }
+    return QRectF(QPointF(0, 0), QSizeF(bufferSize()));
+}
+
 qreal SurfaceInterface::scaleOverride() const
 {
     return d->scaleOverride;

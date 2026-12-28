@@ -5,6 +5,8 @@
 
 #include "effects.h"
 #include "scene/itemrenderer.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "scene/shadowitem.h"
 #include "scene/windowitem.h"
 #include "window.h"
@@ -82,15 +84,17 @@ std::unique_ptr<GLTexture> captureItemTexture(ItemRenderer *renderer, qreal targ
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    WindowPaintData paintData(captureProjection(geometry, targetScale));
+    RenderTarget renderTarget(&framebuffer);
+    RenderViewport viewport(geometry, targetScale, renderTarget);
+    WindowPaintData paintData(viewport.projectionMatrix());
     // renderItem() 将传入项视为坐标树根节点；捕获子项时需补回其祖先的场景位移。
-    const QPointF parentPosition = item->rootPosition() - item->position();
+    QPointF parentPosition;
+    for (Item *parent = item->parentItem(); parent; parent = parent->parentItem()) {
+        parentPosition += parent->position();
+    }
     paintData.setXTranslation(parentPosition.x());
     paintData.setYTranslation(parentPosition.y());
-    // renderItem() 会覆盖根 Item 的 transform；快照捕获不得污染常态场景状态。
-    const QMatrix4x4 originalTransform = item->transform();
-    renderer->renderItem(item, Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), paintData);
-    item->setTransform(originalTransform);
+    renderer->renderItem(renderTarget, viewport, item, Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), paintData);
 
     return texture;
 }
@@ -602,11 +606,11 @@ void PreviewAnimator::ClosingSnapshot::capture(EffectWindow *target)
     }
 
     ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-    const qreal targetScale = renderer->renderTargetScale();
+    const qreal targetScale = effects->renderTargetScale();
 
     WindowItem *windowItem = static_cast<EffectWindowImpl *>(target)->windowItem();
     ShadowItem *shadowItem = windowItem->shadowItem();
-    const QRectF shadowGeometry = shadowItem ? shadowItem->mapToGlobal(shadowItem->boundingRect()) : QRectF();
+    const QRectF shadowGeometry = shadowItem ? shadowItem->mapToScene(shadowItem->boundingRect()) : QRectF();
 
     if (shaderFailed || !effects->makeOpenGLContextCurrent()) {
         return;
@@ -660,8 +664,8 @@ void PreviewAnimator::ClosingSnapshot::captureActiveShadowIfReady()
     const QPoint moved = window->frameGeometry().toAlignedRect().topLeft() - frameGeometry.topLeft();
     const QRectF inactive = shadowGeometry;
     // 两态边距可能不同。在同一窗口坐标系混合，避免把新阴影拉伸到旧边界。
-    const QRectF bounds = inactive.united(shadow->mapToGlobal(shadow->boundingRect()).translated(-moved));
-    activeShadowTexture = captureItemTexture(renderer, renderer->renderTargetScale(), shadow, bounds.translated(moved));
+    const QRectF bounds = inactive.united(shadow->mapToScene(shadow->boundingRect()).translated(-moved));
+    activeShadowTexture = captureItemTexture(renderer, effects->renderTargetScale(), shadow, bounds.translated(moved));
     if (activeShadowTexture) {
         inactiveShadowUV = QVector4D(bounds.width() / inactive.width(), bounds.height() / inactive.height(),
                                      (bounds.x() - inactive.x()) / inactive.width(), (bounds.y() - inactive.y()) / inactive.height());

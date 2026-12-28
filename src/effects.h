@@ -12,8 +12,11 @@
 
 #include "kwineffectsex.h"
 
+#include "core/output.h"
 #include "kwinoffscreenquickview.h"
+#include "main.h"
 #include "scene/workspacescene.h"
+#include "window.h"
 
 #include <QFont>
 #include <QHash>
@@ -43,6 +46,9 @@ class WindowPropertyNotifyX11Filter;
 class TabletEvent;
 class TabletPadId;
 class TabletToolId;
+class Output;
+class RenderTarget;
+class RenderViewport;
 
 class KWIN_EXPORT EffectsHandlerImpl : public EffectsHandlerEx
 {
@@ -59,6 +65,17 @@ public:
     void postPaintScreen() override;
     void prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::chrono::milliseconds presentTime) override;
     void paintWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
+    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen) override;
+    const RenderTarget *paintRenderTarget() const
+    {
+        return m_paintRenderTarget;
+    }
+    const RenderViewport *paintViewport() const
+    {
+        return m_paintViewport;
+    }
+    void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
+    void drawWindowOfScreenPass(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
     void postPaintWindow(EffectWindow *w) override;
 
     Effect *provides(Effect::Feature ef);
@@ -276,6 +293,7 @@ public:
     bool isCursorHidden() const override;
     QRect renderTargetRect() const override;
     qreal renderTargetScale() const override;
+    QMatrix4x4 renderTargetProjectionMatrix() const;
     void enableEffect(const QString& name, bool enable);
 
     KWin::EffectWindow *inputPanel() const override;
@@ -389,6 +407,17 @@ private:
     EffectsIterator m_currentDrawWindowIterator;
     EffectsIterator m_currentPaintWindowIterator;
     EffectsIterator m_currentPaintScreenIterator;
+    const RenderTarget *m_paintRenderTarget = nullptr;
+    // The viewport only lives during the paint pass, so keep a snapshot of it for the rest of the
+    // pass; effects that query the render target geometry after painting finished (e.g. the
+    // screenshot effect, which runs on captureFrameReady) fall back to the current painting output
+    // in renderTargetRect()/renderTargetScale().
+    QRect m_renderTargetRect;
+    qreal m_renderTargetScale = 1.0;
+    QMatrix4x4 m_renderTargetProjectionMatrix;
+    bool m_renderTargetSet = false;
+    const RenderViewport *m_paintViewport = nullptr;
+    Output *m_paintOutput = nullptr;
     typedef QHash<QByteArray, QList<Effect *>> PropertyEffectMap;
     PropertyEffectMap m_propertiesForEffects;
     QHash<QByteArray, qulonglong> m_managedProperties;

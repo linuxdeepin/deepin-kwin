@@ -451,7 +451,7 @@ void BlurEffect::updateBackgroundEffectItem(EffectWindow *w, const QRegion &regi
         if (!data.effectItem) {
             auto *windowItem = static_cast<EffectWindowImpl *>(w)->windowItem();
             if (windowItem) {
-                data.effectItem = std::make_unique<BackgroundEffectItem>(windowItem->scene(), windowItem);
+                data.effectItem = std::make_unique<BackgroundEffectItem>(windowItem);
             }
         }
         if (data.effectItem) {

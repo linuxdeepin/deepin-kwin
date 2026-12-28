@@ -4,10 +4,12 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
-#include "cursordelegate_qpainter.h"
+#include "scene/cursordelegate_qpainter.h"
 #include "composite.h"
+#include "core/output.h"
 #include "core/renderlayer.h"
 #include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "cursor.h"
 #include "scene/cursorscene.h"
 
@@ -16,29 +18,33 @@
 namespace KWin
 {
 
-void CursorDelegateQPainter::paint(RenderTarget *renderTarget, const QRegion &region)
+CursorDelegateQPainter::CursorDelegateQPainter(Output *output)
+    : m_output(output)
 {
-    if (!region.intersects(layer()->mapToGlobal(layer()->rect()))) {
+}
+
+void CursorDelegateQPainter::paint(const RenderTarget &renderTarget, const QRegion &region)
+{
+    if (!region.intersects(QRegion(layer()->mapToGlobal(layer()->rect())))) {
         return;
     }
 
-    QImage *buffer = std::get<QImage *>(renderTarget->nativeHandle());
+    QImage *buffer = renderTarget.image();
     if (Q_UNLIKELY(!buffer)) {
         return;
     }
 
-    const QSize bufferSize = Cursors::self()->currentCursor()->rect().size() * renderTarget->devicePixelRatio();
+    const QSize bufferSize = Cursors::self()->currentCursor()->rect().size() * m_output->scale();
     if (m_buffer.size() != bufferSize) {
         m_buffer = QImage(bufferSize, QImage::Format_ARGB32_Premultiplied);
     }
 
     RenderTarget offscreenRenderTarget(&m_buffer);
-    offscreenRenderTarget.setDevicePixelRatio(renderTarget->devicePixelRatio());
 
     RenderLayer renderLayer(layer()->loop());
-    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene()));
+    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene(), m_output));
     renderLayer.delegate()->prePaint();
-    renderLayer.delegate()->paint(&offscreenRenderTarget, infiniteRegion());
+    renderLayer.delegate()->paint(offscreenRenderTarget, infiniteRegion());
     renderLayer.delegate()->postPaint();
 
     QPainter painter(buffer);

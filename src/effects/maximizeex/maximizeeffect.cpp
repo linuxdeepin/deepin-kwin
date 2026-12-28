@@ -10,6 +10,8 @@
 #include "../utils/common.h"
 
 #include "effects.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "scene/itemrenderer.h"
 #include "scene/windowitem.h"
 
@@ -228,15 +230,13 @@ void MaximizeEffect::slotWindowMaximizedStateAboutToChange(EffectWindow *window,
         glClear(GL_COLOR_BUFFER_BIT);
 
         ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-        const qreal scale = renderer->renderTargetScale();
-        QMatrix4x4 projectionMatrix;
+        const qreal scale = effects->renderTargetScale();
         const QRectF geometry = w->frameGeometry();
-        projectionMatrix.ortho(geometry.x() * scale, (geometry.x() + geometry.width()) * scale,
-                               geometry.y() * scale, (geometry.y() + geometry.height()) * scale, -1, 1);
-        WindowPaintData data;
-        data.setProjectionMatrix(projectionMatrix);
+        RenderTarget renderTarget(fbo.get());
+        RenderViewport viewport(geometry, scale, renderTarget);
+        WindowPaintData data(viewport.projectionMatrix());
         const int mask = Scene::PAINT_WINDOW_TRANSFORMED;
-        renderer->renderItem(w->windowItem(), mask, infiniteRegion(), data);
+        renderer->renderItem(renderTarget, viewport, w->windowItem(), mask, infiniteRegion(), data);
 
         GLFramebuffer::popFramebuffer();
     } else {

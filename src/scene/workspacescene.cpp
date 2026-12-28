@@ -54,36 +54,40 @@
 
 #include "scene/workspacescene.h"
 #include "composite.h"
+#include "effects.h"
 #include "core/output.h"
 #include "core/renderbackend.h"
 #include "core/renderlayer.h"
 #include "core/renderloop.h"
-#include "deleted.h"
-#include "effects.h"
+#include "core/renderviewport.h"
+#include "kwineffects.h"
 #include "internalwindow.h"
-#include "main.h"
-#include "mirrormodecursor.h"
+#include "scene/decorationitem.h"
 #include "scene/dndiconitem.h"
-#include "scene/imageitem.h"
 #include "scene/itemrenderer.h"
-#include "scene/backgroundeffectitem.h"
+#include "scene/imageitem.h"
+#include "scene/rootitem.h"
 #include "scene/shadowitem.h"
 #include "scene/surfaceitem.h"
 #include "scene/windowitem.h"
 #include "shadow.h"
-#include "unmanaged.h"
 #include "wayland/seat_interface.h"
+#include "wayland/subcompositor_interface.h"
 #include "wayland/surface_interface.h"
 #include "wayland_server.h"
 #include "waylandwindow.h"
+#include "window.h"
 #include "workspace.h"
+#if KWIN_BUILD_X11
 #include "x11window.h"
+#endif
 
 #include <QtMath>
 #include <QDBusConnection>
 #include <QDBusMessage>
-
+#include <ranges>
 #include <sys/time.h>
+#include "mirrormodecursor.h"
 
 namespace KWin
 {
@@ -94,23 +98,9 @@ namespace KWin
 
 WorkspaceScene::WorkspaceScene(std::unique_ptr<ItemRenderer> renderer)
     : Scene(std::move(renderer))
+    , m_containerItem(std::make_unique<RootItem>(this))
+    , m_overlayItem(std::make_unique<RootItem>(this))
 {
-}
-
-WorkspaceScene::~WorkspaceScene()
-{
-}
-
-void WorkspaceScene::initialize()
-{
-    connect(workspace(), &Workspace::stackingOrderChanged, this, &WorkspaceScene::addRepaintFull);
-    // The expected presentation time is tracked per screen, so drop the entry together with the
-    // output. Otherwise the map keeps growing on hotplug, and a recycled Output pointer would
-    // inherit a stale timestamp.
-    connect(workspace(), &Workspace::outputRemoved, this, [this](Output *output) {
-        m_screenPresentTimestamps.remove(output);
-    });
-
     setGeometry(workspace()->geometry());
     connect(workspace(), &Workspace::geometryChanged, this, [this]() {
         setGeometry(workspace()->geometry());
@@ -120,6 +110,18 @@ void WorkspaceScene::initialize()
         connect(waylandServer()->seat(), &KWaylandServer::SeatInterface::dragStarted, this, &WorkspaceScene::createDndIconItem);
         connect(waylandServer()->seat(), &KWaylandServer::SeatInterface::dragEnded, this, &WorkspaceScene::destroyDndIconItem);
     }
+
+    connect(m_containerItem.get(), &Item::childAdded, this, [this](Item *item) {
+        connect(item, &Item::destroyed, this, [this]() {
+            if (m_painting) {
+                qFatal("Destroyed an item while painting");
+            }
+        });
+    });
+}
+
+WorkspaceScene::~WorkspaceScene()
+{
 }
 
 void WorkspaceScene::createDndIconItem()
@@ -128,23 +130,79 @@ void WorkspaceScene::createDndIconItem()
     if (!dragIcon) {
         return;
     }
-    m_dndIcon = std::make_unique<DragAndDropIconItem>(dragIcon, this);
+    m_dndIcon = std::make_unique<DragAndDropIconItem>(dragIcon, m_overlayItem.get());
     if (waylandServer()->seat()->isDragPointer()) {
-        m_dndIcon->setPosition(waylandServer()->seat()->pointerPos());
-        connect(waylandServer()->seat(), &KWaylandServer::SeatInterface::pointerPosChanged, m_dndIcon.get(), [this]() {
-            m_dndIcon->setPosition(waylandServer()->seat()->pointerPos());
-        });
+        auto updatePosition = [this]() {
+            const auto pointerPos = waylandServer()->seat()->pointerPos();
+            m_dndIcon->setPosition(pointerPos);
+            m_dndIcon->setOutput(workspace()->outputAt(pointerPos));
+        };
+
+        updatePosition();
+        connect(waylandServer()->seat(), &KWaylandServer::SeatInterface::pointerPosChanged, m_dndIcon.get(), updatePosition);
     } else if (waylandServer()->seat()->isDragTouch()) {
-        m_dndIcon->setPosition(waylandServer()->seat()->firstTouchPointPosition());
-        connect(waylandServer()->seat(), &KWaylandServer::SeatInterface::touchMoved, m_dndIcon.get(), [this]() {
-            m_dndIcon->setPosition(waylandServer()->seat()->firstTouchPointPosition());
-        });
+        auto updatePosition = [this]() {
+            const auto touchPos = waylandServer()->seat()->firstTouchPointPosition();
+            m_dndIcon->setPosition(touchPos);
+            m_dndIcon->setOutput(workspace()->outputAt(touchPos));
+        };
+
+        updatePosition();
+        connect(waylandServer()->seat(), &KWaylandServer::SeatInterface::touchMoved, m_dndIcon.get(), updatePosition);
     }
 }
 
 void WorkspaceScene::destroyDndIconItem()
 {
     m_dndIcon.reset();
+}
+
+Item *WorkspaceScene::containerItem() const
+{
+    return m_containerItem.get();
+}
+
+Item *WorkspaceScene::overlayItem() const
+{
+    return m_overlayItem.get();
+}
+
+void WorkspaceScene::frameCallbacks(Output *output)
+{
+    if (!waylandServer() || !output) {
+        return;
+    }
+    const quint32 msec = quint32(std::chrono::duration_cast<std::chrono::milliseconds>(output->renderLoop()->lastPresentationTimestamp()).count());
+
+    // SurfaceInterface::frameRendered() already forwards to the sub-surfaces, recursing here
+    // would deliver the callback 2^depth times.
+    const auto sendTo = [msec](KWaylandServer::SurfaceInterface *surface) {
+        surface->frameRendered(msec);
+    };
+
+    const QList<Item *> items = m_containerItem->sortedChildItems();
+    for (Item *item : items) {
+        if (!item->isVisible()) {
+            continue;
+        }
+        auto *windowItem = dynamic_cast<WindowItem *>(item);
+        if (!windowItem) {
+            continue;
+        }
+        Window *window = windowItem->window();
+        if (!window || !window->isOnOutput(output)) {
+            continue;
+        }
+        if (KWaylandServer::SurfaceInterface *surface = window->surface()) {
+            sendTo(surface);
+        }
+    }
+
+    if (m_dndIcon) {
+        if (KWaylandServer::SurfaceInterface *surface = m_dndIcon->surface()) {
+            sendTo(surface);
+        }
+    }
 }
 
 QRegion WorkspaceScene::damage() const
@@ -154,12 +212,18 @@ QRegion WorkspaceScene::damage() const
 
 static SurfaceItem *findTopMostSurface(SurfaceItem *item)
 {
-    const QList<Item *> children = item->childItems();
-    if (children.isEmpty()) {
-        return item;
-    } else {
-        return findTopMostSurface(static_cast<SurfaceItem *>(children.constLast()));
+    if (!item->isVisible()) {
+        return nullptr;
     }
+    const QList<Item *> children = item->sortedChildItems();
+    for (const auto &child : children | std::views::reverse) {
+        if (child->z() >= 0) {
+            if (auto item = findTopMostSurface(static_cast<SurfaceItem *>(child))) {
+                return item;
+            }
+        }
+    }
+    return item;
 }
 
 SurfaceItem *WorkspaceScene::scanoutCandidate() const
@@ -172,7 +236,7 @@ SurfaceItem *WorkspaceScene::scanoutCandidate() const
         for (int i = stacking_order.count() - 1; i >= 0; i--) {
             WindowItem *windowItem = stacking_order[i];
             Window *window = windowItem->window();
-            if (window->isOnOutput(painted_screen) && window->opacity() > 0) {
+            if (window->isOnOutput(painted_screen) && window->opacity() > 0 && windowItem->isVisible()) {
                 if (!window->isClient() || !window->isFullScreen() || window->opacity() != 1.0) {
                     break;
                 }
@@ -180,6 +244,9 @@ SurfaceItem *WorkspaceScene::scanoutCandidate() const
                     break;
                 }
                 SurfaceItem *topMost = findTopMostSurface(windowItem->surfaceItem());
+                if (!topMost) {
+                    break;
+                }
                 // the subsurface has to be able to cover the whole window
                 if (topMost->position() != QPoint(0, 0)) {
                     break;
@@ -196,21 +263,19 @@ SurfaceItem *WorkspaceScene::scanoutCandidate() const
     return candidate;
 }
 
-void WorkspaceScene::prePaint(SceneDelegate *delegate)
+QRegion WorkspaceScene::prePaint(SceneDelegate *delegate)
 {
     printFPS(delegate);
+    m_painting = true;
     createStackingOrder();
 
     painted_delegate = delegate;
     if (kwinApp()->operationMode() == Application::OperationModeX11) {
         painted_screen = workspace()->outputs().constFirst();
-        m_renderer->setRenderTargetRect(geometry());
-        m_renderer->setRenderTargetScale(1);
     } else {
         painted_screen = painted_delegate->output();
-        m_renderer->setRenderTargetRect(painted_screen->fractionalGeometry());
-        m_renderer->setRenderTargetScale(painted_screen->scale());
     }
+
     if (workspace()) {
         workspace()->setCurrentPaintingScreen(painted_screen);
     }
@@ -219,28 +284,16 @@ void WorkspaceScene::prePaint(SceneDelegate *delegate)
     const std::chrono::milliseconds presentTime =
         std::chrono::duration_cast<std::chrono::milliseconds>(renderLoop->nextPresentationTimestamp());
 
-    std::chrono::milliseconds &screenPresentTime = m_screenPresentTimestamps[painted_screen];
-    if (Q_UNLIKELY(presentTime < screenPresentTime)) {
-        qCDebug(KWIN_CORE,
-                "Provided presentation timestamp is invalid: %lld (current: %lld)",
-                static_cast<long long>(presentTime.count()),
-                static_cast<long long>(screenPresentTime.count()));
-    } else {
-        screenPresentTime = presentTime;
-    }
-    // The effects get a timestamp that is monotonic across all screens, as they share their
-    // animation state between screens and TimeLine::advance() aborts on a smaller value.
     if (presentTime > m_expectedPresentTimestamp) {
         m_expectedPresentTimestamp = presentTime;
     }
 
     // preparation step
-    auto effectsImpl = static_cast<EffectsHandlerImpl *>(effects);
-    effectsImpl->startPaint();
+    static_cast<EffectsHandlerImpl *>(effects)->startPaint();
 
     ScreenPrePaintData prePaintData;
     prePaintData.mask = 0;
-    prePaintData.screen = EffectScreenImpl::get(painted_screen);
+    prePaintData.screen = static_cast<EffectsHandlerImpl *>(effects)->findScreen(painted_screen);
 
     effects->makeOpenGLContextCurrent();
     Q_EMIT preFrameRender();
@@ -255,6 +308,8 @@ void WorkspaceScene::prePaint(SceneDelegate *delegate)
     } else {
         preparePaintSimpleScreen();
     }
+
+    return m_paintContext.damage.translated(-delegate->viewport().topLeft());
 }
 
 static void resetRepaintsHelper(Item *item, SceneDelegate *delegate)
@@ -276,20 +331,6 @@ static void accumulateRepaints(Item *item, SceneDelegate *delegate, QRegion *rep
     for (Item *childItem : childItems) {
         accumulateRepaints(childItem, delegate, repaints);
     }
-
-    // After accumulating repaints from all children, check if any BackgroundEffectItem
-    // child has an expanded region that intersects the accumulated damage. If so, extend
-    // the damage to cover the full expanded sampling area. This breaks the pre-paint /
-    // repaint dependency cycle where partial damage inside the blur region would not
-    // trigger a repaint of the full sampling area.
-    for (Item *childItem : childItems) {
-        if (auto *bgItem = qobject_cast<BackgroundEffectItem *>(childItem)) {
-            const QRegion expandedGlobal = bgItem->mapToGlobal(bgItem->expandedRegion());
-            if (repaints->intersects(expandedGlobal)) {
-                *repaints |= expandedGlobal;
-            }
-        }
-    }
 }
 
 void WorkspaceScene::preparePaintGenericScreen()
@@ -301,7 +342,7 @@ void WorkspaceScene::preparePaintGenericScreen()
         data.mask = m_paintContext.mask;
         data.paint = infiniteRegion(); // no clipping, so doesn't really matter
 
-        effects->prePaintWindow(windowItem->window()->effectWindow(), data, m_expectedPresentTimestamp);
+        effects->prePaintWindow(windowItem->effectWindow(), data, m_expectedPresentTimestamp);
         m_paintContext.phase2Data.append(Phase2Data{
             .item = windowItem,
             .region = infiniteRegion(),
@@ -310,7 +351,8 @@ void WorkspaceScene::preparePaintGenericScreen()
         });
     }
 
-    m_paintContext.damage = m_renderer->renderTargetRect();
+    resetRepaintsHelper(m_overlayItem.get(), painted_delegate);
+    m_paintContext.damage = infiniteRegion();
 }
 
 void WorkspaceScene::preparePaintSimpleScreen()
@@ -325,16 +367,16 @@ void WorkspaceScene::preparePaintSimpleScreen()
         if (window->opacity() == 1.0) {
             const SurfaceItem *surfaceItem = windowItem->surfaceItem();
             if (Q_LIKELY(surfaceItem)) {
-                data.opaque = surfaceItem->mapToGlobal(surfaceItem->opaque());
+                data.opaque = surfaceItem->mapToScene(surfaceItem->opaque());
             }
 
             const DecorationItem *decorationItem = windowItem->decorationItem();
             if (decorationItem) {
-                data.opaque |= decorationItem->mapToGlobal(decorationItem->opaque());
+                data.opaque += decorationItem->mapToScene(decorationItem->opaque());
             }
         }
 
-        effects->prePaintWindow(window->effectWindow(), data, m_expectedPresentTimestamp);
+        effects->prePaintWindow(windowItem->effectWindow(), data, m_expectedPresentTimestamp);
         m_paintContext.phase2Data.append(Phase2Data{
             .item = windowItem,
             .region = data.paint,
@@ -349,93 +391,83 @@ void WorkspaceScene::preparePaintSimpleScreen()
         const auto &paintData = m_paintContext.phase2Data.at(i);
         m_paintContext.damage += paintData.region - opaque;
         if (!(paintData.mask & (PAINT_WINDOW_TRANSLUCENT | PAINT_WINDOW_TRANSFORMED))) {
-                opaque += paintData.opaque;
+            opaque += paintData.opaque;
         }
     }
 
-    if (m_dndIcon) {
-        accumulateRepaints(m_dndIcon.get(), painted_delegate, &m_paintContext.damage);
-    }
+    accumulateRepaints(m_overlayItem.get(), painted_delegate, &m_paintContext.damage);
 }
 
 void WorkspaceScene::postPaint()
 {
+    m_painting = false;
+
     for (WindowItem *w : std::as_const(stacking_order)) {
-        effects->postPaintWindow(w->window()->effectWindow());
+        effects->postPaintWindow(w->effectWindow());
     }
 
     effects->postPaintScreen();
 
-    if (waylandServer()) {
-        const std::chrono::milliseconds frameTime =
-            std::chrono::duration_cast<std::chrono::milliseconds>(painted_screen->renderLoop()->lastPresentationTimestamp());
-
-        for (WindowItem *windowItem : std::as_const(stacking_order)) {
-            Window *window = windowItem->window();
-            if (!window->isOnOutput(painted_screen)) {
-                continue;
-            }
-            if (auto surface = window->surface()) {
-                surface->frameRendered(frameTime.count());
-            }
-        }
-
-        if (m_dndIcon) {
-            m_dndIcon->frameRendered(frameTime.count());
-        }
-    }
-
     clearStackingOrder();
 }
 
-void WorkspaceScene::paint(RenderTarget *renderTarget, const QRegion &region)
+void WorkspaceScene::paint(const RenderTarget &renderTarget, const QRegion &region)
 {
-    m_renderer->beginFrame(renderTarget);
+    Output *output = kwinApp()->operationMode() == Application::OperationMode::OperationModeX11 ? nullptr : painted_screen;
+    RenderViewport viewport(output ? output->fractionalGeometry() : QRectF(workspace()->geometry()), output ? output->scale() : 1, renderTarget);
 
-    ScreenPaintData data(m_renderer->renderTargetProjectionMatrix(), EffectScreenImpl::get(painted_screen));
-    effects->paintScreen(m_paintContext.mask, region, data);
-    paintMirrorModeMirrors();
+    m_renderer->beginFrame(renderTarget, viewport);
+
+    effects->paintScreen(renderTarget, viewport, m_paintContext.mask, region, painted_screen);
+    paintMirrorModeMirrors(renderTarget, viewport);
     m_paintScreenCount = 0;
+
+    if (m_overlayItem) {
+        const QRegion repaint = region & m_overlayItem->mapToScene(m_overlayItem->boundingRect()).toRect();
+        if (!repaint.isEmpty()) {
+            m_renderer->renderItem(renderTarget, viewport, m_overlayItem.get(), PAINT_SCREEN_TRANSFORMED, repaint, WindowPaintData{});
+        }
+    }
+
     if (!effects->captureFrameGeneration()) {
         Q_EMIT frameRendered();
     }
-
     m_renderer->endFrame();
 }
 
 // the function that'll be eventually called by paintScreen() above
-void WorkspaceScene::finalPaintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void WorkspaceScene::finalPaintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
     m_paintScreenCount++;
     if (mask & (PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS)) {
-        paintGenericScreen(mask, data);
+        paintGenericScreen(renderTarget, viewport, mask, screen);
     } else {
-        paintSimpleScreen(mask, region);
+        paintSimpleScreen(renderTarget, viewport, mask, region);
     }
 }
 
 // The generic painting code that can handle even transformations.
 // It simply paints bottom-to-top.
-void WorkspaceScene::paintGenericScreen(int, const ScreenPaintData &)
+void WorkspaceScene::paintGenericScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int, Output *screen)
 {
-    const bool skipBackground = m_paintContext.mask & PAINT_SCREEN_NO_BACKGROUND;
+    const bool skipBackground = m_paintContext.mask & Effect::PAINT_SCREEN_NO_BACKGROUND;
     if (!skipBackground && (m_paintContext.mask & PAINT_SCREEN_BACKGROUND_FIRST)) {
         if (m_paintScreenCount == 1) {
-            m_renderer->renderBackground(infiniteRegion());
+            m_renderer->renderBackground(renderTarget, viewport, infiniteRegion());
         }
     } else if (!skipBackground) {
-        m_renderer->renderBackground(infiniteRegion());
+        m_renderer->renderBackground(renderTarget, viewport, infiniteRegion());
     }
 
     for (const Phase2Data &paintData : std::as_const(m_paintContext.phase2Data)) {
-        paintWindow(paintData.item, paintData.mask, paintData.region);
+        paintWindow(renderTarget, viewport, paintData.item, paintData.mask, paintData.region);
     }
 }
 
 // The optimized case without any transformations at all.
 // It can paint only the requested region and can use clipping
 // to reduce painting and improve performance.
-void WorkspaceScene::paintSimpleScreen(int, const QRegion &region)
+void WorkspaceScene::paintSimpleScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int, const QRegion &region)
 {
     // This is the occlusion culling pass
     QRegion visible = region;
@@ -444,7 +476,7 @@ void WorkspaceScene::paintSimpleScreen(int, const QRegion &region)
         data->region = visible;
 
         if (!(data->mask & PAINT_WINDOW_TRANSFORMED)) {
-            data->region &= data->item->mapToGlobal(data->item->boundingRect()).toAlignedRect();
+            data->region &= data->item->mapToScene(data->item->boundingRect()).toAlignedRect();
 
             if (!(data->mask & PAINT_WINDOW_TRANSLUCENT)) {
                 visible -= data->opaque;
@@ -452,44 +484,22 @@ void WorkspaceScene::paintSimpleScreen(int, const QRegion &region)
         }
     }
 
-    if (!(m_paintContext.mask & PAINT_SCREEN_NO_BACKGROUND) && !visible.isEmpty()) {
-        m_renderer->renderBackground(visible);
+    if (!(m_paintContext.mask & Effect::PAINT_SCREEN_NO_BACKGROUND) && !visible.isEmpty()) {
+        m_renderer->renderBackground(renderTarget, viewport, visible);
     }
 
     for (const Phase2Data &paintData : std::as_const(m_paintContext.phase2Data)) {
-        paintWindow(paintData.item, paintData.mask, paintData.region);
-    }
-
-    if (m_dndIcon) {
-        const QRegion repaint = region & m_dndIcon->mapToGlobal(m_dndIcon->boundingRect()).toRect();
-        if (!repaint.isEmpty()) {
-            m_renderer->renderItem(m_dndIcon.get(), 0, repaint, WindowPaintData(m_renderer->renderTargetProjectionMatrix()));
-        }
+        paintWindow(renderTarget, viewport, paintData.item, paintData.mask, paintData.region);
     }
 }
 
 void WorkspaceScene::createStackingOrder()
 {
-    // Create a list of all windows in the stacking order
-    QList<Window *> windows = workspace()->stackingOrder();
-
-    // Move elevated windows to the top of the stacking order
-    const QList<EffectWindow *> elevatedList = static_cast<EffectsHandlerImpl *>(effects)->elevatedWindows();
-    for (EffectWindow *c : elevatedList) {
-        Window *t = static_cast<EffectWindowImpl *>(c)->window();
-        windows.removeAll(t);
-        windows.append(t);
-    }
-
-    // Skip windows that are not yet ready for being painted and if screen is locked skip windows
-    // that are neither lockscreen nor inputmethod windows.
-    //
-    // TODO? This cannot be used so carelessly - needs protections against broken clients, the
-    // window should not get focus before it's displayed, handle unredirected windows properly and
-    // so on.
-    for (Window *window : std::as_const(windows)) {
-        if (window->windowItem()->isVisible()) {
-            stacking_order.append(window->windowItem());
+    QList<Item *> items = m_containerItem->sortedChildItems();
+    for (Item *item : std::as_const(items)) {
+        WindowItem *windowItem = static_cast<WindowItem *>(item);
+        if (windowItem->isVisible()) {
+            stacking_order.append(windowItem);
         }
     }
 }
@@ -499,7 +509,7 @@ void WorkspaceScene::clearStackingOrder()
     stacking_order.clear();
 }
 
-void WorkspaceScene::paintWindow(WindowItem *item, int mask, const QRegion &region)
+void WorkspaceScene::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, WindowItem *item, int mask, const QRegion &region)
 {
     if (region.isEmpty()) { // completely clipped
         return;
@@ -515,64 +525,52 @@ void WorkspaceScene::paintWindow(WindowItem *item, int mask, const QRegion &regi
             QDBusConnection::sessionBus().send(message);
         }
     }
-    WindowPaintData data(m_renderer->renderTargetProjectionMatrix());
-    effects->paintWindow(item->window()->effectWindow(), mask, region, data);
+
+    WindowPaintData data;
+    effects->paintWindow(renderTarget, viewport, item->effectWindow(), mask, region, data);
 }
 
 // the function that'll be eventually called by paintWindow() above
-void WorkspaceScene::finalPaintWindow(EffectWindowImpl *w, int mask, const QRegion &region, WindowPaintData &data)
+void WorkspaceScene::finalPaintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     effects->drawWindow(w, mask, region, data);
 }
 
 // will be eventually called from drawWindow()
-void WorkspaceScene::finalDrawWindow(EffectWindowImpl *w, int mask, const QRegion &region, WindowPaintData &data)
+void WorkspaceScene::finalDrawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
-    if (w->window() && !w->window()->isDeleted() && w->window()->firstComposite() == EventTrackingState::SendAddRepaintFull) {
-        qCDebug(KWIN_CORE) << "FinalDrawWindow" << w->window()->resourceName() << w->window()->window();
-        w->window()->setFirstComposite(EventTrackingState::SendFinalDrawWindow);
+    Window *window = static_cast<EffectWindowImpl *>(w)->window();
+    if (window && !window->isDeleted() && window->firstComposite() == EventTrackingState::SendAddRepaintFull) {
+        qCDebug(KWIN_CORE) << "FinalDrawWindow" << window->resourceName() << window->window();
+        window->setFirstComposite(EventTrackingState::SendFinalDrawWindow);
         QDBusMessage message = QDBusMessage::createSignal("/KWin", "org.kde.KWin", "timeToDisplay");
-        QVariant timespanDBusMessage = w->window()->createTimespanDBusMessage(w->window()->constructTimeval(), 1000300008, "perform-paint");
+        QVariant timespanDBusMessage = window->createTimespanDBusMessage(window->constructTimeval(), 1000300008, "perform-paint");
         if (!timespanDBusMessage.isNull()) {
             message << timespanDBusMessage;
             QDBusConnection::sessionBus().send(message);
         }
     }
-    m_renderer->renderItem(w->windowItem(), mask, region, data);
-}
-
-bool WorkspaceScene::makeOpenGLContextCurrent()
-{
-    return false;
-}
-
-void WorkspaceScene::doneOpenGLContextCurrent()
-{
-}
-
-bool WorkspaceScene::supportsNativeFence() const
-{
-    return false;
+    m_renderer->renderItem(renderTarget, viewport, static_cast<EffectWindowImpl *>(w)->windowItem(), mask, region, data);
 }
 
 void WorkspaceScene::printFPS(SceneDelegate *delegate)
 {
-    if(workspace() && workspace()->isPrintKwinFps()) {
-        bool contains = m_frames.contains(delegate);
-        if (!contains) {
-          m_frames[delegate] =0;
-          m_fps_time[delegate] =0;
-          m_fps[delegate] =0;
+    if (workspace() && workspace()->isPrintKwinFps()) {
+        if (!m_frames.contains(delegate)) {
+            m_frames[delegate] = 0;
+            m_fps_time[delegate] = 0;
+            m_fps[delegate] = 0;
         }
         struct timeval tv;
         gettimeofday(&tv, NULL);
         uint32_t time = tv.tv_sec * 1000 + tv.tv_usec / 1000;
         uint32_t benchmark_interval = 5;
-        if (m_frames[delegate] == 0)
+        if (m_frames[delegate] == 0) {
             m_fps_time[delegate] = time;
+        }
         if (time - m_fps_time[delegate] > (benchmark_interval * 1000)) {
             uint32_t fps = (float) m_frames[delegate] / benchmark_interval;
-            qDebug()<<"WorkspaceScene::printFPS SceneDelegate: " << delegate;
+            qDebug() << "WorkspaceScene::printFPS SceneDelegate: " << delegate;
             qDebug("%d frames in %d seconds: %d fps", m_frames[delegate], benchmark_interval, fps);
             m_fps_time[delegate] = time;
             m_frames[delegate] = 0;
@@ -595,7 +593,7 @@ void WorkspaceScene::addRepaint(const QRegion &region)
     }
 }
 
-void WorkspaceScene::paintMirrorModeMirrors()
+void WorkspaceScene::paintMirrorModeMirrors(const RenderTarget &renderTarget, const RenderViewport &viewport)
 {
     if (kwinApp()->operationMode() != Application::OperationModeX11) {
         return;
@@ -614,12 +612,11 @@ void WorkspaceScene::paintMirrorModeMirrors()
     // provide the black backfill there. The constraints still hold.
     const bool canMirror = Compositor::self()->backend()->compositingType() == OpenGLCompositing;
     const QRectF primaryGeometry = primary->fractionalGeometry();
-    const QMatrix4x4 projection = m_renderer->renderTargetProjectionMatrix();
 
     if (canMirror && !m_mirrorBackground) {
         QImage black(1, 1, QImage::Format_RGB32);
         black.fill(Qt::black);
-        m_mirrorBackground = std::unique_ptr<ImageItem>(m_renderer->createImageItem(this));
+        m_mirrorBackground = m_renderer->createImageItem();
         m_mirrorBackground->setImage(black);
     }
 
@@ -633,14 +630,14 @@ void WorkspaceScene::paintMirrorModeMirrors()
         }
 
         if (!canMirror) {
-            m_renderer->renderBackground(mirrorDamage);
+            m_renderer->renderBackground(renderTarget, viewport, mirrorDamage);
             continue;
         }
 
         // Everything the policy leaves out stays black on the mirror output.
         m_mirrorBackground->setPosition(mirrorGeometry.topLeft());
         m_mirrorBackground->setSize(mirrorGeometry.size());
-        m_renderer->renderItem(m_mirrorBackground.get(), PAINT_WINDOW_TRANSFORMED, mirrorDamage, WindowPaintData(projection));
+        m_renderer->renderItem(renderTarget, viewport, m_mirrorBackground.get(), PAINT_WINDOW_TRANSFORMED, mirrorDamage, WindowPaintData{});
 
         if (ws->isMirrorModeLocked()) {
             continue;
@@ -657,7 +654,7 @@ void WorkspaceScene::paintMirrorModeMirrors()
                 continue;
             }
             const QPointF offset = Workspace::mirrorModeMirrorOffset(item->position(), primaryGeometry, mirrorGeometry);
-            WindowPaintData data(projection);
+            WindowPaintData data(viewport.projectionMatrix());
             data.translate(offset.x(), offset.y());
             data.setScale(QVector3D(scale, scale, 1));
             // Same entry point as paintWindow(): effects (rounded corners, blur, dim,
@@ -667,7 +664,7 @@ void WorkspaceScene::paintMirrorModeMirrors()
                 // without it the mirrored window has no background blur at all.
                 const QVariant forceBlur = w->data(WindowForceBlurRole);
                 w->setData(WindowForceBlurRole, QVariant(true));
-                effects->paintWindow(w, PAINT_WINDOW_TRANSFORMED, mirrorDamage, data);
+                effects->paintWindow(renderTarget, viewport, w, PAINT_WINDOW_TRANSFORMED, mirrorDamage, data);
                 w->setData(WindowForceBlurRole, forceBlur);
             }
         }
@@ -681,7 +678,7 @@ void WorkspaceScene::paintMirrorModeMirrors()
             continue;
         }
         if (!m_mirrorCursor) {
-            m_mirrorCursor = std::unique_ptr<ImageItem>(m_renderer->createImageItem(this));
+            m_mirrorCursor = m_renderer->createImageItem();
         }
         m_mirrorCursor->setImage(image);
         // The mapped rect keeps the hotspot aligned with the primary pointer.
@@ -690,9 +687,35 @@ void WorkspaceScene::paintMirrorModeMirrors()
         m_mirrorCursor->setSize(cursorRect.size());
         const QRegion cursorRegion = QRegion(cursorRect.toAlignedRect()) & mirrorDamage;
         if (!cursorRegion.isEmpty()) {
-            m_renderer->renderItem(m_mirrorCursor.get(), 0, cursorRegion, WindowPaintData(projection));
+            m_renderer->renderItem(renderTarget, viewport, m_mirrorCursor.get(), 0, cursorRegion, WindowPaintData(viewport.projectionMatrix()));
         }
     }
 }
 
+xcb_render_picture_t WorkspaceScene::xrenderBufferPicture() const
+{
+    return XCB_RENDER_PICTURE_NONE;
+}
+
+bool WorkspaceScene::makeOpenGLContextCurrent()
+{
+    return false;
+}
+
+void WorkspaceScene::doneOpenGLContextCurrent()
+{
+}
+
+bool WorkspaceScene::supportsNativeFence() const
+{
+    return false;
+}
+
+OpenGlContext *WorkspaceScene::openglContext() const
+{
+    return nullptr;
+}
+
 } // namespace
+
+#include "moc_workspacescene.cpp"
