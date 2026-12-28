@@ -4,6 +4,7 @@
 
 #include "halogeometry.h"
 
+#include <QMarginsF>
 #include <QTest>
 
 using namespace KWin;
@@ -160,6 +161,26 @@ private Q_SLOTS:
         QCOMPARE(geo.ring, geo.outerRing);
         QVERIFY(screen.contains(geo.haloRect));
         QVERIFY(screen.contains(geo.ring.boundingRect()));
+    }
+
+    void visibleFrameFromExtents()
+    {
+        const QRectF frame(100, 100, 200, 100);
+
+        // 受管窗口：frameGeometry() 已折算过客户端自绘外框边距，即使传入非零 extents 也原样返回。
+        QCOMPARE(haloVisibleFrame(frame, true, QMarginsF(10, 10, 10, 10)), frame);
+
+        // override-redirect 窗口：按 extents 的四边缩进 (10,20,30,40) 后为 (110,120) 宽 160 高 40。
+        QCOMPARE(haloVisibleFrame(frame, false, QMarginsF(10, 20, 30, 40)), QRectF(110, 120, 160, 40));
+
+        // 左右各缩进 150 已超出 frame 宽度 200，缩完为空，回退到整个 frame。
+        QCOMPARE(haloVisibleFrame(frame, false, QMarginsF(150, 0, 150, 0)), frame);
+
+        // 上下各缩进 60 已超出 frame 高度 100，缩完为空，回退到整个 frame。
+        QCOMPARE(haloVisibleFrame(frame, false, QMarginsF(0, 60, 0, 60)), frame);
+
+        // 负 extents 不夹紧：当前行为是可见区域向外扩，左边 -10 使 x 变为 90、宽变为 210（异常客户端的负边距按外扩处理，不夹紧）。
+        QCOMPARE(haloVisibleFrame(frame, false, QMarginsF(-10, 0, 0, 0)), QRectF(90, 100, 210, 100));
     }
 };
 

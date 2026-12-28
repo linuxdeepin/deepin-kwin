@@ -1359,6 +1359,17 @@ bool Unmanaged::windowEvent(xcb_generic_event_t *e)
     if (dirtyProperties2.testFlag(NET::WM2WindowClass)) {
         getResourceClass();
     }
+    if (dirtyProperties2.testFlag(NET::WM2GTKFrameExtents)) {
+        const NETStrut strut = info->gtkFrameExtents();
+        const QMarginsF extents(Xcb::fromXNative(strut.left),
+                                Xcb::fromXNative(strut.top),
+                                Xcb::fromXNative(strut.right),
+                                Xcb::fromXNative(strut.bottom));
+        if (m_clientFrameExtents != extents) {
+            m_clientFrameExtents = extents;
+            addWorkspaceRepaint(frameGeometry());
+        }
+    }
     const uint8_t eventType = e->response_type & ~0x80;
     switch (eventType) {
     case XCB_DESTROY_NOTIFY:

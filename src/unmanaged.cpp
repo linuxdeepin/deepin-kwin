@@ -116,7 +116,13 @@ bool Unmanaged::track(xcb_window_t w)
     bit_depth = geo->depth;
     info = new NETWinInfo(kwinApp()->x11Connection(), w, kwinApp()->x11RootWindow(),
                           NET::WMWindowType | NET::WMPid | NET::WMName,
-                          NET::WM2Opacity | NET::WM2WindowRole | NET::WM2WindowClass | NET::WM2OpaqueRegion);
+                          NET::WM2Opacity | NET::WM2WindowRole | NET::WM2WindowClass | NET::WM2OpaqueRegion
+                          | NET::WM2GTKFrameExtents);
+    const NETStrut gtkFrameExtents = info->gtkFrameExtents();
+    m_clientFrameExtents = QMarginsF(Xcb::fromXNative(gtkFrameExtents.left),
+                                     Xcb::fromXNative(gtkFrameExtents.top),
+                                     Xcb::fromXNative(gtkFrameExtents.right),
+                                     Xcb::fromXNative(gtkFrameExtents.bottom));
     workspace()->checkIfFirstWindowOfProcess(this);
     setOpacity(info->opacityF());
     getResourceClass();

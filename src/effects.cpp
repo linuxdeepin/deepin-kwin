@@ -2737,6 +2737,11 @@ bool EffectWindowImpl::borderRedrawable()
     return m_window->borderRedrawable();
 }
 
+QMarginsF EffectWindowImpl::clientFrameExtents() const
+{
+    return m_window->clientFrameExtents();
+}
+
 //****************************************
 // EffectWindowGroupImpl
 //****************************************

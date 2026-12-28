@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <QMarginsF>
 #include <QRect>
 #include <QRegion>
 #include <QtGlobal>
@@ -22,5 +23,11 @@ struct HaloGeometry
 };
 
 HaloGeometry haloGeometry(const QRect &frameRect, const QRect &screenRect, qreal radius);
+
+// Visible frame used to shape the halo. Managed windows already have their
+// client frame extents folded into frameGeometry(); override-redirect windows
+// draw their own (transparent) frame extents around the content, so they are
+// subtracted here.
+QRectF haloVisibleFrame(const QRectF &frame, bool managed, const QMarginsF &extents);
 
 } // namespace KWin

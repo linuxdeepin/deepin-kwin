@@ -19,6 +19,7 @@
 
 #include <QEasingCurve>
 #include <QIcon>
+#include <QMarginsF>
 #include <QPair>
 #include <QRect>
 #include <QRegion>
@@ -2860,6 +2861,8 @@ public:
     virtual bool isScissorForce() = 0;
 
     virtual bool borderRedrawable() = 0;
+
+    virtual QMarginsF clientFrameExtents() const = 0;
 
 protected:
     friend EffectWindowVisibleRef;

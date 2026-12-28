@@ -214,13 +214,14 @@ void HaloEffect::prePaintHalo(EffectWindow *w, WindowPrePaintData &data)
         // so damage clipping does not drop the halo paint outside the frame.
         halo.geometryItem->setVisible(false);
     }
-    const QRectF localFrame = w->frameGeometry().translated(-w->pos());
+    const QRectF visibleFrame = haloVisibleFrame(w->frameGeometry(), w->isManaged(), w->clientFrameExtents());
+    const QRectF localFrame = visibleFrame.translated(-w->pos());
     const QRectF localHalo = localFrame.adjusted(-haloExtent, -haloExtent, haloExtent, haloExtent);
     halo.geometryItem->setPosition(localHalo.topLeft());
     halo.geometryItem->setSize(localHalo.size());
 
     const QRect screenRect = effects->virtualScreenGeometry();
-    const QRect frameRect = w->frameGeometry().toAlignedRect();
+    const QRect frameRect = visibleFrame.toAlignedRect();
     const HaloGeometry geo = haloGeometry(frameRect, screenRect, haloRadius(w));
     if (halo.geometry.haloRect != geo.haloRect || halo.geometry.ring != geo.ring) {
         data.paint |= halo.geometry.ring;
@@ -389,7 +390,8 @@ void HaloEffect::drawHalo(EffectWindow *w, int mask, const QRegion &region, Wind
     QMatrix4x4 projectionMatrix = data.projectionMatrix();
     projectionMatrix.translate(deviceHaloRect.x(), deviceHaloRect.y());
 
-    const QRectF deviceFrame = scaledRect(QRectF(w->frameGeometry().toAlignedRect()), scale).translated(-deviceHaloRect.topLeft());
+    const QRectF visibleFrame = haloVisibleFrame(w->frameGeometry(), w->isManaged(), w->clientFrameExtents());
+    const QRectF deviceFrame = scaledRect(QRectF(visibleFrame.toAlignedRect()), scale).translated(-deviceHaloRect.topLeft());
     // Same radius convention as the existing onscreen_rounded pass: the role
     // and getOsRadius()*getOsScale() values are used as-is against the scaled box.
     qreal radius = haloRadius(w);

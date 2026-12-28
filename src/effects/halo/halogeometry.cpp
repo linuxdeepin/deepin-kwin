@@ -32,4 +32,13 @@ HaloGeometry haloGeometry(const QRect &frameRect, const QRect &screenRect, qreal
     return geo;
 }
 
+QRectF haloVisibleFrame(const QRectF &frame, bool managed, const QMarginsF &extents)
+{
+    if (managed) {
+        return frame;
+    }
+    const QRectF visible = frame.adjusted(extents.left(), extents.top(), -extents.right(), -extents.bottom());
+    return visible.isValid() ? visible : frame;
+}
+
 } // namespace KWin
