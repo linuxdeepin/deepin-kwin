@@ -1253,9 +1253,13 @@ void Workspace::addUnmanaged(Unmanaged *window)
 {
     m_unmanaged.append(window);
     addToStack(window);
-    if (updateXStackingOrder()) {
-        updateStackingOrder(true);
-    }
+    // Merge X's ordering of override-redirect windows, then always assign stacking indices:
+    // Window::stackingOrder() drives the scene item z value, so a window that is added without
+    // an index keeps 0, is painted below every other window and gets culled away. The true
+    // argument is required for that: addToStack() already appended the window, so
+    // updateStackingOrder() alone would consider the order unchanged and skip reindexing.
+    updateXStackingOrder();
+    updateStackingOrder(true);
 }
 
 /**
