@@ -38,6 +38,7 @@ public:
     bool isUnmanaged() const override;
     bool isSplitMenu() const override;
     bool isSwitcherWin() const override;
+    QMarginsF clientFrameExtents() const override;
     bool isWindowMenu() const override;
 
     QString captionNormal() const override { return wm_name; }
@@ -86,7 +87,13 @@ private:
     bool m_switcherwin = false;
     bool m_scheduledRelease = false;
     bool m_windowMenu = false;
+    QMarginsF m_clientFrameExtents;
     QString wm_name;
 };
+
+inline QMarginsF Unmanaged::clientFrameExtents() const
+{
+    return m_clientFrameExtents;
+}
 
 } // namespace

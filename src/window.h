@@ -27,6 +27,7 @@
 #include <QElapsedTimer>
 #include <QIcon>
 #include <QKeySequence>
+#include <QMarginsF>
 #include <QMatrix4x4>
 #include <QObject>
 #include <QPointer>
@@ -662,6 +663,13 @@ public:
      * Default implementation returns a margins object with all margins set to 0.
      */
     virtual QMargins frameMargins() const;
+    /**
+     * Returns the extents of the client-side decoration, i.e. the margins the
+     * client draws around its own window.
+     *
+     * Default implementation returns a margins object with all margins set to 0.
+     */
+    virtual QMarginsF clientFrameExtents() const;
     /**
      * The geometry of the Window which accepts input events. This might be larger
      * than the actual geometry, e.g. to support resizing outside the window.
@@ -2484,6 +2492,11 @@ inline bool Window::isWayland() const
 inline bool Window::isX11() const
 {
     return false;
+}
+
+inline QMarginsF Window::clientFrameExtents() const
+{
+    return QMarginsF();
 }
 
 inline bool Window::shape() const

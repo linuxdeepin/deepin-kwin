@@ -568,6 +568,8 @@ public:
 
     bool borderRedrawable() override;
 
+    QMarginsF clientFrameExtents() const override;
+
 private:
     void refVisible(const EffectWindowVisibleRef *holder) override;
     void unrefVisible(const EffectWindowVisibleRef *holder) override;

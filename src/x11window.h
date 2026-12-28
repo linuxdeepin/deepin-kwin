@@ -99,6 +99,7 @@ public:
     ~X11Window() override; ///< Use destroyWindow() or releaseWindow()
 
     xcb_window_t wrapperId() const;
+    QMarginsF clientFrameExtents() const override;
     xcb_window_t inputId() const
     {
         return m_decoInputExtent;
@@ -556,6 +557,11 @@ private:
 inline xcb_window_t X11Window::wrapperId() const
 {
     return m_wrapper;
+}
+
+inline QMarginsF X11Window::clientFrameExtents() const
+{
+    return m_clientFrameExtents;
 }
 
 inline bool X11Window::isClientSideDecorated() const
