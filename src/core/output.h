@@ -15,8 +15,11 @@
 #include <QDebug>
 #include <QMatrix4x4>
 #include <QObject>
+#include <QPointF>
 #include <QRect>
+#include <QRectF>
 #include <QSize>
+#include <QSizeF>
 #include <QUuid>
 #include <QVector>
 
@@ -457,6 +460,306 @@ inline QRect Output::rect() const
 }
 
 KWIN_EXPORT QDebug operator<<(QDebug debug, const Output *output);
+
+/**
+ * A convenience wrapper around output transforms.
+ *
+ * This class is backported from the new rendering architecture (upstream 6.1+)
+ * while the legacy nested Output::Transform enum remains in place for the
+ * existing call sites; OutputTransform provides the conversions between the two.
+ */
+class KWIN_EXPORT OutputTransform
+{
+public:
+    enum Kind {
+        Normal = 0,
+        Rotate90 = 1,
+        Rotate180 = 2,
+        Rotate270 = 3,
+        FlipX = 4,
+        FlipX90 = 5,
+        FlipX180 = 6,
+        FlipX270 = 7,
+        // aliases
+        FlipY = FlipX180,
+        FlipY90 = FlipX270,
+        FlipY180 = FlipX,
+        FlipY270 = FlipX90,
+    };
+
+    OutputTransform() = default;
+    OutputTransform(Kind kind)
+        : m_kind(kind)
+    {
+    }
+    explicit OutputTransform(Output::Transform transform);
+
+    bool operator==(const OutputTransform &other) const = default;
+
+    Kind kind() const;
+    OutputTransform inverted() const;
+
+    QSizeF map(const QSizeF &size) const;
+    QSize map(const QSize &size) const;
+    QRectF map(const QRectF &rect, const QSizeF &bounds) const;
+    QRect map(const QRect &rect, const QSize &bounds) const;
+    QPointF map(const QPointF &point, const QSizeF &bounds) const;
+    QPoint map(const QPoint &point, const QSize &bounds) const;
+
+    OutputTransform combine(OutputTransform other) const;
+    QMatrix4x4 toMatrix() const;
+
+    Output::Transform toTransform() const;
+
+private:
+    Kind m_kind = Kind::Normal;
+};
+
+inline OutputTransform::OutputTransform(Output::Transform transform)
+{
+    switch (transform) {
+    case Output::Transform::Normal:
+        m_kind = Kind::Normal;
+        break;
+    case Output::Transform::Rotated90:
+        m_kind = Kind::Rotate90;
+        break;
+    case Output::Transform::Rotated180:
+        m_kind = Kind::Rotate180;
+        break;
+    case Output::Transform::Rotated270:
+        m_kind = Kind::Rotate270;
+        break;
+    case Output::Transform::Flipped:
+        m_kind = Kind::FlipX;
+        break;
+    case Output::Transform::Flipped90:
+        m_kind = Kind::FlipX90;
+        break;
+    case Output::Transform::Flipped180:
+        m_kind = Kind::FlipX180;
+        break;
+    case Output::Transform::Flipped270:
+        m_kind = Kind::FlipX270;
+        break;
+    }
+}
+
+inline Output::Transform OutputTransform::toTransform() const
+{
+    switch (m_kind) {
+    case Kind::Normal:
+        return Output::Transform::Normal;
+    case Kind::Rotate90:
+        return Output::Transform::Rotated90;
+    case Kind::Rotate180:
+        return Output::Transform::Rotated180;
+    case Kind::Rotate270:
+        return Output::Transform::Rotated270;
+    case Kind::FlipX:
+        return Output::Transform::Flipped;
+    case Kind::FlipX90:
+        return Output::Transform::Flipped90;
+    case Kind::FlipX180:
+        return Output::Transform::Flipped180;
+    case Kind::FlipX270:
+        return Output::Transform::Flipped270;
+    }
+    Q_UNREACHABLE();
+}
+
+inline OutputTransform::Kind OutputTransform::kind() const
+{
+    return m_kind;
+}
+
+inline OutputTransform OutputTransform::inverted() const
+{
+    switch (m_kind) {
+    case Kind::Normal:
+        return OutputTransform(Kind::Normal);
+    case Kind::Rotate90:
+        return OutputTransform(Kind::Rotate270);
+    case Kind::Rotate180:
+        return OutputTransform(Kind::Rotate180);
+    case Kind::Rotate270:
+        return OutputTransform(Kind::Rotate90);
+    case Kind::FlipX:
+        return OutputTransform(Kind::FlipX);
+    case Kind::FlipX90:
+        return OutputTransform(Kind::FlipX90);
+    case Kind::FlipX180:
+        return OutputTransform(Kind::FlipX180);
+    case Kind::FlipX270:
+        return OutputTransform(Kind::FlipX270);
+    }
+    Q_UNREACHABLE();
+}
+
+inline QSizeF OutputTransform::map(const QSizeF &size) const
+{
+    switch (m_kind) {
+    case Kind::Normal:
+    case Kind::Rotate180:
+    case Kind::FlipX:
+    case Kind::FlipX180:
+        return size;
+    default:
+        return size.transposed();
+    }
+}
+
+inline QSize OutputTransform::map(const QSize &size) const
+{
+    switch (m_kind) {
+    case Kind::Normal:
+    case Kind::Rotate180:
+    case Kind::FlipX:
+    case Kind::FlipX180:
+        return size;
+    default:
+        return size.transposed();
+    }
+}
+
+inline QRectF OutputTransform::map(const QRectF &rect, const QSizeF &bounds) const
+{
+    switch (m_kind) {
+    case Kind::Normal:
+        return rect;
+    case Kind::Rotate90:
+        return QRectF(rect.y(), bounds.width() - (rect.x() + rect.width()), rect.height(), rect.width());
+    case Kind::Rotate180:
+        return QRectF(bounds.width() - (rect.x() + rect.width()), bounds.height() - (rect.y() + rect.height()), rect.width(), rect.height());
+    case Kind::Rotate270:
+        return QRectF(bounds.height() - (rect.y() + rect.height()), rect.x(), rect.height(), rect.width());
+    case Kind::FlipX:
+        return QRectF(bounds.width() - (rect.x() + rect.width()), rect.y(), rect.width(), rect.height());
+    case Kind::FlipX90:
+        return QRectF(rect.y(), rect.x(), rect.height(), rect.width());
+    case Kind::FlipX180:
+        return QRectF(rect.x(), bounds.height() - (rect.y() + rect.height()), rect.width(), rect.height());
+    case Kind::FlipX270:
+        return QRectF(bounds.height() - (rect.y() + rect.height()), bounds.width() - (rect.x() + rect.width()), rect.height(), rect.width());
+    }
+    Q_UNREACHABLE();
+}
+
+inline QRect OutputTransform::map(const QRect &rect, const QSize &bounds) const
+{
+    switch (m_kind) {
+    case Kind::Normal:
+        return rect;
+    case Kind::Rotate90:
+        return QRect(rect.y(), bounds.width() - (rect.x() + rect.width()), rect.height(), rect.width());
+    case Kind::Rotate180:
+        return QRect(bounds.width() - (rect.x() + rect.width()), bounds.height() - (rect.y() + rect.height()), rect.width(), rect.height());
+    case Kind::Rotate270:
+        return QRect(bounds.height() - (rect.y() + rect.height()), rect.x(), rect.height(), rect.width());
+    case Kind::FlipX:
+        return QRect(bounds.width() - (rect.x() + rect.width()), rect.y(), rect.width(), rect.height());
+    case Kind::FlipX90:
+        return QRect(rect.y(), rect.x(), rect.height(), rect.width());
+    case Kind::FlipX180:
+        return QRect(rect.x(), bounds.height() - (rect.y() + rect.height()), rect.width(), rect.height());
+    case Kind::FlipX270:
+        return QRect(bounds.height() - (rect.y() + rect.height()), bounds.width() - (rect.x() + rect.width()), rect.height(), rect.width());
+    }
+    Q_UNREACHABLE();
+}
+
+inline QPointF OutputTransform::map(const QPointF &point, const QSizeF &bounds) const
+{
+    switch (m_kind) {
+    case Kind::Normal:
+        return point;
+    case Kind::Rotate90:
+        return QPointF(point.y(), bounds.width() - point.x());
+    case Kind::Rotate180:
+        return QPointF(bounds.width() - point.x(), bounds.height() - point.y());
+    case Kind::Rotate270:
+        return QPointF(bounds.height() - point.y(), point.x());
+    case Kind::FlipX:
+        return QPointF(bounds.width() - point.x(), point.y());
+    case Kind::FlipX90:
+        return QPointF(point.y(), point.x());
+    case Kind::FlipX180:
+        return QPointF(point.x(), bounds.height() - point.y());
+    case Kind::FlipX270:
+        return QPointF(bounds.height() - point.y(), bounds.width() - point.x());
+    }
+    Q_UNREACHABLE();
+}
+
+inline QPoint OutputTransform::map(const QPoint &point, const QSize &bounds) const
+{
+    switch (m_kind) {
+    case Kind::Normal:
+        return point;
+    case Kind::Rotate90:
+        return QPoint(point.y(), bounds.width() - point.x());
+    case Kind::Rotate180:
+        return QPoint(bounds.width() - point.x(), bounds.height() - point.y());
+    case Kind::Rotate270:
+        return QPoint(bounds.height() - point.y(), point.x());
+    case Kind::FlipX:
+        return QPoint(bounds.width() - point.x(), point.y());
+    case Kind::FlipX90:
+        return QPoint(point.y(), point.x());
+    case Kind::FlipX180:
+        return QPoint(point.x(), bounds.height() - point.y());
+    case Kind::FlipX270:
+        return QPoint(bounds.height() - point.y(), bounds.width() - point.x());
+    }
+    Q_UNREACHABLE();
+}
+
+inline OutputTransform OutputTransform::combine(OutputTransform other) const
+{
+    // flip bit and rotate bits
+    const int flip = (m_kind ^ other.m_kind) & 0x4;
+    int rotate;
+    if (other.m_kind & 0x4) {
+        rotate = (other.m_kind - m_kind) & 0x3;
+    } else {
+        rotate = (m_kind + other.m_kind) & 0x3;
+    }
+    return OutputTransform(Kind(flip | rotate));
+}
+
+inline QMatrix4x4 OutputTransform::toMatrix() const
+{
+    QMatrix4x4 matrix;
+    switch (m_kind) {
+    case Kind::Normal:
+        break;
+    case Kind::Rotate90:
+        matrix.rotate(-90, 0, 0, 1);
+        break;
+    case Kind::Rotate180:
+        matrix.rotate(-180, 0, 0, 1);
+        break;
+    case Kind::Rotate270:
+        matrix.rotate(-270, 0, 0, 1);
+        break;
+    case Kind::FlipX:
+        matrix.scale(-1, 1);
+        break;
+    case Kind::FlipX90:
+        matrix.rotate(-90, 0, 0, 1);
+        matrix.scale(-1, 1);
+        break;
+    case Kind::FlipX180:
+        matrix.rotate(-180, 0, 0, 1);
+        matrix.scale(-1, 1);
+        break;
+    case Kind::FlipX270:
+        matrix.rotate(-270, 0, 0, 1);
+        matrix.scale(-1, 1);
+        break;
+    }
+    return matrix;
+}
 
 } // namespace KWin
 

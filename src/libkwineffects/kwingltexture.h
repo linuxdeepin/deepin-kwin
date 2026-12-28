@@ -15,9 +15,12 @@
 #include <QExplicitlySharedDataPointer>
 #include <QMatrix4x4>
 #include <QRegion>
+#include <QRectF>
 #include <QSize>
+#include <QSizeF>
 
 #include <epoxy/gl.h>
+#include <memory>
 
 class QImage;
 class QPixmap;
@@ -30,6 +33,7 @@ namespace KWin
 
 class GLVertexBuffer;
 class GLTexturePrivate;
+class OutputTransform;
 
 enum TextureCoordinateType {
     NormalizedCoordinates = 0,
@@ -103,6 +107,12 @@ public:
     void unbind();
     void render(const QRect &rect, qreal scale);
     void render(const QRegion &region, const QRect &rect, qreal scale, bool hardwareClipping = false);
+    void render(const QRectF &source, const QRegion &region, const QSizeF &targetSize, bool hardwareClipping = false);
+
+    void setContentTransform(OutputTransform transform);
+    OutputTransform contentTransform() const;
+
+    static std::unique_ptr<GLTexture> allocate(GLenum internalFormat, const QSize &size, int levels = 1);
 
     GLuint texture() const;
     GLenum target() const;
@@ -149,6 +159,7 @@ public:
 protected:
     QExplicitlySharedDataPointer<GLTexturePrivate> d_ptr;
     GLTexture(GLTexturePrivate &dd);
+    GLTexture(GLenum target, GLuint textureId, GLenum internalFormat, const QSize &size, int levels, bool owning, OutputTransform transform);
 
 private:
     Q_DECLARE_PRIVATE(GLTexture)

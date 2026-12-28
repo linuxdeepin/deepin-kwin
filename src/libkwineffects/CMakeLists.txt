@@ -32,6 +32,7 @@ set(kwin_EFFECTSLIB_SRCS
     kwinquickeffect.cpp
     logging.cpp
     sharedqmlengine.cpp
+    itemgeometry.cpp
 )
 
 add_library(kwineffects SHARED ${kwin_EFFECTSLIB_SRCS})
@@ -62,6 +63,7 @@ install(TARGETS kwineffects EXPORT KWinEffectsTargets ${KDE_INSTALL_TARGETS_DEFA
 
 # kwingl(es)utils library
 set(kwin_GLUTILSLIB_SRCS
+    ../core/colorspace.cpp
     kwinglplatform.cpp
     kwingltexture.cpp
     kwinglutils.cpp
@@ -73,6 +75,9 @@ set(kwin_GLUTILSLIB_SRCS
 add_library(kwinglutils SHARED ${kwin_GLUTILSLIB_SRCS})
 generate_export_header(kwinglutils BASE_NAME kwinglutils EXPORT_FILE_NAME kwinglutils_export.h)
 target_link_libraries(kwinglutils PUBLIC XCB::XCB KF${KF_MAJOR_VERSION}::CoreAddons KF${KF_MAJOR_VERSION}::ConfigCore KF${KF_MAJOR_VERSION}::WindowSystem epoxy::epoxy)
+target_include_directories(kwinglutils PRIVATE ${CMAKE_SOURCE_DIR}/src)
+# core/output.h pulls in options.h -> main.h (QApplication), so Qt Widgets headers are needed
+target_link_libraries(kwinglutils PRIVATE Qt${QT_MAJOR_VERSION}::Widgets)
 set_target_properties(kwinglutils PROPERTIES
     VERSION ${KWINEFFECTS_VERSION}
     SOVERSION ${KWINEFFECTS_SOVERSION}
@@ -86,6 +91,7 @@ install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/kwinglutils_export.h
     kwinanimationeffect.h
     kwineffects.h
+    itemgeometry.h
     kwineffectsex.h
     kwinglobals.h
     kwinglplatform.h

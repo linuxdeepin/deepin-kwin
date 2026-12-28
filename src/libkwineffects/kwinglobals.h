@@ -55,6 +55,12 @@ enum OpenGLPlatformInterface {
     EglPlatformInterface,
 };
 
+enum class PresentationModeHint {
+    VSync,
+    Async,
+};
+Q_ENUM_NS(PresentationModeHint)
+
 enum clientAreaOption {
     PlacementArea, // geometry where a window will be initially placed after being mapped
     MovementArea, // ???  window movement snapping area?  ignore struts
