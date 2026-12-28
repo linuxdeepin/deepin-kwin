@@ -385,6 +385,10 @@ QVariantMap ScreenShotDBusInterface2::CaptureArea(int x, int y, int width, int h
         sendErrorReply(s_errorInvalidArea, s_errorInvalidAreaMessage);
         return QVariantMap();
     }
+    if (effects->waylandDisplay() && !m_effect->hasIntersectingScreen(area)) {
+        sendErrorReply(s_errorInvalidArea, s_errorInvalidAreaMessage);
+        return QVariantMap();
+    }
 
     const int fileDescriptor = dup(pipe.fileDescriptor());
     if (fileDescriptor == -1) {

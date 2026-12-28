@@ -86,6 +86,7 @@ public:
     int requestedEffectChainPosition() const override;
 
     static bool supported();
+    bool hasIntersectingScreen(const QRect &area) const;
 
     bool checkInteface = true;
 

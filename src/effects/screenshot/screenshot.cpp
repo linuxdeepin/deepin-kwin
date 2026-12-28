@@ -106,6 +106,17 @@ bool ScreenShotEffect::supported()
     return effects->isOpenGLCompositing() && GLFramebuffer::supported();
 }
 
+bool ScreenShotEffect::hasIntersectingScreen(const QRect &area) const
+{
+    const QList<EffectScreen *> screens = effects->screens();
+    for (const EffectScreen *screen : screens) {
+        if (screen->geometry().intersects(area)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 ScreenShotEffect::ScreenShotEffect()
     : m_dbusInterface1(new ScreenShotDBusInterface1(this))
     , m_dbusInterface2(new ScreenShotDBusInterface2(this))
@@ -179,6 +190,13 @@ QFuture<QImage> ScreenShotEffect::scheduleScreenShot(const QRect &area, ScreenSh
     data.result = QImage(area.size() * devicePixelRatio, QImage::Format_ARGB32_Premultiplied);
     data.result.fill(Qt::transparent);
     data.result.setDevicePixelRatio(devicePixelRatio);
+
+    if (effects->waylandDisplay() && data.screens.isEmpty()) {
+        data.promise.reportStarted();
+        data.promise.reportResult(data.result);
+        data.promise.reportFinished();
+        return data.promise.future();
+    }
 
     m_areaScreenShots.append(data);
     effects->addRepaint(area);

@@ -865,6 +865,10 @@ QString ScreenShotDBusInterface1::screenshotArea(int x, int y, int width, int he
         sendErrorReply(s_errorInvalidArea, s_errorInvalidAreaMsg);
         return QString();
     }
+    if (effects->waylandDisplay() && !m_effect->hasIntersectingScreen(area)) {
+        sendErrorReply(s_errorInvalidArea, s_errorInvalidAreaMsg);
+        return QString();
+    }
 
     ScreenShotFlags flags = ScreenShotFlags();
     if (captureCursor) {
