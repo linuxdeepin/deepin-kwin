@@ -5379,7 +5379,7 @@ WindowShadow *Window::windowShadowObj() const
 
 void Window::updateWindowShadow(bool isForceUpdate)
 {
-    if (!Compositor::compositing() || !Compositor::self()->isOpenGLCompositing()) {
+    if (!Compositor::compositing()) {
         if (m_windowShadowObj) {
             m_windowShadowObj->resetShadowKey();
             updateShadow();

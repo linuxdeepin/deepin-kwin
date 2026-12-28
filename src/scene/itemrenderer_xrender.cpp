@@ -6,6 +6,8 @@
 #include "workspacescene_xrender.h"
 #include "scene/imageitem.h"
 #include "scene/windowitem.h"
+#include "window.h"
+#include "utils/common.h"
 #include "scene/shadowitem.h"
 #include "scene/decorationitem.h"
 #include "scene/workspacescene_xrender.h"
@@ -26,9 +28,9 @@ ItemRendererXRender::~ItemRendererXRender()
 {
 }
 
-ImageItem *ItemRendererXRender::createImageItem(Scene *scene, Item *parent)
+std::unique_ptr<ImageItem> ItemRendererXRender::createImageItem(Item *parent)
 {
-    return new ImageItem(scene, parent);
+    return std::make_unique<ImageItem>(parent);
 }
 
 
@@ -37,17 +39,22 @@ xcb_render_picture_t ItemRendererXRender::xrenderBufferPicture() const
     return m_targetBuffer;
 }
 
-void ItemRendererXRender::beginFrame(RenderTarget *renderTarget)
+void ItemRendererXRender::beginFrame(const RenderTarget &renderTarget, const RenderViewport &viewport)
 {
-    xcb_render_picture_t * targetBuffer = std::get<xcb_render_picture_t *>(renderTarget->nativeHandle());
-    m_targetBuffer = *targetBuffer;
+    const auto nativeHandle = renderTarget.nativeHandle();
+    using PictureHandle = xcb_render_picture_t *;
+    if (const PictureHandle *targetBuffer = std::get_if<PictureHandle>(&nativeHandle)) {
+        if (*targetBuffer) {
+            m_targetBuffer = **targetBuffer;
+        }
+    }
 }
 
 void ItemRendererXRender::endFrame()
 {
 }
 
-void ItemRendererXRender::renderBackground(const QRegion &region)
+void ItemRendererXRender::renderBackground(const RenderTarget &renderTarget, const RenderViewport &viewport, const QRegion &region)
 {
     if (region.isEmpty()) {
         return;
@@ -57,11 +64,11 @@ void ItemRendererXRender::renderBackground(const QRegion &region)
     xcb_render_fill_rectangles(connection(), XCB_RENDER_PICT_OP_SRC, xrenderBufferPicture(), col, rects.count(), rects.data());
 }
 
-void ItemRendererXRender::renderItem(Item *item, int mask, const QRegion &_region, const WindowPaintData &data)
+void ItemRendererXRender::renderItem(const RenderTarget &renderTarget, const RenderViewport &viewport, Item *item, int mask, const QRegion &_region, const WindowPaintData &data)
 {
     QRegion region = _region;
 
-    const QRect boundingRect = item->mapToGlobal(item->boundingRect()).toAlignedRect();
+    const QRect boundingRect = item->mapToScene(item->boundingRect()).toAlignedRect();
     if (!(mask & (Effect::PAINT_WINDOW_TRANSFORMED | Effect::PAINT_SCREEN_TRANSFORMED))) {
         region &= boundingRect;
     }
@@ -77,7 +84,7 @@ void ItemRendererXRender::renderItem(Item *item, int mask, const QRegion &_regio
             break;
         }
         if (childItem->explicitVisible()) {
-            renderItem(childItem, mask, _region, data);
+            renderItem(renderTarget, viewport, childItem, mask, _region, data);
         }
     }
 
@@ -89,7 +96,7 @@ void ItemRendererXRender::renderItem(Item *item, int mask, const QRegion &_regio
     } else if (auto imageItem = qobject_cast<ImageItem *>(item)) {
         renderImageItem(imageItem);
     } else if (auto shadowItem = qobject_cast<ShadowItem *>(item)) {
-        renderShadowItem(shadowItem);
+        renderShadowItem(shadowItem, _region, data);
     }
 
     for (Item *childItem : sortedChildItems) {
@@ -97,7 +104,7 @@ void ItemRendererXRender::renderItem(Item *item, int mask, const QRegion &_regio
             continue;
         }
         if (childItem->explicitVisible()) {
-            renderItem(childItem, mask, _region, data);
+            renderItem(renderTarget, viewport, childItem, mask, _region, data);
         }
     }
 
@@ -179,7 +186,7 @@ void ItemRendererXRender::renderSurfaceItem(SurfaceItem *surfaceItem, int mask, 
     // // do required transformations
 
     QRectF cr = QRectF(win->clientPos(), win->clientSize());
-    QRectF dr = surfaceItem->mapToGlobal(cr).toAlignedRect();
+    QRectF dr = surfaceItem->mapToScene(cr).toAlignedRect();
 
     bool opaque = win->hasAlpha() ? (opaqueRegion == QRegion(cr.toRect())) : true;
 
@@ -191,12 +198,12 @@ void ItemRendererXRender::renderSurfaceItem(SurfaceItem *surfaceItem, int mask, 
         if (win->shape()) {
             // "xeyes" + decoration
             transformed_shape -= cr.toRect();
-            for (QRectF& rect : surfaceItem->shape()) {
+            for (const QRectF &rect : surfaceItem->shape()) {
                 transformed_shape = transformed_shape.united(rect.toRect());
             }
         }
     } else {
-        for (QRectF& rect : surfaceItem->shape()) {
+        for (const QRectF &rect : surfaceItem->shape()) {
             transformed_shape = transformed_shape.united(rect.toRect());
         }
     }
@@ -241,12 +248,12 @@ void ItemRendererXRender::renderSurfaceItem(SurfaceItem *surfaceItem, int mask, 
 
         // For shaped windows, we need to render each shape rectangle separately
         // to ensure correct clipping behavior
-        const QVector<QRectF> shapeRects = surfaceItem->shape();
+        const QList<QRectF> shapeRects = surfaceItem->shape();
         if (shapeRects.size() > 1 || (shapeRects.size() == 1 && shapeRects[0] != QRectF(0, 0, cr.width(), cr.height()))) {
             // Window has a custom shape, render each shape part separately
             for (const QRectF &shapeRect : shapeRects) {
                 QRectF sourceRect = shapeRect;
-                QRectF targetRect = surfaceItem->mapToGlobal(shapeRect);
+                QRectF targetRect = surfaceItem->mapToScene(shapeRect);
 
                 // Only render if the shape part intersects with the render region
                 if (region.intersects(targetRect.toRect())) {
@@ -294,10 +301,10 @@ void ItemRendererXRender::renderDecorationItem(DecorationItem *decorationItem, i
         bottom = renderer->picture(SceneXRenderDecorationRenderer::DecorationPart::Bottom);
     }
     if (!noBorder) {
-        dtr = decorationItem->mapToGlobal(dtr).toAlignedRect();
-        dlr = decorationItem->mapToGlobal(dlr).toAlignedRect();
-        drr = decorationItem->mapToGlobal(drr).toAlignedRect();
-        dbr = decorationItem->mapToGlobal(dbr).toAlignedRect();
+        dtr = decorationItem->mapToScene(dtr).toAlignedRect();
+        dlr = decorationItem->mapToScene(dlr).toAlignedRect();
+        drr = decorationItem->mapToScene(drr).toAlignedRect();
+        dbr = decorationItem->mapToScene(dbr).toAlignedRect();
     }
 
     //END deco preparations
@@ -322,10 +329,60 @@ void ItemRendererXRender::renderDecorationItem(DecorationItem *decorationItem, i
             renderDeco(bottom, dbr);
         }
     }
+    xcb_xfixes_set_picture_clip_region(connection(), renderTarget, XCB_NONE, 0, 0);
 }
 
-void ItemRendererXRender::renderShadowItem(ShadowItem *shadowItem) const
+void ItemRendererXRender::renderShadowItem(ShadowItem *shadowItem, const QRegion &region, const WindowPaintData &data) const
 {
+    const auto provider = static_cast<const SceneXRenderShadowTextureProvider *>(shadowItem->textureProvider());
+    const xcb_render_picture_t shadowPicture = provider->picture();
+    if (shadowPicture == XCB_RENDER_PICTURE_NONE) {
+        return;
+    }
+
+    const qreal opacity = shadowItem->opacity() * data.opacity();
+    if (opacity <= 0.0) {
+        return;
+    }
+
+    const xcb_render_picture_t renderTarget = xrenderBufferPicture();
+    xcb_render_picture_t shadowAlpha = XCB_RENDER_PICTURE_NONE;
+    if (opacity < 1.0) {
+        shadowAlpha = XRenderUtils::xRenderBlendPicture(opacity);
+    }
+
+    XFixesRegion xregion(region);
+    xcb_xfixes_set_picture_clip_region(connection(), renderTarget, xregion, 0, 0);
+
+    const WindowQuadList quads = shadowItem->quads();
+    for (const WindowQuad &quad : quads) {
+        const qreal tx = quad[0].u();
+        const qreal ty = quad[0].v();
+        const qreal sw = quad[1].u() - tx;
+        const qreal sh = quad[3].v() - ty;
+        const QRect dest = shadowItem->mapToScene(quad.bounds()).toAlignedRect();
+        if (sw <= 0.0 || sh <= 0.0 || dest.isEmpty()) {
+            continue;
+        }
+
+        xcb_render_transform_t xform = {};
+        xform.matrix11 = DOUBLE_TO_FIXED(sw / dest.width());
+        xform.matrix22 = DOUBLE_TO_FIXED(sh / dest.height());
+        xform.matrix33 = DOUBLE_TO_FIXED(1.0);
+        xform.matrix13 = DOUBLE_TO_FIXED(tx);
+        xform.matrix23 = DOUBLE_TO_FIXED(ty);
+        xcb_render_set_picture_transform(connection(), shadowPicture, xform);
+
+        xcb_render_composite(connection(), XCB_RENDER_PICT_OP_OVER, shadowPicture, shadowAlpha, renderTarget,
+                             0, 0, 0, 0, dest.x(), dest.y(), dest.width(), dest.height());
+    }
+
+    xcb_render_transform_t identity = {};
+    identity.matrix11 = DOUBLE_TO_FIXED(1.0);
+    identity.matrix22 = DOUBLE_TO_FIXED(1.0);
+    identity.matrix33 = DOUBLE_TO_FIXED(1.0);
+    xcb_render_set_picture_transform(connection(), shadowPicture, identity);
+    xcb_xfixes_set_picture_clip_region(connection(), renderTarget, XCB_NONE, 0, 0);
 }
 
 void ItemRendererXRender::renderImageItem(ImageItem *imageItem) const

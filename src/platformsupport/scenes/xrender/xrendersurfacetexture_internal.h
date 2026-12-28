@@ -18,6 +18,9 @@ class KWIN_EXPORT XRenderSurfaceTextureInternal : public XRenderSurfaceTexture
 public:
     XRenderSurfaceTextureInternal(XRenderBackend *backend, SurfacePixmapInternal *pixmap);
 
+    bool create() override;
+    void update(const QRegion &region) override;
+
 protected:
     SurfacePixmapInternal *m_pixmap;
 };
