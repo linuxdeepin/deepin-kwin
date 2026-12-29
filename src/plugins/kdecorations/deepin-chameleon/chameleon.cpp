@@ -56,6 +56,7 @@
 #include "window.h"
 #include "composite.h"
 #include "core/renderbackend.h"
+#include "main.h"
 #include "workspace.h"
 
 Q_DECLARE_METATYPE(QPainterPath)
@@ -437,8 +438,30 @@ void Chameleon::updateButtonsGeometry()
 
     // adjust button position
     const int bHeight = noTitleBar() ? 0 : titleBarHeight();
+    const bool isNativeX11 = KWin::kwinApp()->operationMode() == KWin::Application::OperationModeX11;
 
-    const int bWidth = 50 * m_theme->windowPixelRatio();
+    // Lay the buttons out on whole device pixels. At fractional scales a button
+    // boundary that falls between two device pixels makes the background of the
+    // button fade out over one pixel, which reads as a light seam between two
+    // buttons as soon as one of them is hovered.
+    qreal dpr = 1.0;
+    if (KWin::Window *kwinWindow = dynamic_cast<KWin::Window *>(m_client)) {
+        if (const KWin::Output *output = kwinWindow->output()) {
+            dpr = output->scale();
+        }
+    }
+    const auto snapToDevice = [dpr](qreal value) {
+        return qRound(value * dpr) / dpr;
+    };
+
+    // Native X11 already carries the complete UI scale in windowPixelRatio.
+    // Preserve its pre-port integer width and positions instead of snapping them
+    // again with the native output's fixed scale of 1.
+    const int nativeX11ButtonWidth = 50 * m_theme->windowPixelRatio();
+    const qreal bWidth = isNativeX11 ? nativeX11ButtonWidth : snapToDevice(50 * m_theme->windowPixelRatio());
+    const auto alignButtonX = [isNativeX11, &snapToDevice](qreal value) {
+        return isNativeX11 ? value : snapToDevice(value);
+    };
 
     if (m_leftButtons->buttons().isEmpty()) {
         m_leftButtons->addButton(ChameleonButton::create(KDecoration2::DecorationButtonType::Menu, this, m_leftButtons));
@@ -462,9 +485,9 @@ void Chameleon::updateButtonsGeometry()
         m_leftButtons->buttons().front()->setGeometry(QRectF(menuIconPos(), QSizeF(menuIconWidth(), menuIconHeight())));
         if (c->isMaximizedHorizontally()) {
             // add offsets on the side buttons, to preserve padding, but satisfy Fitts law
-            m_leftButtons->setPos(QPointF(menuIconPos().x(), menuIconPos().y() + vPadding));
+            m_leftButtons->setPos(QPointF(alignButtonX(menuIconPos().x()), menuIconPos().y() + vPadding));
         } else {
-            m_leftButtons->setPos(QPointF(menuIconPos().x() + hPadding + borderLeft(), menuIconPos().y() + vPadding));
+            m_leftButtons->setPos(QPointF(alignButtonX(menuIconPos().x() + hPadding + borderLeft()), menuIconPos().y() + vPadding));
         }
     }
 
@@ -479,9 +502,9 @@ void Chameleon::updateButtonsGeometry()
 
         if (c->isMaximizedHorizontally()) {
             m_rightButtons->buttons().back()->setGeometry(QRectF(QPoint(0, 0), QSizeF(bWidth + hPadding, bHeight)));
-            m_rightButtons->setPos(QPointF(size().width() - m_rightButtons->geometry().width(), vPadding));
+            m_rightButtons->setPos(QPointF(alignButtonX(size().width() - m_rightButtons->geometry().width()), vPadding));
         } else {
-            m_rightButtons->setPos(QPointF(size().width() - m_rightButtons->geometry().width() - hPadding - borderRight(), vPadding));
+            m_rightButtons->setPos(QPointF(alignButtonX(size().width() - m_rightButtons->geometry().width() - hPadding - borderRight()), vPadding));
         }
     }
 
