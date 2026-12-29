@@ -39,6 +39,7 @@ public:
 
     QVector<QRectF> shape() const override;
     QRegion opaque() const override;
+    QVector<QRectF> opaqueRects() const override;
 
 private Q_SLOTS:
     void handleBufferGeometryChanged(Window *window, const QRectF &old);

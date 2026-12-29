@@ -829,6 +829,14 @@ public:
      * @see hasAlpha
      */
     const QRegion &opaqueRegion() const;
+
+    /**
+     * The area that the window reports to be opaque, in logical window
+     * coordinates without any rounding. X11 clients report it in native pixels,
+     * so the logical rect stays fractional here.
+     */
+    QVector<QRectF> opaqueRegionRects() const;
+
     QVector<QRectF> shapeRegion() const;
 
     bool skipsCloseAnimation() const;
@@ -2113,6 +2121,7 @@ private:
     ClientMachine *m_clientMachine;
     xcb_window_t m_wmClientLeader;
     QRegion opaque_region;
+    QVector<QRectF> m_opaqueRegionRects;
     mutable QVector<QRectF> m_shapeRegion;
     mutable bool m_shapeRegionIsValid = false;
     bool m_skipCloseAnimation;
@@ -2517,6 +2526,11 @@ inline bool Window::hasAlpha() const
 inline const QRegion &Window::opaqueRegion() const
 {
     return opaque_region;
+}
+
+inline QVector<QRectF> Window::opaqueRegionRects() const
+{
+    return m_opaqueRegionRects;
 }
 
 inline EffectWindowImpl *Window::effectWindow()
