@@ -1299,7 +1299,6 @@ void MultitaskViewExEffect::grabbedKeyboardEvent(QKeyEvent *keyEvent)
         if (EffectWindow *w = hoverWindow(*kv)) {
             w->closeWindow();
             setHoverWindow(*kv, nullptr);
-            requestExit();
         }
         break;
     case NavActionType::Lock:

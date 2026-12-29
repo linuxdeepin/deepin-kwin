@@ -277,7 +277,6 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
     connect(view.scene->windowOverlay(), &WindowOverlayControl::closeClicked, view.scene.get(), [this, &view](int index) {
         if (EffectWindow *w = overlayWindowAt(view, index)) {
             w->closeWindow();
-            requestExit();
         }
     });
     connect(view.scene->windowOverlay(), &WindowOverlayControl::topClicked, view.scene.get(), [this, &view](int index) {
