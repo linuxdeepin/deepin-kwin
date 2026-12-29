@@ -356,6 +356,7 @@ void MultitaskViewExEffect::setRunning(bool run)
         // must not run against them.
         m_session.sessionStarted();
         m_captureWindows.clear();
+        resetOverlayState();
         m_captureInputSuspended = false;
         syncViews();
         m_exitRequested = false;
@@ -390,6 +391,7 @@ void MultitaskViewExEffect::setRunning(bool run)
         m_keyboardGrabRetryTimer.stop();
         m_keyboardGrabRetries = 0;
         m_captureWindows.clear();
+        resetOverlayState();
         m_captureInputSuspended = false;
         m_pointerHandoff = false;
         m_handoffLeaveScheduled = false;
@@ -751,7 +753,14 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
         painter.paintWindow(w, w->frameGeometry(), w->frameGeometry(), 1.0);
     }
     for (EffectWindow *w : effects->stackingOrder()) {
-        if (!m_captureWindows.contains(w) || w->isDeleted() || !w->isVisible()) {
+        if (w->isDeleted()) {
+            continue;
+        }
+        if (m_captureWindows.contains(w)) {
+            if (!w->isVisible()) {
+                continue;
+            }
+        } else if (!isVisibleNotificationWindow(w)) {
             continue;
         }
         painter.paintWindow(w, w->frameGeometry(), w->frameGeometry(), 1.0);
@@ -823,7 +832,7 @@ void MultitaskViewExEffect::paintWindow(EffectWindow *w, int mask, QRegion regio
     if (m_consumeBackgroundPass) {
         return;
     }
-    if (m_captureWindows.contains(w)) {
+    if (m_captureWindows.contains(w) || isVisibleNotificationWindow(w)) {
         return;
     }
     if (isDockPreviewWindow(w)) {
@@ -896,6 +905,27 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
         return;
     }
     const QPointF globalPos = static_cast<QMouseEvent *>(event)->pos();
+    const QEvent::Type eventType = event->type();
+    if (eventType == QEvent::MouseMove || eventType == QEvent::MouseButtonPress) {
+        auto *mouseEvent = static_cast<QMouseEvent *>(event);
+        EffectWindow *notification = m_views.anyWindowDragActive() ? nullptr : notificationAt(globalPos);
+        if (eventType == QEvent::MouseMove) {
+            if (notification) {
+                if (m_views.clearHoverCells()) {
+                    effects->addRepaintFull();
+                }
+                if (mouseEvent->buttons() == Qt::NoButton) {
+                    enterNotificationHoverPassthrough();
+                }
+                event->accept();
+                return;
+            }
+        } else if (notification) {
+            enterNotificationHoverPassthrough();
+            event->accept();
+            return;
+        }
+    }
     ScreenView *view = viewAtGlobal(globalPos);
     PointerRouter router(m_views);
     if (!view) {
@@ -1075,7 +1105,9 @@ void MultitaskViewExEffect::leavePointerHandoff()
         return;
     }
     m_pointerHandoff = false;
-    effects->startMouseInterception(this, Qt::PointingHandCursor);
+    if (!m_notificationHoverPassthrough) {
+        effects->startMouseInterception(this, Qt::PointingHandCursor);
+    }
     tryGrabKeyboard();
 }
 
@@ -1177,10 +1209,16 @@ void MultitaskViewExEffect::slotMouseChanged(const QPoint &pos, const QPoint &ol
                                              Qt::KeyboardModifiers modifiers, Qt::KeyboardModifiers oldmodifiers)
 {
     Q_UNUSED(oldpos);
-    Q_UNUSED(oldbuttons);
     Q_UNUSED(modifiers);
     Q_UNUSED(oldmodifiers);
     m_pointerButtons = buttons;
+    m_notificationHoverButtons = buttons;
+    const Qt::MouseButtons released = oldbuttons & ~buttons;
+    if (m_notificationHoverPassthrough && m_running && !m_exitRequested
+        && released.testFlag(Qt::LeftButton) && notificationAt(pos)) {
+        requestExit();
+    }
+    updateNotificationHover(pos);
     if (!m_running || m_captureInputSuspended) {
         return;
     }
@@ -1193,6 +1231,50 @@ void MultitaskViewExEffect::onShowWorkspaceChanged()
         return;
     }
     toggle();
+}
+
+EffectWindow *MultitaskViewExEffect::notificationAt(const QPointF &globalPos) const
+{
+    const EffectWindowList stacking = effects->stackingOrder();
+    for (int i = stacking.size() - 1; i >= 0; --i) {
+        EffectWindow *w = stacking.at(i);
+        if (isVisibleNotificationWindow(w) && w->frameGeometry().contains(globalPos)) {
+            return w;
+        }
+    }
+    return nullptr;
+}
+
+void MultitaskViewExEffect::enterNotificationHoverPassthrough()
+{
+    if (m_notificationHoverPassthrough || !m_running || m_captureInputSuspended) {
+        return;
+    }
+    m_notificationHoverPassthrough = true;
+    effects->stopMouseInterception(this);
+}
+
+void MultitaskViewExEffect::updateNotificationHover(const QPointF &globalPos)
+{
+    if (!m_notificationHoverPassthrough || m_notificationHoverButtons != Qt::NoButton) {
+        return;
+    }
+    if (notificationAt(globalPos)) {
+        return;
+    }
+    QTimer::singleShot(0, this, [this]() {
+        if (!m_notificationHoverPassthrough || !m_running || m_exitRequested || m_captureInputSuspended
+            || m_notificationHoverButtons != Qt::NoButton) {
+            return;
+        }
+        if (notificationAt(effects->cursorPos())) {
+            return;
+        }
+        m_notificationHoverPassthrough = false;
+        if (!m_pointerHandoff) {
+            effects->startMouseInterception(this, Qt::PointingHandCursor);
+        }
+    });
 }
 
 void MultitaskViewExEffect::grabbedKeyboardEvent(QKeyEvent *keyEvent)
