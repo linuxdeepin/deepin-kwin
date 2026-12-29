@@ -1126,6 +1126,7 @@ public:
     virtual MaximizeMode maximizeMode() const;
     virtual MaximizeMode requestedMaximizeMode() const;
     virtual void maximize(MaximizeMode mode, bool animated = true);
+    void maximizeIfInitialGeometryOversized();
     void setMaximized(bool maxi) { m_maximized = maxi; }
     bool isMaximized() const
     {

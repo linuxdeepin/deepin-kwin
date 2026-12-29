@@ -1389,6 +1389,7 @@ void Workspace::addWaylandWindow(Window *window)
 {
     setupWindowConnections(window);
     window->updateLayer();
+    bool placed = false;
     if (window->isPlaceable()) {
         const QRectF area = clientArea(PlacementArea, window, activeOutput());
         bool placementDone = false;
@@ -1403,12 +1404,16 @@ void Workspace::addWaylandWindow(Window *window)
         }
         if (!placementDone) {
             m_placement->place(window, area);
+            placed = true;
         }
     }
     m_allClients.append(window);
     addToStack(window);
 
     updateStackingOrder(true);
+    if (placed) {
+        window->maximizeIfInitialGeometryOversized();
+    }
     updateClientArea();
     sendWorkArea(window);
     if (window->wantsInput() && !window->isMinimized() && !window->isDesktop()) {

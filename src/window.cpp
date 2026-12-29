@@ -1963,6 +1963,63 @@ void Window::setMaximize(bool vertically, bool horizontally, bool animated)
     maximize(mode, animated);
 }
 
+void Window::maximizeIfInitialGeometryOversized()
+{
+    if (!isPlaceable()
+        || !isMaximizable()
+        || requestedMaximizeMode() != MaximizeRestore
+        || isRequestedFullScreen()) {
+        return;
+    }
+
+    const QRectF area = workspace()->clientArea(PlacementArea, this, moveResizeOutput());
+    if (!area.isValid()) {
+        return;
+    }
+
+    const QRectF fullArea = workspace()->clientArea(FullArea, this, area.center());
+    const QSizeF screenSize = workspace()->clientArea(ScreenArea, this, area.center()).size();
+    const QSizeF frameSize = moveResizeGeometry().size();
+    const QSizeF clientSize = this->clientSize();
+    const QSizeF maxFrameSize = clientSizeToFrameSize(maxSize());
+
+    MaximizeMode mode = MaximizeRestore;
+    bool keepInFullArea = false;
+    bool constrainToMaxSize = false;
+
+    if (frameSize.width() >= area.width()) {
+        if (maxFrameSize.width() < area.width()) {
+            constrainToMaxSize = true;
+        } else if (frameSize.width() < fullArea.width() && clientSize.width() > screenSize.width() + 1) {
+            keepInFullArea = true;
+        } else {
+            mode = MaximizeMode(mode | MaximizeHorizontal);
+        }
+    }
+
+    if (frameSize.height() >= area.height()) {
+        if (maxFrameSize.height() < area.height()) {
+            constrainToMaxSize = true;
+        } else if (frameSize.height() < fullArea.height() && clientSize.height() > screenSize.height() + 1) {
+            keepInFullArea = true;
+        } else {
+            mode = MaximizeMode(mode | MaximizeVertical);
+        }
+    }
+
+    if (mode != MaximizeRestore) {
+        maximize(mode);
+    }
+    if (keepInFullArea) {
+        keepInArea(fullArea);
+    }
+    if (constrainToMaxSize) {
+        QRectF geometry = moveResizeGeometry();
+        geometry.setSize(geometry.size().boundedTo(maxFrameSize));
+        moveResize(keepInArea(geometry, fullArea));
+    }
+}
+
 bool Window::startInteractiveMoveResize()
 {
     FUNC_DEBUG_LOG(Q_FUNC_INFO, window());
