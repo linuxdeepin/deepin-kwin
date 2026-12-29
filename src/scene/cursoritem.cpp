@@ -56,6 +56,23 @@ void CursorItem::setSurface(KWaylandServer::SurfaceInterface *surface)
             m_surfaceItem.reset();
         }
     }
+
+    // 客户端光标表面大小限制：wl_pointer.set_cursor 允许任意尺寸的 wl_surface，
+    // 超大表面会被原样渲染成巨型光标；上限与 DRM 硬件光标平面能力一致，
+    // 超出部分按 item 变换等比缩小。
+    const int maxCursorSize = clientCursorSizeLimit();
+    if (m_surfaceItem && surface) {
+        const QSizeF surfaceSize = surface->size();
+        if (surfaceSize.width() > maxCursorSize || surfaceSize.height() > maxCursorSize) {
+            const qreal factor = qMin(qreal(maxCursorSize) / surfaceSize.width(),
+                                      qreal(maxCursorSize) / surfaceSize.height());
+            QMatrix4x4 scaleMatrix;
+            scaleMatrix.scale(factor, factor, 1.0);
+            m_surfaceItem->setTransform(scaleMatrix);
+        } else {
+            m_surfaceItem->setTransform(QMatrix4x4());
+        }
+    }
 }
 
 void CursorItem::setImage(const QImage &image)
