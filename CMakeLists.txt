@@ -292,7 +292,7 @@ set_package_properties(WaylandProtocols PROPERTIES
 )
 
 if(BUILD_ON_V25)
-    find_package(DeepinWaylandProtocols 1.9.0 CONFIG)
+    find_package(DeepinWaylandProtocols 1.10.0 CONFIG)
     set_package_properties(DeepinWaylandProtocols PROPERTIES
         TYPE REQUIRED
         PURPOSE "Collection of Deepin-specific Wayland protocols"
@@ -300,7 +300,7 @@ if(BUILD_ON_V25)
     )
     set(PLASMA_WAYLAND_PROTOCOLS_DIR ${DEEPIN_WAYLAND_PROTOCOLS_DIR})
 else()
-    find_package(PlasmaWaylandProtocols 1.9.0 CONFIG)
+    find_package(PlasmaWaylandProtocols 1.10.0 CONFIG)
     set_package_properties(PlasmaWaylandProtocols PROPERTIES
         TYPE REQUIRED
         PURPOSE "Collection of Plasma-specific Wayland protocols"
