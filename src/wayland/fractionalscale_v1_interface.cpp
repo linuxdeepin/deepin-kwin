@@ -49,7 +49,9 @@ FractionalScaleV1Interface::FractionalScaleV1Interface(SurfaceInterface *surface
 {
     SurfaceInterfacePrivate *surfacePrivate = SurfaceInterfacePrivate::get(surface);
     surfacePrivate->fractionalScaleExtension = this;
-    setPreferredScale(surfacePrivate->preferredScale);
+    if (surfacePrivate->preferredScale.has_value()) {
+        setPreferredScale(surfacePrivate->preferredScale.value());
+    }
 }
 
 FractionalScaleV1Interface::~FractionalScaleV1Interface()

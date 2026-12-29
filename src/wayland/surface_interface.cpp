@@ -74,7 +74,9 @@ void SurfaceInterfacePrivate::addChild(SubSurfaceInterface *child)
     cached.above.append(child);
     current.above.append(child);
     child->surface()->setOutputs(outputs);
-    child->surface()->setPreferredScale(preferredScale);
+    if (preferredScale.has_value()) {
+        child->surface()->setPreferredScale(preferredScale.value());
+    }
 
     Q_EMIT q->childSubSurfaceAdded(child);
     Q_EMIT q->childSubSurfacesChanged();
@@ -366,10 +368,9 @@ SurfaceInterface::SurfaceInterface(CompositorInterface *compositor, wl_resource 
     d->init(resource);
     d->client = compositor->display()->getConnection(d->resource()->client());
 
-    d->pendingScaleOverride = d->client->scaleOverride();
-    d->scaleOverride = d->pendingScaleOverride;
+    d->scaleOverride = d->client->scaleOverride();
     connect(d->client, &ClientConnection::scaleOverrideChanged, this, [this]() {
-        d->pendingScaleOverride = d->client->scaleOverride();
+        d->updateScaleOverride();
     });
 }
 
@@ -559,50 +560,8 @@ void SurfaceState::mergeInto(SurfaceState *target)
     wl_list_init(&frameCallbacks);
 }
 
-void SurfaceInterfacePrivate::applyState(SurfaceState *next)
+void SurfaceInterfacePrivate::updateBufferGeometry()
 {
-    const bool bufferChanged = next->bufferIsSet;
-    const bool opaqueRegionChanged = next->opaqueIsSet;
-    const bool scaleFactorChanged = next->bufferScaleIsSet && (current.bufferScale != next->bufferScale);
-    const bool transformChanged = next->bufferTransformIsSet && (current.bufferTransform != next->bufferTransform);
-    const bool shadowChanged = next->shadowIsSet;
-    const bool blurChanged = next->blurIsSet;
-    const bool contrastChanged = next->contrastIsSet;
-    const bool slideChanged = next->slideIsSet;
-    const bool childrenChanged = next->childrenChanged;
-    const bool visibilityChanged = bufferChanged && bool(current.buffer) != bool(next->buffer);
-
-    const QSizeF oldSurfaceSize = surfaceSize;
-    const QSize oldBufferSize = bufferSize;
-    const QMatrix4x4 oldSurfaceToBufferMatrix = surfaceToBufferMatrix;
-    const QRegion oldInputRegion = inputRegion;
-
-    next->mergeInto(&current);
-    scaleOverride = pendingScaleOverride;
-
-    if (lockedPointer) {
-        auto lockedPointerPrivate = LockedPointerV1InterfacePrivate::get(lockedPointer);
-        lockedPointerPrivate->commit();
-    }
-    if (confinedPointer) {
-        auto confinedPointerPrivate = ConfinedPointerV1InterfacePrivate::get(confinedPointer);
-        confinedPointerPrivate->commit();
-    }
-
-    if (bufferRef != current.buffer) {
-        if (bufferRef) {
-            bufferRef->unref();
-        }
-        bufferRef = current.buffer;
-        if (bufferRef) {
-            bufferRef->ref();
-            if (isSkipBuffer) {
-                bufferRef->skipRelease();
-            }
-        }
-    }
-
-    // TODO: Refactor the state management code because it gets more clumsy.
     if (current.buffer) {
         bufferSize = current.buffer->size();
 
@@ -657,6 +616,51 @@ void SurfaceInterfacePrivate::applyState(SurfaceState *next)
 
     surfaceToBufferMatrix = buildSurfaceToBufferMatrix();
     bufferToSurfaceMatrix = surfaceToBufferMatrix.inverted();
+}
+
+void SurfaceInterfacePrivate::applyState(SurfaceState *next)
+{
+    const bool bufferChanged = next->bufferIsSet;
+    const bool opaqueRegionChanged = next->opaqueIsSet;
+    const bool scaleFactorChanged = next->bufferScaleIsSet && (current.bufferScale != next->bufferScale);
+    const bool transformChanged = next->bufferTransformIsSet && (current.bufferTransform != next->bufferTransform);
+    const bool shadowChanged = next->shadowIsSet;
+    const bool blurChanged = next->blurIsSet;
+    const bool contrastChanged = next->contrastIsSet;
+    const bool slideChanged = next->slideIsSet;
+    const bool childrenChanged = next->childrenChanged;
+    const bool visibilityChanged = bufferChanged && bool(current.buffer) != bool(next->buffer);
+
+    const QSizeF oldSurfaceSize = surfaceSize;
+    const QSize oldBufferSize = bufferSize;
+    const QMatrix4x4 oldSurfaceToBufferMatrix = surfaceToBufferMatrix;
+    const QRegion oldInputRegion = inputRegion;
+
+    next->mergeInto(&current);
+
+    if (lockedPointer) {
+        auto lockedPointerPrivate = LockedPointerV1InterfacePrivate::get(lockedPointer);
+        lockedPointerPrivate->commit();
+    }
+    if (confinedPointer) {
+        auto confinedPointerPrivate = ConfinedPointerV1InterfacePrivate::get(confinedPointer);
+        confinedPointerPrivate->commit();
+    }
+
+    if (bufferRef != current.buffer) {
+        if (bufferRef) {
+            bufferRef->unref();
+        }
+        bufferRef = current.buffer;
+        if (bufferRef) {
+            bufferRef->ref();
+            if (isSkipBuffer) {
+                bufferRef->skipRelease();
+            }
+        }
+    }
+
+    updateBufferGeometry();
     if (opaqueRegionChanged) {
         Q_EMIT q->opaqueChanged(opaqueRegion);
     }
@@ -717,6 +721,39 @@ void SurfaceInterfacePrivate::applyState(SurfaceState *next)
         role->commit();
     }
     Q_EMIT q->committed();
+}
+
+void SurfaceInterfacePrivate::updateScaleOverride()
+{
+    const qreal newScale = client->scaleOverride();
+    if (scaleOverride == newScale) {
+        return;
+    }
+
+    const QSizeF oldSurfaceSize = surfaceSize;
+    const QMatrix4x4 oldSurfaceToBufferMatrix = surfaceToBufferMatrix;
+    const QRegion oldInputRegion = inputRegion;
+    const QRegion oldOpaqueRegion = opaqueRegion;
+
+    // This is compositor state, not double-buffered client state. Recompute
+    // from current immediately: an idle Xwayland surface may never commit.
+    // Do not apply pending/cached state or advance synchronized subsurfaces,
+    // pointer constraints, frame callbacks or the surface role.
+    scaleOverride = newScale;
+    updateBufferGeometry();
+
+    if (oldOpaqueRegion != opaqueRegion) {
+        Q_EMIT q->opaqueChanged(opaqueRegion);
+    }
+    if (oldInputRegion != inputRegion) {
+        Q_EMIT q->inputChanged(inputRegion);
+    }
+    if (oldSurfaceToBufferMatrix != surfaceToBufferMatrix) {
+        Q_EMIT q->surfaceToBufferMatrixChanged();
+    }
+    if (oldSurfaceSize != surfaceSize) {
+        Q_EMIT q->sizeChanged();
+    }
 }
 
 void SurfaceInterfacePrivate::commitSubSurface()
@@ -1123,7 +1160,7 @@ PresentationHint SurfaceInterface::presentationHint() const
 
 void SurfaceInterface::setPreferredScale(qreal scale)
 {
-    if (scale == d->preferredScale) {
+    if (d->preferredScale.has_value() && scale == *d->preferredScale) {
         return;
     }
     d->preferredScale = scale;

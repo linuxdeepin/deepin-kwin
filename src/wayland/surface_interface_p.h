@@ -13,6 +13,8 @@
 #include <QVector>
 // Wayland
 #include "qwayland-server-wayland.h"
+// C++
+#include <optional>
 
 namespace KWaylandServer
 {
@@ -98,6 +100,8 @@ public:
 
     void commitSubSurface();
     QMatrix4x4 buildSurfaceToBufferMatrix();
+    void updateBufferGeometry();
+    void updateScaleOverride();
     void applyState(SurfaceState *next);
 
     bool computeEffectiveMapped() const;
@@ -129,10 +133,9 @@ public:
     bool mapped = false;
     bool hasCacheState = false;
     qreal scaleOverride = 1.;
-    qreal pendingScaleOverride = 1.;
 
     QVector<OutputInterface *> outputs;
-    qreal preferredScale = 1.0;
+    std::optional<qreal> preferredScale;
 
     LockedPointerV1Interface *lockedPointer = nullptr;
     ConfinedPointerV1Interface *confinedPointer = nullptr;
