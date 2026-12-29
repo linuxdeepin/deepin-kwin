@@ -224,6 +224,7 @@ bool Shadow::init()
     m_shadowElements[ShadowElementTopLeft] = WindowShadow::m_cacheShadow[m_window->windowShadowObj()->getShadowKey()][7];
 
     m_offset = m_window->windowShadowObj()->getPadding();
+    m_scale = m_window->windowShadowObj()->getScale();
 
     Q_EMIT offsetChanged();
     if (!prepareBackend()) {

@@ -7,8 +7,10 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 #include "windowshadow.h"
-#include "window.h"
+#include "core/output.h"
 #include "decorationstyle.h"
+#include "main.h"
+#include "window.h"
 #include "workspace.h"
 #include <QPainter>
 
@@ -107,11 +109,16 @@ bool WindowShadow::getShadow()
 {
     shadowConfig st;
     st.windowRadius = getWindowRadius().toPoint();
+    const bool nativeX11 = kwinApp()->operationMode() == Application::OperationModeX11;
+    const qreal osScreenScale = workspace()->getOsScreenScale();
 
+    // Native X11 renders the shadow item directly in physical coordinates.
+    // Preserve the pre-port logical growth here, while Wayland continues to
+    // bake at the render-target scale below.
     if (m_window->windowStyleObj()->propertyIsValid(DecorationStyle::ShadowOffsetProperty)) {
         st.shadowOffset = m_window->windowStyleObj()->shadowOffset().toPoint();
     } else {
-        st.shadowOffset = QPoint(0, getDefaultShadowOffset() * workspace()->self()->getOsScreenScale());
+        st.shadowOffset = QPoint(0, getDefaultShadowOffset() * (nativeX11 ? osScreenScale : 1.0));
     }
 
     if (m_window->windowStyleObj()->propertyIsValid(DecorationStyle::ShadowColorProperty)) {
@@ -123,13 +130,13 @@ bool WindowShadow::getShadow()
     if (m_window->windowStyleObj()->propertyIsValid(DecorationStyle::ShadowRadiusProperty)) {
         st.shadowRadius = m_window->windowStyleObj()->shadowRadius();
     } else {
-        st.shadowRadius = getDefaultShadowRadius() * workspace()->self()->getOsScreenScale();
+        st.shadowRadius = getDefaultShadowRadius() * (nativeX11 ? osScreenScale : 1.0);
     }
 
     if (m_window->windowStyleObj()->propertyIsValid(DecorationStyle::BorderWidthProperty)) {
         st.borderWidth = m_window->windowStyleObj()->borderWidth();
     } else {
-        st.borderWidth = 1 * workspace()->self()->getOsScreenScale();
+        st.borderWidth = nativeX11 ? osScreenScale : 1;
     }
 
     if (m_window->windowStyleObj()->propertyIsValid(DecorationStyle::BorderColorProperty)) {
@@ -139,13 +146,41 @@ bool WindowShadow::getShadow()
     }
 
     int shadow_size = st.shadowRadius + st.windowRadius.x() + st.windowRadius.y();
+    if (nativeX11) {
+        // Preserve the last device pixel of the pre-port logical bake after
+        // converting the nine-patch padding to QMarginsF.
+        ++shadow_size;
+    }
 
     const QPoint shadow_overlap(qMax(st.windowRadius.x(), 3), qMax(st.windowRadius.y(), 3));
-    m_padding = QMargins(shadow_size - st.shadowOffset.x() - shadow_overlap.x(),
-                                        shadow_size - st.shadowOffset.y() - shadow_overlap.y(),
-                                        shadow_size - shadow_overlap.x(),
-                                        shadow_size - shadow_overlap.y());
-    m_key = buildShadowCacheKey(st);
+    const QMargins logicalPadding(shadow_size - st.shadowOffset.x() - shadow_overlap.x(),
+                                  shadow_size - st.shadowOffset.y() - shadow_overlap.y(),
+                                  shadow_size - shadow_overlap.x(),
+                                  shadow_size - shadow_overlap.y());
+
+    // Window content is rendered at the output's fractional scale, so bake the
+    // shadow/border image at the same device resolution (1 texel == 1 physical
+    // pixel). Otherwise the logical-resolution bake would be bilinearly upsampled
+    // by the compositor, leaving the rounded corners soft and the border ring
+    // looking larger than the window corners.
+    const qreal scaleFactor = nativeX11 ? 1.0 : osScreenScale;
+    const qreal fractionalScale = nativeX11 || !m_window->output() ? 1.0 : m_window->output()->scale();
+    m_scale = qMax(1.0, scaleFactor * fractionalScale);
+
+    // Snap the padding to whole device pixels. The renderer rounds the shadow
+    // item's origin to device pixels, so a padding that is a fractional number
+    // of device pixels (e.g. 62 * 1.25 = 77.5) puts the shadow's window hole
+    // half a physical pixel off the window edge - the shadow then does not
+    // coincide with the window border. With an integral device padding the hole
+    // always lands exactly on the window's device-pixel edge; integer scales
+    // are unaffected as the padding is already integral there.
+    const qreal snapScale = m_scale == 0.0 ? 1.0 : m_scale;
+    m_padding = QMarginsF(qRound(logicalPadding.left() * snapScale) / snapScale,
+                          qRound(logicalPadding.top() * snapScale) / snapScale,
+                          qRound(logicalPadding.right() * snapScale) / snapScale,
+                          qRound(logicalPadding.bottom() * snapScale) / snapScale);
+
+    m_key = buildShadowCacheKey(st) + QStringLiteral("_s%1").arg(m_scale);
     if (m_key == m_lastKey)
         return false;
 
@@ -153,13 +188,17 @@ bool WindowShadow::getShadow()
     if (m_cacheShadow.contains(m_key))
         return true;
 
-    auto shadow = false;//m_shadowCache.value(key);
-    bool no_shadow = st.shadowColor.alpha() == 0 || st.shadowRadius == 0;//qIsNull(st.shadowRadius);
+    bool no_shadow = st.shadowColor.alpha() == 0 || st.shadowRadius == 0;
 
-    if (!shadow) {
+    // All painting below happens in device pixels so that the baked image is
+    // resolved at the same density the window content is displayed at.
+    const qreal s = m_scale == 0.0 ? 1.0 : m_scale;
+    const int imageSize = qMax(1, qRound(2 * shadow_size * s));
+
+    {
         // create image
         qreal shadowStrength = st.shadowColor.alpha();
-        QImage image(2 * shadow_size, 2 * shadow_size, QImage::Format_ARGB32);
+        QImage image(imageSize, imageSize, QImage::Format_ARGB32);
         image.fill(Qt::transparent);
 
         if (!no_shadow) {
@@ -173,7 +212,7 @@ bool WindowShadow::getShadow()
                 return color;
             };
 
-            QRadialGradient radialGradient(shadow_size, shadow_size, shadow_size);
+            QRadialGradient radialGradient(shadow_size * s, shadow_size * s, shadow_size * s);
 
             for(int i = 0; i < 10; ++i) {
                 const qreal x(qreal(i) / 9);
@@ -189,10 +228,15 @@ bool WindowShadow::getShadow()
         }
 
         // contrast pixel
-        QRectF innerRect = QRectF(shadow_size - st.shadowOffset.x() - shadow_overlap.x(),
-                                  shadow_size - st.shadowOffset.y() - shadow_overlap.y(),
-                                  st.shadowOffset.x() + 2 * shadow_overlap.x(),
-                                  st.shadowOffset.y() + 2 * shadow_overlap.y());
+        // The window region of the baked image: the left/top edges come from
+        // the left/top paddings, the right/bottom edges from the right/bottom
+        // paddings measured from the image's far edge. The nine-patch anchors
+        // the left/top tiles to the item's left/top edge and the right/bottom
+        // tiles to its right/bottom edge, so only this formulation keeps every
+        // side of the shadow ending exactly at the window edge.
+        const QRectF innerRect = QRectF(m_padding.left() * s, m_padding.top() * s,
+                                        imageSize - (m_padding.left() + m_padding.right()) * s,
+                                        imageSize - (m_padding.top() + m_padding.bottom()) * s);
 
         QPainter painter(&image);
 
@@ -202,10 +246,14 @@ bool WindowShadow::getShadow()
 
         if (st.borderWidth > 0 && st.borderColor.alpha() != 0) {
             painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-            painter.setPen(QPen(st.borderColor, st.borderWidth + 1 * workspace()->self()->getOsScreenScale()));
+            const qreal borderPenWidth = nativeX11 ? st.borderWidth + osScreenScale : (st.borderWidth + 1) * s;
+            const qreal borderRadiusBackoff = nativeX11 ? 0.5 * osScreenScale : 0.0;
+            painter.setPen(QPen(st.borderColor, borderPenWidth));
             painter.setBrush(Qt::NoBrush);
             if (st.windowRadius.x() > 0 && st.windowRadius.y() > 0) {
-                painter.drawRoundedRect(innerRect, st.windowRadius.x() - 0.5 * workspace()->self()->getOsScreenScale(), st.windowRadius.y() - 0.5 * workspace()->self()->getOsScreenScale());
+                painter.drawRoundedRect(innerRect,
+                                        st.windowRadius.x() * s - borderRadiusBackoff,
+                                        st.windowRadius.y() * s - borderRadiusBackoff);
             } else {
                 painter.drawRect(innerRect);
             }
@@ -216,13 +264,17 @@ bool WindowShadow::getShadow()
             painter.setBrush(Qt::black);
             painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
             if (st.windowRadius.x() > 0 && st.windowRadius.y() > 0) {
-                painter.drawRoundedRect(innerRect, 0.5 + st.windowRadius.x(), 0.5 + st.windowRadius.y());
+                const qreal radiusAdjustment = nativeX11 ? 0.5 : 0.0;
+                painter.drawRoundedRect(innerRect,
+                                        st.windowRadius.x() * s + radiusAdjustment,
+                                        st.windowRadius.y() * s + radiusAdjustment);
             } else {
                 painter.drawRect(innerRect);
             }
         }
 
-        QRect innerShadowRect(shadow_size, shadow_size, 1, 1);
+        const int innerShadowPos = qRound(shadow_size * s);
+        QRect innerShadowRect(innerShadowPos, innerShadowPos, 1, 1);
         QRect top(innerShadowRect.left(), 0, innerShadowRect.width(), innerShadowRect.top());
         kwin_popup_shadow_top = image.copy(top);
         QRect topright(innerShadowRect.left() + innerShadowRect.width(), 0,
@@ -275,9 +327,14 @@ QString WindowShadow::getShadowKey()
     return m_key;
 }
 
-QMargins WindowShadow::getPadding()
+QMarginsF WindowShadow::getPadding()
 {
     return m_padding;
+}
+
+qreal WindowShadow::getScale() const
+{
+    return m_scale;
 }
 
 bool WindowShadow::isSpecialWindow()

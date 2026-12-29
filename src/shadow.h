@@ -116,11 +116,18 @@ public:
     {
         return QRectF(QPoint(0, 0), m_cachedSize);
     }
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QMargins offset() const
-#else
+
+    /**
+     * The device (buffer) scale the shadow tiles were baked at. The compositor
+     * renders the scene at the output's fractional scale, so a scale > 1.0 means
+     * the tiles are already resolved at physical pixel density and the nine-tile
+     * quads should map the texture 1:1 to physical output pixels.
+     */
+    qreal scale() const
+    {
+        return m_scale;
+    }
     QMarginsF offset() const
-#endif
     {
         return m_offset;
     }
@@ -160,13 +167,11 @@ private:
     // shadow elements
     QImage m_shadowElements[ShadowElementsCount];
     // shadow offsets
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QMargins m_offset;
-#else
     QMarginsF m_offset;
-#endif
     // caches
     QSizeF m_cachedSize;
+    // scale at which the shadow tiles were baked (1.0 for client provided tiles)
+    qreal m_scale = 1.0;
     // Decoration based shadows
     QSharedPointer<KDecoration2::DecorationShadow> m_decorationShadow;
 };
