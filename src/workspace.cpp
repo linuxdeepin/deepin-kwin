@@ -27,6 +27,7 @@
 #include "cursor.h"
 #include "dbusinterface.h"
 #include "deleted.h"
+#include "dockrect.h"
 #include "effects.h"
 #include "focuschain.h"
 #include "group.h"
@@ -44,7 +45,6 @@
 #include "syncalarmx11filter.h"
 #include "tiles/tilemanager.h"
 #include "x11window.h"
-#include "dockrect.h"
 #if KWIN_BUILD_TABBOX
 #include "tabbox.h"
 #endif
@@ -84,12 +84,12 @@
 #include <QDBusObjectPath>
 #include <QDBusPendingCall>
 #include <QDBusPendingReply>
+#include <QFont>
 #include <QFuture>
 #include <QFutureWatcher>
-#include <QtConcurrentRun>
-#include <QScreen>
 #include <QPainter>
-#include <QFont>
+#include <QScreen>
+#include <QtConcurrentRun>
 
 // xcb
 #include <xcb/xinerama.h>
@@ -3042,6 +3042,41 @@ void Workspace::checkTransients(xcb_window_t w)
  */
 void Workspace::desktopResized()
 {
+    // The placement tracker remembers a geometry per output layout. A scale
+    // change alters the layout hash even for windows whose own output did not
+    // change, only its position in the layout: restoring a geometry remembered
+    // for another scale would move them, typically to the output they were on
+    // before that layout was first visited. A window on an output that was
+    // rescaled still restores its remembered geometry at that scale — Wayland
+    // windows in logical coordinates, X11 windows in native pixels, which is
+    // exact because the global scale matches the layout the geometry was
+    // saved for. A native layout change (output added or removed, mode or
+    // transform change), a position-only change, and a native X11 session
+    // keep the previous behaviour.
+    const QString layoutHash = getPlacementTrackerHash();
+    if (layoutHash != m_currentLayoutHash) {
+        m_currentLayoutHash = layoutHash;
+        ++m_layoutGeneration;
+    }
+    const bool scaleOnlyChange = kwinApp()->operationMode() == Application::OperationModeXwayland
+        && isNativeLayoutUnchanged() && anyOutputScaleChanged();
+    QSet<Window *> windowsOnRescaledOutputs;
+    if (scaleOnlyChange) {
+        const auto rememberRescaledOutput = [this, &windowsOnRescaledOutputs](Window *window) {
+            if (hasOutputScaleChanged(window->output())) {
+                windowsOnRescaledOutputs.insert(window);
+            }
+        };
+        for (Window *window : std::as_const(m_allClients)) {
+            rememberRescaledOutput(window);
+        }
+        if (waylandServer()) {
+            for (Window *window : waylandServer()->windows()) {
+                rememberRescaledOutput(window);
+            }
+        }
+    }
+
     m_placementTracker->inhibit();
 
     const QRect oldGeometry = m_geometry;
@@ -3059,11 +3094,24 @@ void Workspace::desktopResized()
 
     updateClientArea();
 
+    // A window whose geometry was remapped for a scale change stays on the
+    // output it belongs to. A client that cannot shrink enough for its new area
+    // can extend past that output, but it must not be re-attributed to the
+    // neighbour just because its center crossed the border.
+    const auto assignOutput = [this](Window *window) {
+        if (const auto placement = m_scaleChangePlacements.constFind(window); placement != m_scaleChangePlacements.constEnd()) {
+            window->setMoveResizeOutput(placement->output);
+            window->setOutput(placement->output);
+            return;
+        }
+        window->setMoveResizeOutput(outputAt(window->moveResizeGeometry().center()));
+        window->setOutput(outputAt(window->frameGeometry().center()));
+    };
+
     const auto stack = stackingOrder();
     for (Window *window : stack) {
         if (window && !window->isSplitBar()) {
-            window->setMoveResizeOutput(outputAt(window->moveResizeGeometry().center()));
-            window->setOutput(outputAt(window->frameGeometry().center()));
+            assignOutput(window);
         }
     }
 
@@ -3071,15 +3119,19 @@ void Workspace::desktopResized()
         // TODO: Track uninitialized windows in the Workspace too.
         const auto windows = waylandServer()->windows();
         for (Window *window : windows) {
-            window->setMoveResizeOutput(outputAt(window->moveResizeGeometry().center()));
-            window->setOutput(outputAt(window->frameGeometry().center()));
+            assignOutput(window);
         }
     }
 
     // restore cursor position
-    const auto oldCursorOutput = std::find_if(m_oldScreenGeometries.cbegin(), m_oldScreenGeometries.cend(), [](const auto &geometry) {
-        return geometry.contains(Cursors::self()->mouse()->pos());
-    });
+    auto oldCursorOutput = m_oldScreenGeometries.cend();
+    if (kwinApp()->operationMode() == Application::OperationModeX11) {
+        oldCursorOutput = std::find_if(m_oldScreenGeometries.cbegin(), m_oldScreenGeometries.cend(), [](const auto &geometry) {
+            return geometry.contains(Cursors::self()->mouse()->pos());
+        });
+    } else if (m_activeCursorOutput) {
+        oldCursorOutput = m_oldScreenGeometries.constFind(m_activeCursorOutput);
+    }
     if (oldCursorOutput != m_oldScreenGeometries.cend()) {
         const Output *cursorOutput = oldCursorOutput.key();
         if (!m_perferredCursorOutput.isEmpty()) {
@@ -3109,7 +3161,23 @@ void Workspace::desktopResized()
     m_screenEdges->recreateEdges();
 
     m_placementTracker->uninhibit();
-    m_placementTracker->restore(getPlacementTrackerHash());
+    m_placementTracker->restore(layoutHash, [scaleOnlyChange, &windowsOnRescaledOutputs](Window *window) {
+        return !scaleOnlyChange || windowsOnRescaledOutputs.contains(window);
+    });
+
+    // The placement tracker may have restored the geometry the window had the
+    // last time this output layout was used. A window that is larger than the
+    // area at this scale must not come back oversized, but a geometry that fits
+    // is where the user put it and is kept.
+    for (auto it = m_scaleChangePlacements.constBegin(); it != m_scaleChangePlacements.constEnd(); ++it) {
+        Window *window = it.key();
+        const QRectF geometry = shrinkGeometryToArea(window, window->moveResizeGeometry(), it->area);
+        if (geometry != window->moveResizeGeometry()) {
+            window->moveResize(geometry, true);
+        }
+    }
+    m_scaleChangePlacements.clear();
+
     if (m_geometry != oldGeometry) {
         Q_EMIT geometryChanged();
     }
@@ -3119,10 +3187,269 @@ void Workspace::saveOldScreenSizes()
 {
     olddisplaysize = m_geometry.size();
     m_oldScreenGeometries.clear();
+    m_oldOutputScales.clear();
+    m_oldOutputPixelSizes.clear();
 
     for (const Output *output : std::as_const(m_outputs)) {
         m_oldScreenGeometries.insert(output, output->geometry());
+        m_oldOutputScales.insert(output, output->scale());
+        m_oldOutputPixelSizes.insert(output, output->pixelSize());
     }
+}
+
+bool Workspace::hasOutputScaleChanged(const Output *output) const
+{
+    if (!output) {
+        return false;
+    }
+    const auto it = m_oldOutputScales.constFind(output);
+    return it != m_oldOutputScales.constEnd() && !qFuzzyCompare(*it, output->scale());
+}
+
+quint64 Workspace::layoutGeneration() const
+{
+    return m_layoutGeneration;
+}
+
+bool Workspace::anyOutputScaleChanged() const
+{
+    for (const Output *output : std::as_const(m_outputs)) {
+        if (hasOutputScaleChanged(output)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Whether the outputs and their modes are the same as in the previous output
+// layout. A scale change (and the logical positions derived from it) leaves
+// this true: an X11 client keeps its pixels, so only a change here invalidates
+// a native geometry.
+bool Workspace::isNativeLayoutUnchanged() const
+{
+    if (m_oldScreenGeometries.isEmpty() || m_outputs.size() != m_oldScreenGeometries.size()) {
+        return false;
+    }
+    for (const Output *output : std::as_const(m_outputs)) {
+        if (!m_oldScreenGeometries.contains(output)
+            || m_oldOutputPixelSizes.value(output) != output->pixelSize()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Keeps an X11 window on the output it was on when the X screen layout changed
+// without changing the native output modes. Xwayland has a single global scale
+// (the maximum of all outputs), so the X region of an output is its logical
+// geometry multiplied by that global scale. When another output's scale changes,
+// the region of this window's output moves in the shared X screen; the client
+// itself keeps its pixel position, so without this the window would end up on
+// the neighbour. Move it by the same delta as its output's X origin.
+bool Workspace::keepX11WindowOnOutput(X11Window *window)
+{
+    if (kwinApp()->operationMode() != Application::OperationModeXwayland
+        || !isNativeLayoutUnchanged() || !anyOutputScaleChanged()) {
+        return false;
+    }
+
+    // A strut change calls updateClientArea() without touching the outputs; the
+    // regular checkWorkspacePosition() path has to keep handling those.
+    bool layoutChanged = false;
+    for (const Output *output : std::as_const(m_outputs)) {
+        const auto it = m_oldScreenGeometries.constFind(output);
+        if (it == m_oldScreenGeometries.constEnd() || *it != output->geometry()) {
+            layoutChanged = true;
+            break;
+        }
+    }
+    if (!layoutChanged) {
+        return false;
+    }
+
+    qreal oldGlobalScale = 0.0;
+    for (const qreal scale : std::as_const(m_oldOutputScales)) {
+        oldGlobalScale = std::max(oldGlobalScale, scale);
+    }
+    const qreal newGlobalScale = kwinApp()->xwaylandScale();
+    if (oldGlobalScale <= 0.0 || newGlobalScale <= 0.0) {
+        return false;
+    }
+
+    Xcb::WindowGeometry frameReply(window->frameId());
+    if (frameReply.isNull()) {
+        return false;
+    }
+
+    // Find the output that held the window before the change. The native child
+    // position is relative to the root window, so this does not depend on the
+    // logical geometry that notifyNativeGeometryChanged() may already have
+    // re-derived.
+    const QRect oldNativeFrame(QPoint(frameReply->x, frameReply->y),
+                               QSize(frameReply->width, frameReply->height));
+    const auto oldRegionFor = [this, oldGlobalScale](const Output *output) {
+        const QRect geometry = m_oldScreenGeometries.value(output);
+        return QRect(QPoint(qRound(geometry.x() * oldGlobalScale), qRound(geometry.y() * oldGlobalScale)),
+                     QSize(qRound(geometry.width() * oldGlobalScale), qRound(geometry.height() * oldGlobalScale)));
+    };
+    const Output *homeOutput = nullptr;
+    QRect oldHomeGeometry;
+    // Prefer the output containing the top-left corner: a window can overflow
+    // the right/bottom edge (it is larger than the output's logical area), and
+    // its centre would then fall outside every output.
+    for (const Output *output : std::as_const(m_outputs)) {
+        if (!m_oldScreenGeometries.contains(output)) {
+            continue;
+        }
+        if (oldRegionFor(output).contains(oldNativeFrame.topLeft())) {
+            homeOutput = output;
+            oldHomeGeometry = m_oldScreenGeometries.value(output);
+            break;
+        }
+    }
+    if (!homeOutput) {
+        // The top-left is outside every output (a client may have moved the
+        // window partly off-screen): use the nearest output instead.
+        qreal bestDistance = -1.0;
+        const QPointF point = oldNativeFrame.topLeft();
+        for (const Output *output : std::as_const(m_outputs)) {
+            if (!m_oldScreenGeometries.contains(output)) {
+                continue;
+            }
+            const QRect oldRegion = oldRegionFor(output);
+            const QPointF closest(std::clamp(point.x(), qreal(oldRegion.left()), qreal(oldRegion.right())),
+                                  std::clamp(point.y(), qreal(oldRegion.top()), qreal(oldRegion.bottom())));
+            const QPointF diff = closest - point;
+            const qreal distance = diff.x() * diff.x() + diff.y() * diff.y();
+            if (bestDistance < 0.0 || distance < bestDistance) {
+                bestDistance = distance;
+                homeOutput = output;
+                oldHomeGeometry = m_oldScreenGeometries.value(output);
+            }
+        }
+    }
+    if (!homeOutput) {
+        return false;
+    }
+
+    const QPoint oldOrigin(qRound(oldHomeGeometry.x() * oldGlobalScale), qRound(oldHomeGeometry.y() * oldGlobalScale));
+    const QPoint newOrigin(qRound(homeOutput->geometry().x() * newGlobalScale), qRound(homeOutput->geometry().y() * newGlobalScale));
+    const QPoint delta = newOrigin - oldOrigin;
+    if (!delta.isNull()) {
+        QRectF geometry = window->moveResizeGeometry();
+        const QPointF newFramePos(Xcb::fromXNative(frameReply->x + delta.x()), Xcb::fromXNative(frameReply->y + delta.y()));
+        geometry.moveTopLeft(newFramePos);
+        window->moveResize(geometry, true);
+    }
+    // Mark the window for the first client event that follows this scale
+    // change; keepOnOutputIfTooLarge() consumes this generation and then
+    // returns to the normal behaviour for later resizes.
+    window->setScaleChangeLayoutGeneration(layoutGeneration());
+    // The window already has the right native geometry (the client keeps its
+    // pixels); checkWorkspacePosition() must not translate its logical geometry
+    // by the output origin delta a second time.
+    return true;
+}
+
+// Moves and resizes @p geometry so it fits into @p area. A window that is too
+// large is resized to the area, which is what sends a configure event to a
+// Wayland client. When the minimum size of the client prevents the resize, the
+// window is anchored at the origin of the area instead, so at least its top-left
+// corner stays visible.
+QRectF Workspace::fitGeometryToArea(Window *window, const QRectF &geometry, const QRectF &area) const
+{
+    // The area has to hold the frame including the decoration.
+    const QSizeF areaSize(qFloor(area.width()), qFloor(area.height()));
+    QRectF result = geometry;
+
+    if (result.width() > areaSize.width() || result.height() > areaSize.height()) {
+        result.setSize(window->constrainFrameSize(result.size().boundedTo(areaSize)));
+    }
+    if (result.width() <= areaSize.width()) {
+        result.moveLeft(qBound(area.left(), result.left(), area.left() + area.width() - result.width()));
+    } else {
+        result.moveLeft(area.left());
+    }
+    if (result.height() <= areaSize.height()) {
+        result.moveTop(qBound(area.top(), result.top(), area.top() + area.height() - result.height()));
+    } else {
+        result.moveTop(area.top());
+    }
+    return result;
+}
+
+// Only shrinks a geometry that is too large for @p area and anchors it at the
+// origin when its minimum size keeps it too large. The position is otherwise
+// kept: a geometry that fits was chosen at this scale, possibly outside of the
+// screen on purpose.
+QRectF Workspace::shrinkGeometryToArea(Window *window, const QRectF &geometry, const QRectF &area) const
+{
+    const QSizeF areaSize(qFloor(area.width()), qFloor(area.height()));
+    QRectF result = geometry;
+
+    if (result.width() <= areaSize.width() && result.height() <= areaSize.height()) {
+        return result;
+    }
+    result.setSize(window->constrainFrameSize(result.size().boundedTo(areaSize)));
+    if (result.width() > areaSize.width()) {
+        result.moveLeft(area.left());
+    }
+    if (result.height() > areaSize.height()) {
+        result.moveTop(area.top());
+    }
+    return result;
+}
+
+// Keeps a Wayland window on the output it belongs to when the scale of that
+// output changed. A Wayland client lives in logical pixels, so changing the
+// scale changes the logical size of the desktop and a window that used to fit
+// can end up partly or entirely outside of it. The window keeps its offset to
+// the origin of its output and is moved back in; a window that is larger than
+// the area is resized (one configure event). A window that spans outputs keeps
+// the output it belongs to and may only keep covering the outputs it covered
+// before the change.
+void Workspace::constrainWindowOnScaleChange(Window *window)
+{
+    Output *homeOutput = window->output();
+    // Popups and panels are positioned by their own code. Windows with a fixed
+    // position are not moved either.
+    if (!homeOutput || !window->isClient() || window->isPopupWindow() || window->isSpecialWindow() || !window->isMovable()) {
+        window->checkWorkspacePosition();
+        return;
+    }
+    // A scale change is applied to all windows in one updateClientArea() pass;
+    // a re-entrant call must not remap a window that was already handled.
+    if (m_scaleChangePlacements.contains(window)) {
+        return;
+    }
+    const auto oldHomeArea = m_oldScreenGeometries.constFind(homeOutput);
+    if (oldHomeArea == m_oldScreenGeometries.constEnd() || !m_outputs.contains(homeOutput)) {
+        window->checkWorkspacePosition();
+        return;
+    }
+
+    const QRectF oldGeometry = window->moveResizeGeometry();
+    const QRect oldGeometryRect = oldGeometry.toAlignedRect();
+
+    // The outputs the window covered before the change are the outputs it may
+    // keep covering, so it cannot move to an output it was not on.
+    QRectF area;
+    for (const Output *output : std::as_const(m_outputs)) {
+        const QRect oldArea = m_oldScreenGeometries.value(output, output->geometry());
+        if (!oldArea.intersects(oldGeometryRect)) {
+            continue;
+        }
+        area = area.united(clientArea(MaximizeArea, window, output));
+    }
+    if (area.isEmpty()) {
+        area = clientArea(MaximizeArea, window, homeOutput);
+    }
+
+    m_scaleChangePlacements.insert(window, {homeOutput, area});
+
+    const QPointF offset = oldGeometry.topLeft() - QPointF(oldHomeArea->topLeft());
+    const QRectF geometry = fitGeometryToArea(window, QRectF(homeOutput->fractionalGeometry().topLeft() + offset, oldGeometry.size()), area);
+    window->moveResize(geometry, true);
 }
 
 /**
@@ -3297,7 +3624,51 @@ void Workspace::updateClientArea()
         }
 
         for (auto it = m_allClients.constBegin(); it != m_allClients.constEnd(); ++it) {
-            (*it)->checkWorkspacePosition();
+            if (X11Window *x11Window = qobject_cast<X11Window *>(*it)) {
+                // An X11 window only knows pixels and keeps them; its logical
+                // geometry is derived. Refitting it here would re-apply the
+                // geometry in whole logical pixels, i.e. resize the client by a
+                // sub-pixel amount plus, when the compositor scale changed, by the
+                // mapping of the previous scale. Special states still follow the
+                // new client area.
+
+                //
+                // This native geometry path is only correct while an Xwayland
+                // server rescales the X11 pixel space. In a native X11 session,
+                // and for changes that do not affect the scale of this window's
+                // output (a resolution change or a panel strut change), the
+                // window has to be refitted into the new work area like before.
+                //
+                // A scale change of another output still moves the X region of
+                // this window's output in the shared X screen, because Xwayland
+                // has one global scale (= the maximum). The window has to follow
+                // that border in pixels, otherwise it ends up on the neighbour
+                // even though it never moved.
+                const bool specialState = x11Window->isMaximized() || x11Window->isFullScreen()
+                    || x11Window->quickTileMode() != QuickTileMode(QuickTileFlag::None)
+                    || x11Window->isSpecialWindow() || x11Window->isShade();
+                if (!specialState && keepX11WindowOnOutput(x11Window)) {
+                    // The window was moved together with the X region of its output.
+                } else {
+                    const bool xwaylandScaleChanged = kwinApp()->operationMode() == Application::OperationModeXwayland
+                        && hasOutputScaleChanged(x11Window->output());
+                    if (xwaylandScaleChanged && !specialState) {
+                        x11Window->notifyNativeGeometryChanged();
+                    } else {
+                        (*it)->checkWorkspacePosition();
+                    }
+                }
+            } else {
+                Window *window = *it;
+                const bool specialState = window->isRequestedFullScreen()
+                    || window->requestedMaximizeMode() != MaximizeRestore
+                    || window->quickTileMode() != QuickTileMode(QuickTileFlag::None);
+                if (!specialState && hasOutputScaleChanged(window->output())) {
+                    constrainWindowOnScaleChange(window);
+                } else {
+                    window->checkWorkspacePosition();
+                }
+            }
             sendWorkArea(*it);
         }
 

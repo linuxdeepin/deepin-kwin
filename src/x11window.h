@@ -106,6 +106,9 @@ public:
     }
     xcb_window_t frameId() const override;
 
+    void setScaleChangeLayoutGeneration(quint64 generation);
+    quint64 scaleChangeLayoutGeneration() const;
+
     QRectF inputGeometry() const override;
 
     QPointF framePosToClientPos(const QPointF &point) const override;
@@ -151,6 +154,20 @@ public:
     bool manage(xcb_window_t w, bool isMapped);
     void releaseWindow(bool on_shutdown = false);
     void destroyWindow() override;
+    void discardWindowPixmap();
+
+    /**
+     * Re-derives the logical geometry from the pixel geometry the X11 window has
+     * now. Needed after the xwayland scale changed at runtime: an X11 window keeps
+     * its pixel geometry, only the mapping between native and logical
+     * coordinates changed.
+     */
+    void notifyNativeGeometryChanged();
+
+    QRectF geometryRestore() const override;
+    void setGeometryRestore(const QRectF &rect) override;
+    QRectF fullscreenGeometryRestore() const override;
+    void setFullscreenGeometryRestore(const QRectF &rect) override;
 
     QStringList activities() const override;
     void doSetOnActivities(const QStringList &newActivitiesList) override;
@@ -400,6 +417,7 @@ private:
     void updateAllowedActions(bool force = false);
     QRect fullscreenMonitorsArea(NETFullscreenMonitors topology) const;
     void getWmNormalHints();
+    bool keepOnOutputIfTooLarge();
     void getMotifHints();
     void getIcons();
     void fetchName();
@@ -442,7 +460,6 @@ private:
 
     void updateInputShape();
     void updateServerGeometry();
-    void discardWindowPixmap();
     void updateWindowPixmap();
 
     xcb_timestamp_t readUserTimeMapTimestamp(const KStartupInfoId *asn_id, const KStartupInfoData *asn_data,
@@ -471,6 +488,13 @@ private:
     Xcb::Window m_client;
     Xcb::Window m_wrapper;
     Xcb::Window m_frame;
+    // Layout generation in which this window was last handled by the scale
+    // change path; consumed by keepOnOutputIfTooLarge().
+    quint64 m_scaleChangeLayoutGeneration = 0;
+    // Restore geometries of an X11 window are kept in X pixels: the client only
+    // knows those, so a scale change must not move them.
+    QRect m_nativeGeometryRestore;
+    QRect m_nativeFullscreenGeometryRestore;
     int m_activityUpdatesBlocked;
     bool m_blockedActivityUpdatesRequireTransients;
     bool move_resize_has_keyboard_grab;
