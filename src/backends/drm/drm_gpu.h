@@ -85,7 +85,15 @@ public:
      * can be either CLOCK_MONOTONIC or CLOCK_REALTIME.
      */
     clockid_t presentationClock() const;
-    QSize cursorSize() const;
+    /**
+     * Returns the maximum cursor size the GPU cursor plane can display.
+     * The cursor plane size is per output (it depends on the output scale),
+     * see DrmPipeline::updateCursorSize().
+     */
+    QSize maxCursorSize() const
+    {
+        return m_gpuCursorSize;
+    }
 
     QVector<DrmVirtualOutput *> virtualOutputs() const;
     QVector<DrmOutput *> drmOutputs() const;
@@ -95,7 +103,6 @@ public:
 
     bool updateOutputs();
     void removeOutputs();
-    void updateCursorSize(const QSize &size);
 
     DrmVirtualOutput *createVirtualOutput(const QString &name, const QSize &size, double scale);
     void removeVirtualOutput(DrmVirtualOutput *output);
@@ -157,7 +164,6 @@ private:
     QVector<DrmVirtualOutput *> m_virtualOutputs;
 
     std::unique_ptr<QSocketNotifier> m_socketNotifier;
-    QSize m_cursorSize;
     QSize m_gpuCursorSize;
 
     bool m_isActive = true;
