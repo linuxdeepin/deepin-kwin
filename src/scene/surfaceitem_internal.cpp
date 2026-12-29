@@ -26,10 +26,31 @@ SurfaceItemInternal::SurfaceItemInternal(InternalWindow *window, Scene *scene, I
 
     setSize(window->bufferGeometry().size());
 
-    // The device pixel ratio of the internal window is static.
+    m_bufferSize = window->internalImageObject().size();
     QMatrix4x4 surfaceToBufferMatrix;
     surfaceToBufferMatrix.scale(window->bufferScale());
     setSurfaceToBufferMatrix(surfaceToBufferMatrix);
+}
+
+void SurfaceItemInternal::preprocess()
+{
+    // The pixmap is a snapshot of the window's buffer: its GL texture and the
+    // quad UVs are baked against the buffer size. Under fractional scaling the
+    // buffer is reallocated at a different device pixel ratio while the logical
+    // size (and therefore bufferGeometry) stays the same, so nothing else
+    // invalidates the pixmap. Watch the buffer size directly and rebuild the
+    // pixmap (and with it the texture and quads) when it changes, otherwise a
+    // stale texture is sampled with wrong UVs (content at the wrong size plus
+    // clamped-edge garbage).
+    const QSize bufferSize = m_window->internalImageObject().size();
+    if (bufferSize != m_bufferSize) {
+        m_bufferSize = bufferSize;
+        QMatrix4x4 surfaceToBufferMatrix;
+        surfaceToBufferMatrix.scale(static_cast<InternalWindow *>(m_window)->bufferScale());
+        setSurfaceToBufferMatrix(surfaceToBufferMatrix);
+        discardPixmap();
+    }
+    SurfaceItem::preprocess();
 }
 
 Window *SurfaceItemInternal::window() const
