@@ -14,8 +14,6 @@
 
 #include <QPainter>
 
-#include <cmath>
-
 namespace KWin
 {
 namespace QPA
@@ -46,8 +44,28 @@ void BackingStore::resize(const QSize &size, const QRegion &staticContents)
     m_buffer.setDevicePixelRatio(devicePixelRatio);
 }
 
+void BackingStore::ensureBufferMatchesDevicePixelRatio()
+{
+    const qreal devicePixelRatio = window()->handle()->devicePixelRatio();
+    if (m_buffer.isNull() || m_buffer.devicePixelRatio() == devicePixelRatio) {
+        return;
+    }
+
+    // The output scale changed while the logical window size stayed the same.
+    // Qt resizes the backing store only on logical size changes, so the buffer
+    // would keep the stale device pixel ratio forever; reallocate it here,
+    // before anything is painted into it for the current pass.
+    const QSizeF logicalSize(m_buffer.width() / m_buffer.devicePixelRatio(),
+                             m_buffer.height() / m_buffer.devicePixelRatio());
+    const QSize nativeSize = logicalSize.toSize() * devicePixelRatio;
+    m_buffer = QImage(nativeSize, QImage::Format_ARGB32_Premultiplied);
+    m_buffer.setDevicePixelRatio(devicePixelRatio);
+}
+
 void BackingStore::beginPaint(const QRegion &region)
 {
+    ensureBufferMatchesDevicePixelRatio();
+
     if (m_buffer.hasAlphaChannel()) {
         QPainter p(paintDevice());
         p.setCompositionMode(QPainter::CompositionMode_Source);
@@ -66,15 +84,12 @@ void BackingStore::flush(QWindow *window, const QRegion &region, const QPoint &o
         return;
     }
 
-    QRegion bufferDamage;
-    for (const QRect &rect : region) {
-        bufferDamage |= QRect(std::floor(rect.x() * m_buffer.devicePixelRatio()),
-                              std::floor(rect.y() * m_buffer.devicePixelRatio()),
-                              std::ceil(rect.width() * m_buffer.devicePixelRatio()),
-                              std::ceil(rect.height() * m_buffer.devicePixelRatio()));
-    }
-
-    internalWindow->present(m_buffer, bufferDamage);
+    // The damage region must be reported in surface (logical) coordinates:
+    // SurfaceItem::addDamage() maps it to buffer coordinates through the
+    // surface-to-buffer matrix, which already carries the device pixel ratio.
+    // Scaling the region here too would double-scale the damage and corrupt
+    // partial texture updates when the output scale is fractional.
+    internalWindow->present(m_buffer, region);
 }
 
 }

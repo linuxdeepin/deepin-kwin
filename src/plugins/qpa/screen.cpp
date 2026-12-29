@@ -30,6 +30,12 @@ Screen::Screen(Output *output, Integration *integration)
     , m_integration(integration)
 {
     connect(output, &Output::geometryChanged, this, &Screen::handleGeometryChanged);
+    // The output scale also changes its logical geometry and the device pixel
+    // ratio the internal windows render with, and it does change at runtime
+    // (for example when the session applies its saved scale after startup or
+    // the user picks another one). Without this the internal Qt keeps the
+    // scale it saw when the screen was created.
+    connect(output, &Output::scaleChanged, this, &Screen::handleGeometryChanged);
 }
 
 Screen::~Screen() = default;
@@ -108,6 +114,19 @@ QString Screen::name() const
 void Screen::handleGeometryChanged()
 {
     QWindowSystemInterface::handleScreenGeometryChange(screen(), geometry(), geometry());
+
+    // Qt 5 delivers no event to windows when only the device pixel ratio of
+    // the screen changes (it reacts to logical size changes only), so notify
+    // the platform windows separately: they must reallocate their buffers and
+    // repaint with the new scale.
+    if (Q_UNLIKELY(!m_output)) {
+        return;
+    }
+    const qreal scale = m_output->scale();
+    if (!qFuzzyCompare(m_lastScale, scale)) {
+        m_lastScale = scale;
+        Q_EMIT scaleChanged();
+    }
 }
 
 QDpi PlaceholderScreen::logicalDpi() const
