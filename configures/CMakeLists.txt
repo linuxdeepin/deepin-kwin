@@ -26,6 +26,7 @@ install(FILES
     org.kde.kwin.icbc.json
     "${kwin_defaults_dir}/org.kde.kwin.logging.json"
     org.kde.kwin.mirrormode.json
+    org.kde.kwin.modal.json
     org.kde.kwin.multitaskview.display.json
     org.kde.kwin.switcher.json
     org.kde.kwin.virtualterminal.switch.json

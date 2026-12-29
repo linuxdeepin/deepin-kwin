@@ -45,6 +45,11 @@ void Placement::place(Window *c, const QRectF &area)
         place(c, area, policy);
         return;
     }
+    if (c->isModalCenteredOnParent()) {
+        // Window::move() recenters a constrained modal window on its parent.
+        c->move(c->frameGeometry().topLeft());
+        return;
+    }
 
     if (c->isUtility()) {
         placeUtility(c, area.toRect(), options->placement());

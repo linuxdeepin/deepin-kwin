@@ -431,6 +431,8 @@ void Workspace::init()
         qCWarning(KWIN_CORE) << "[Workspace]Error in DConfig read supportDmabufExt reply: " << reply.error();
         m_supportDmabufExt = false;
     }
+
+    initModalCenterOnParent();
 }
 
 void Workspace::setProcessSessionPath()
@@ -1032,6 +1034,22 @@ void Workspace::setupWindowConnections(Window *window)
     connect(window, &Window::desktopPresenceChanged, this, &Workspace::desktopPresenceChanged);
     connect(window, &Window::minimizedChanged, this, std::bind(&Workspace::windowMinimizedChanged, this, window));
     connect(window, &Window::fullScreenChanged, m_screenEdges.get(), &ScreenEdges::checkBlocking);
+    connect(window, &Window::frameGeometryChanged, this, [this](Window *parent, const QRectF &oldGeometry) {
+        if (!m_modalCenterOnParent) {
+            return;
+        }
+        const QList<Window *> transients = parent->transients();
+        for (Window *transient : transients) {
+            transient->updateModalCenterPosition();
+        }
+    });
+    const auto updateModalCenter = [this, window]() {
+        if (m_modalCenterOnParent) {
+            window->updateModalCenterPosition();
+        }
+    };
+    connect(window, &Window::modalChanged, this, updateModalCenter);
+    connect(window, &Window::transientChanged, this, updateModalCenter);
 }
 
 void Workspace::constrain(Window *below, Window *above)
@@ -3584,6 +3602,44 @@ QRegion Workspace::mirrorModeMirrorRegion(const QRegion &region) const
     return ret;
 }
 
+static QDBusReply<QDBusObjectPath> acquireKWinDConfigManager(const QString &resource)
+{
+    QDBusInterface interfaceRequire(CONFIGMANAGER_SERVICE, QStringLiteral("/"), CONFIGMANAGER_INTERFACE, QDBusConnection::systemBus());
+    interfaceRequire.setTimeout(DBUS_TIMEOUT);
+    return interfaceRequire.call(QStringLiteral("acquireManager"), QStringLiteral("org.kde.kwin"), resource, QString());
+}
+
+void Workspace::initModalCenterOnParent()
+{
+    const QDBusReply<QDBusObjectPath> reply = acquireKWinDConfigManager(QStringLiteral("org.kde.kwin.modal"));
+    if (!reply.isValid()) {
+        qCWarning(KWIN_CORE) << "Modal center: failed to acquire DConfig manager:" << reply.error();
+    } else {
+        QDBusConnection::systemBus().connect(CONFIGMANAGER_SERVICE, reply.value().path(), CONFIGMANAGER_MANAGER_INTERFACE, QStringLiteral("valueChanged"), this, SLOT(updateModalCenterOnParent()));
+    }
+    updateModalCenterOnParent();
+}
+
+void Workspace::updateModalCenterOnParent()
+{
+    bool enabled = m_modalCenterOnParent;
+    const DconfigReaderRetCode ret = DconfigRead<bool>(QStringLiteral("org.kde.kwin.modal"), QStringLiteral("centerOnParent"), enabled);
+    if (ret != DconfigReaderRetCode::DCONF_SUCCESS) {
+        qCDebug(KWIN_CORE) << "Modal center: failed to read the DConfig switch" << static_cast<int>(ret);
+    }
+    if (m_modalCenterOnParent == enabled) {
+        return;
+    }
+    m_modalCenterOnParent = enabled;
+    if (!enabled) {
+        return;
+    }
+    const QList<Window *> windows = allClientList();
+    for (Window *window : windows) {
+        window->updateModalCenterPosition();
+    }
+}
+
 void Workspace::initMirrorMode()
 {
     // Mirror mode is implemented for the X11 session only.
@@ -3598,12 +3654,7 @@ void Workspace::initMirrorMode()
         m_mirrorModeDBus = new MirrorModeDBus(this);
     }
 
-    QDBusInterface interfaceRequire(CONFIGMANAGER_SERVICE, QStringLiteral("/"), CONFIGMANAGER_INTERFACE, QDBusConnection::systemBus());
-    interfaceRequire.setTimeout(DBUS_TIMEOUT);
-    const QDBusReply<QDBusObjectPath> reply = interfaceRequire.call(QStringLiteral("acquireManager"),
-                                                                  QStringLiteral("org.kde.kwin"),
-                                                                  QStringLiteral("org.kde.kwin.mirrormode"),
-                                                                  QString());
+    const QDBusReply<QDBusObjectPath> reply = acquireKWinDConfigManager(QStringLiteral("org.kde.kwin.mirrormode"));
     if (!reply.isValid()) {
         qCWarning(KWIN_CORE) << "Mirror mode: failed to acquire DConfig manager:" << reply.error();
     } else {

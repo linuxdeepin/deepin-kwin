@@ -283,6 +283,17 @@ add_test(NAME kwin-testMirrorModeLayout COMMAND testMirrorModeLayout)
 ecm_mark_as_test(testMirrorModeLayout)
 
 ########################################################
+# Test modal center on parent
+########################################################
+add_executable(testModalCenter test_modal_center.cpp)
+target_link_libraries(testModalCenter
+    Qt${QT_MAJOR_VERSION}::Test
+    kwin
+)
+add_test(NAME kwin-testModalCenter COMMAND testModalCenter)
+ecm_mark_as_test(testModalCenter)
+
+########################################################
 # Test switcher move restore decision
 ########################################################
 add_executable(testSwitcherRestore test_switcher_restore.cpp)
