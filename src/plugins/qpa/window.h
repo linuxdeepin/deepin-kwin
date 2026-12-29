@@ -11,6 +11,7 @@
 
 #include <epoxy/egl.h>
 
+#include <QObject>
 #include <QPointer>
 #include <qpa/qplatformwindow.h>
 
@@ -47,6 +48,9 @@ public:
     EGLSurface eglSurface() const;
 
 private:
+    void handleScreenChanged(QScreen *screen);
+    void handleScreenScaleChanged();
+    void keepOnScreen();
     void createFBO();
     void map();
     void unmap();
@@ -58,6 +62,12 @@ private:
     quint32 m_windowId;
     bool m_resized = false;
     qreal m_scale = 1;
+    // QPlatformWindow is not a QObject.  This context object owns every
+    // connection that captures `this`, so Qt disconnects them when the
+    // platform window is destroyed even if the QWindow outlives it.
+    QObject m_connectionContext;
+    QMetaObject::Connection m_screenChangedConnection;
+    QMetaObject::Connection m_screenScaleConnection;
 };
 
 }

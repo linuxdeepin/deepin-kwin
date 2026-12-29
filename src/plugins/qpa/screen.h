@@ -44,10 +44,14 @@ public:
 private Q_SLOTS:
     void handleGeometryChanged();
 
+Q_SIGNALS:
+    void scaleChanged();
+
 private:
     QPointer<Output> m_output;
     std::unique_ptr<PlatformCursor> m_cursor;
     Integration *m_integration;
+    qreal m_lastScale = 1;
 };
 
 class PlaceholderScreen : public QPlatformScreen {
