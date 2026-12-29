@@ -13,6 +13,7 @@
 #include "model/windowgrid.h"
 #include "model/windowgrouping.h"
 #include "scene_model_state.h"
+#include "view/layers.h"
 #include "view/windowitemlayer.h"
 
 #include <QtTest>
@@ -48,6 +49,8 @@ private Q_SLOTS:
     void dockPointerIsNotConsumedByView();
     void dockClickButtonIsLeftOrRight();
     void dockClickReleaseRequiresSameButtonAndDock();
+    void dockPreviewWindowProperties();
+    void pointerHandoffGuards();
     void keyNavMapsKeysToActions();
     void screenLayoutPerScreenIsConsistent();
     void screenLocalLayoutNormalizesToScreenOrigin();
@@ -196,6 +199,37 @@ void TestSceneModel::dockClickReleaseRequiresSameButtonAndDock()
     QVERIFY(!isDockClickRelease(Qt::LeftButton, Qt::RightButton, true, true));
     QVERIFY(!isDockClickRelease(Qt::MiddleButton, Qt::MiddleButton, true, true));
     QVERIFY(!isDockClickRelease(Qt::NoButton, Qt::LeftButton, true, true));
+}
+
+void TestSceneModel::dockPreviewWindowProperties()
+{
+    QVERIFY(isDockPreviewWindowProperties(false, true));
+    QVERIFY(!isDockPreviewWindowProperties(true, true));
+    QVERIFY(!isDockPreviewWindowProperties(false, false));
+    QVERIFY(!isDockPreviewWindowProperties(true, false));
+}
+
+void TestSceneModel::pointerHandoffGuards()
+{
+    QVERIFY(shouldEnterPointerHandoff(true, false, false, false, false));
+    QVERIFY(!shouldEnterPointerHandoff(false, false, false, false, false));
+    QVERIFY(!shouldEnterPointerHandoff(true, true, false, false, false));
+    QVERIFY(!shouldEnterPointerHandoff(true, false, true, false, false));
+    QVERIFY(!shouldEnterPointerHandoff(true, false, false, true, false));
+    QVERIFY(!shouldEnterPointerHandoff(true, false, false, false, true));
+
+    QVERIFY(shouldRecordDockPress(true, true, Qt::LeftButton));
+    QVERIFY(shouldRecordDockPress(true, true, Qt::RightButton));
+    QVERIFY(!shouldRecordDockPress(true, true, Qt::MiddleButton));
+    QVERIFY(!shouldRecordDockPress(false, true, Qt::LeftButton));
+    QVERIFY(!shouldRecordDockPress(true, false, Qt::LeftButton));
+
+    QVERIFY(shouldSchedulePointerHandoffLeave(true, false, true, false, false, false));
+    QVERIFY(!shouldSchedulePointerHandoffLeave(false, false, true, false, false, false));
+    QVERIFY(!shouldSchedulePointerHandoffLeave(true, true, true, false, false, false));
+    QVERIFY(!shouldSchedulePointerHandoffLeave(true, false, true, true, false, false));
+    QVERIFY(!shouldSchedulePointerHandoffLeave(true, false, true, false, true, false));
+    QVERIFY(!shouldSchedulePointerHandoffLeave(true, false, true, false, false, true));
 }
 
 void TestSceneModel::screenLayoutPerScreenIsConsistent()

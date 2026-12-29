@@ -26,7 +26,6 @@
 | `workspacemanager.h/.cpp` | `WorkspaceManager` | `WorkspaceModel` 与 VirtualDesktopManager 同步、增删/重排/切换 |
 | `windownavigator.h/.cpp` | `WindowNavigator` | 视图内窗口查询（无状态） |
 | `windowroles.h/.cpp` | `WindowRoles` | 窗口圆角/裁剪角色的应用与还原 |
-| `dockrelay.h` | `DockRelay` | 退出后补发 Dock 点击 |
 | `helpers.h` | — | 日志类别、X11 探测（非类） |
 
 - 数据单向流动：输入事件 → controller → `view->hitTest` → 动作/动画状态；动画状态 → view 属性 → `paintScreen` 逐帧绘制。view 不回写 controller，controller 不持有绘制细节。

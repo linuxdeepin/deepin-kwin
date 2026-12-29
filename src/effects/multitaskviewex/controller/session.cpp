@@ -34,6 +34,7 @@
 #include "workspacemanager.h"
 
 #include "effects.h"
+#include "input.h"
 #include "virtualdesktops.h"
 #include "window.h"
 #include "workspace.h"
@@ -517,10 +518,6 @@ void MultitaskViewExEffect::syncViews()
         if (!view || screens.contains(view->model.screen())) {
             continue;
         }
-        if (m_dockPressView == view) {
-            m_dockPressButton = Qt::NoButton;
-            m_dockPressView = nullptr;
-        }
         if (m_dragView == view) {
             m_dragView = nullptr;
             if (m_running) {
@@ -646,7 +643,8 @@ void MultitaskViewExEffect::syncSessionItems()
             docks[w->screen()].append(w->frameGeometry());
         }
         if (w->isDock() || w->isDesktop() || w->isNotification() || w->isOutline()
-            || w->isSplash() || w->isSpecialWindow() || isScreenCaptureWindow(w)) {
+            || w->isSplash() || w->isSpecialWindow()
+            || isDockPreviewWindowProperties(w->isManaged(), w->isTooltip()) || isScreenCaptureWindow(w)) {
             continue;
         }
         if (!w->isOnCurrentActivity()) {
@@ -1004,8 +1002,10 @@ void MultitaskViewExEffect::suspendViewInputForCapture()
     effects->stopMouseInterception(this);
     m_hoverSwitchTimer.stop();
     m_hoverSwitchSlot = -1;
+    m_pointerHandoff = false;
+    m_handoffLeaveScheduled = false;
     m_dockPressButton = Qt::NoButton;
-    m_dockPressView = nullptr;
+    m_dockPressScreen = nullptr;
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.setHoverCell(-1);
     }
@@ -1017,11 +1017,14 @@ void MultitaskViewExEffect::resumeViewInputAfterCapture()
     m_captureInputSuspended = false;
     effects->startMouseInterception(this, Qt::PointingHandCursor);
     tryGrabKeyboard();
+    m_pointerButtons = input()->qtButtonStates();
+    updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
     effects->addRepaintFull();
 }
 
 void MultitaskViewExEffect::onWindowAdded(EffectWindow *w)
 {
+    updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
     if (isScreenCaptureWindow(w)) {
         m_captureWindowsHidden.remove(w);
         if (m_running) {
@@ -1040,6 +1043,7 @@ void MultitaskViewExEffect::onWindowAdded(EffectWindow *w)
 
 void MultitaskViewExEffect::onWindowShown(EffectWindow *w)
 {
+    updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
     if (!isScreenCaptureWindow(w)) {
         return;
     }
@@ -1051,6 +1055,7 @@ void MultitaskViewExEffect::onWindowShown(EffectWindow *w)
 
 void MultitaskViewExEffect::onWindowHidden(EffectWindow *w)
 {
+    updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
     if (!isScreenCaptureWindow(w)) {
         return;
     }
@@ -1077,6 +1082,7 @@ void MultitaskViewExEffect::onWindowClosed(EffectWindow *w)
     if (!w) {
         return;
     }
+    updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
     if (isScreenCaptureWindow(w)) {
         m_captureWindowsHidden.insert(w);
         if (m_running) {
@@ -1126,6 +1132,7 @@ void MultitaskViewExEffect::onWindowDeleted(EffectWindow *w)
     m_captureWindowsHidden.remove(w);
     clearGhostFor(w);
     reconcileCaptureWindows();
+    updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.dropWindow(w);
         owned->scene->outgoingLayer().removeWindow(w);
