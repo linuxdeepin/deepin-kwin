@@ -32,6 +32,7 @@ public:
 
     QVector<QRectF> shape() const override;
     QRegion opaque() const override;
+    QVector<QRectF> opaqueRects() const override;
     ContentType contentType() const override;
 
     KWaylandServer::SurfaceInterface *surface() const;
@@ -91,6 +92,7 @@ public:
 
     QVector<QRectF> shape() const override;
     QRegion opaque() const override;
+    QVector<QRectF> opaqueRects() const override;
 
 private:
     void handleWindowClosed(Window *original, Deleted *deleted);

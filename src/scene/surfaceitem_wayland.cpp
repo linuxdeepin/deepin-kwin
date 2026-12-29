@@ -66,6 +66,20 @@ QRegion SurfaceItemWayland::opaque() const
     return QRegion();
 }
 
+QVector<QRectF> SurfaceItemWayland::opaqueRects() const
+{
+    if (!m_surface) {
+        return {};
+    }
+    // The protocol defines the opaque region on the surface's logical grid, so
+    // the rects are already what the client paints.
+    QVector<QRectF> rects;
+    for (const QRect &rect : m_surface->opaque()) {
+        rects += rect;
+    }
+    return rects;
+}
+
 KWaylandServer::SurfaceInterface *SurfaceItemWayland::surface() const
 {
     return m_surface;
@@ -234,6 +248,28 @@ QRegion SurfaceItemXwayland::opaque() const
         return m_window->opaqueRegion() & shapeRegion;
     }
     return QRegion();
+}
+
+QVector<QRectF> SurfaceItemXwayland::opaqueRects() const
+{
+    const QVector<QRectF> shapeRects = shape();
+    if (!m_window->hasAlpha()) {
+        return shapeRects;
+    }
+
+    // Intersect the window's opaque region with the shape, both in the item's
+    // logical coordinates. The window keeps its rects unrounded, so the product
+    // still maps back to the native pixels the client paints.
+    QVector<QRectF> result;
+    for (const QRectF &shapePart : shapeRects) {
+        for (const QRectF &opaquePart : m_window->opaqueRegionRects()) {
+            const QRectF intersection = shapePart.intersected(opaquePart);
+            if (!intersection.isEmpty()) {
+                result += intersection;
+            }
+        }
+    }
+    return result;
 }
 
 void SurfaceItemXwayland::handleWindowClosed(Window *original, Deleted *deleted)

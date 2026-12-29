@@ -159,6 +159,28 @@ void SurfaceItemX11::handleGeometryShapeChanged()
     discardQuads();
 }
 
+QVector<QRectF> SurfaceItemX11::opaqueRects() const
+{
+    // Same claim as opaque(), but the shape and the window's opaque rects are
+    // kept fractional so the scene can resolve them in the device pixels of the
+    // output being painted. Nothing is rounded here.
+    const QVector<QRectF> shapeRects = shape();
+    if (!m_window->hasAlpha()) {
+        return shapeRects;
+    }
+
+    QVector<QRectF> result;
+    for (const QRectF &shapePart : shapeRects) {
+        for (const QRectF &opaquePart : m_window->opaqueRegionRects()) {
+            const QRectF intersection = shapePart.intersected(opaquePart);
+            if (!intersection.isEmpty()) {
+                result += intersection;
+            }
+        }
+    }
+    return result;
+}
+
 QVector<QRectF> SurfaceItemX11::shape() const
 {
     const QRectF clipRect = m_window->clientGeometry().translated(-m_window->bufferGeometry().topLeft());
