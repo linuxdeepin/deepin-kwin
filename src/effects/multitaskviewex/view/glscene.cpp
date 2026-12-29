@@ -216,7 +216,14 @@ void GLScene::startSlide(const QString &fromUri, const QString &toUri, int dir)
     const MotionOptions motion = motionOf(m_model);
     // The whole slide - the grid that enters and the grid that leaves - is one motion, so its
     // duration is published once and every participant reads it instead of repeating the value.
-    m_slideDurationMs = resolveMs(motion.workspaceMoveDurationMs, motion.animationSpeedMultiplier);
+    m_slideDurationMs = resolveMs(motion, motion.workspaceMoveDurationMs);
+    if (m_slideDurationMs <= 0) {
+        m_slideAnim.reset();
+        m_slide = 1.0;
+        m_sliding = false;
+        syncSlideOffset();
+        return;
+    }
     m_slideAnim.configure(m_slideDurationMs, Easing::OutCubic);
     m_slideAnim.start();
     syncSlideOffset();
@@ -337,12 +344,23 @@ void GLScene::setEntered(bool entered)
     m_enterFrom = m_enterValue;
     m_enterTo = to;
     const MotionOptions motion = motionOf(m_model);
-    m_enterAnim.configure(int(resolveMs(motion.viewEnterDurationMs, motion.animationSpeedMultiplier) * qAbs(to - m_enterValue)), Easing::OutQuint);
+    const int enterMs = int(resolveMs(motion, motion.viewEnterDurationMs) * qAbs(to - m_enterValue));
+    if (enterMs <= 0) {
+        m_enterFrom = to;
+        m_enterValue = to;
+        m_enterAnim.reset();
+        m_barEnterFrom = to;
+        m_barEnterTo = to;
+        m_barOpacity = to;
+        m_barEnterAnim.reset();
+        return;
+    }
+    m_enterAnim.configure(enterMs, Easing::OutQuint);
     m_enterAnim.start();
 
     const qreal barDistance = entered ? qAbs(to - m_barOpacity) : qAbs(to - m_enterValue);
     const int barDurationMs = entered ? kBarEnterFadeMs : motion.viewEnterDurationMs;
-    const int barTimelineMs = int(resolveMs(barDurationMs, motion.animationSpeedMultiplier) * barDistance);
+    const int barTimelineMs = int(resolveMs(motion, barDurationMs) * barDistance);
     m_barEnterFrom = m_barOpacity;
     m_barEnterTo = to;
     if (barTimelineMs > 0) {
@@ -367,12 +385,12 @@ int GLScene::windowAnimDuration() const
 {
     const MotionOptions motion = motionOf(m_model);
     if (m_enterAnim.running()) {
-        return resolveMs(motion.windowChangeDurationMs, motion.animationSpeedMultiplier);
+        return resolveMs(motion, motion.windowChangeDurationMs);
     }
     if (m_model && m_model->dragPlaceholder() >= 0) {
-        return resolveMs(motion.windowChangeDurationMs, motion.animationSpeedMultiplier);
+        return resolveMs(motion, motion.windowChangeDurationMs);
     }
-    return resolveMs(kWindowQuickMs, motion.animationSpeedMultiplier);
+    return resolveMs(motion, kWindowQuickMs);
 }
 
 bool GLScene::scrollBarBy(qreal delta, qreal viewportWidth)
@@ -399,8 +417,8 @@ void GLScene::syncBarLayer(const QVector<int> &order, int currentNum, int hovere
     const BarItem *preview = m_model->barPreviewItem();
     const bool dragActive = m_model->barDragModel().isActive();
     const MotionOptions motion = motionOf(m_model);
-    const int dur = dragActive ? resolveMs(kBarReorderDragMs, motion.animationSpeedMultiplier)
-                               : resolveMs(motion.workspaceMoveDurationMs, motion.animationSpeedMultiplier);
+    const int dur = dragActive ? resolveMs(motion, kBarReorderDragMs)
+                               : resolveMs(motion, motion.workspaceMoveDurationMs);
     const Easing ease = Easing::InOutCubic;
     BarLayer::LayoutInput in;
     in.drag = &m_model->barDragModel();
@@ -413,7 +431,7 @@ void GLScene::syncBarLayer(const QVector<int> &order, int currentNum, int hovere
     in.scrollOffset = m_barScrollOffset;
     in.previewActive = m_model->barPreviewActive();
     in.dropRaiseKey = m_model->barDropRaiseKey();
-    in.ghostFadeMs = resolveMs(kBarReorderDragMs, motion.animationSpeedMultiplier);
+    in.ghostFadeMs = resolveMs(motion, kBarReorderDragMs);
     m_barLayer.apply(items, preview, dur, ease, dragActive, in);
 }
 
@@ -429,9 +447,31 @@ void GLScene::syncWindowLayer()
     in.entered = entered();
     in.placeholderCell = m_model->dragPlaceholder();
     const MotionOptions motion = motionOf(m_model);
-    in.retireMs = resolveMs(motion.windowChangeDurationMs, motion.animationSpeedMultiplier);
-    in.overlayMs = resolveMs(kOverlayFadeMs, motion.animationSpeedMultiplier);
+    in.retireMs = resolveMs(motion, motion.windowChangeDurationMs);
+    in.overlayMs = resolveMs(motion, kOverlayFadeMs);
     m_windowItemLayer.apply(m_model->windowItems(), windowAnimDuration(), ease, in);
+}
+
+void GLScene::finishAnimations()
+{
+    if (m_enterAnim.running()) {
+        m_enterValue = m_enterTo;
+        m_enterAnim.reset();
+    }
+    if (m_barEnterAnim.running()) {
+        m_barOpacity = m_barEnterTo;
+        m_barEnterAnim.reset();
+    }
+    if (m_slideAnim.running()) {
+        m_slide = 1.0;
+        m_sliding = false;
+        m_slideAnim.reset();
+        syncSlideOffset();
+    }
+    m_barLayer.finish();
+    m_ghostLayer.finish();
+    m_windowItemLayer.finish();
+    m_outgoingLayer.clear();
 }
 
 bool GLScene::animating() const

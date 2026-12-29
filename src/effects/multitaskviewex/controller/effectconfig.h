@@ -20,7 +20,8 @@ namespace KWin
  * @brief Reads and caches the effect settings exposed through DConfig.
  *
  * The configuration is fetched once when the effect is constructed and refetched
- * whenever KWin reconfigures the effect or the DConfig value changes.
+ * whenever KWin reconfigures the effect or the DConfig value changes. The motion
+ * switch is additionally read from the Compositing group of kwinrc.
  */
 class EffectConfig : public QObject
 {

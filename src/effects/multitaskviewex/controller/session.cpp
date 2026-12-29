@@ -343,7 +343,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
         const qreal itemW = view.model.metrics().workspaceWidth();
         const qreal itemH = view.model.metrics().workspaceHeight();
         QRectF target;
-        const int ghostDur = resolveMs(kGhostSnapMs, m_config->motion().animationSpeedMultiplier);
+        const int ghostDur = resolveMs(m_config->motion(), kGhostSnapMs);
         int dur = ghostDur;
         const bool overEdge = pos.y() <= barBottom;
         if (overEdge) {
@@ -469,7 +469,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             view.scene->ghostLayer().clear();
             const GhostDrop drop = ghostDropBehavior(true, m_ghostView->scene->ghostLayer().rect(), QRectF());
             m_ghostView->scene->ghostLayer().setTarget(drop.rect, drop.opacity,
-                                                       resolveMs(drop.durationMs, m_config->motion().animationSpeedMultiplier),
+                                                       resolveMs(m_config->motion(), drop.durationMs),
                                                        Easing::OutCubic);
         } else {
             if (m_ghostView && m_ghostView != &view) {
@@ -487,7 +487,7 @@ void MultitaskViewExEffect::wireScreenView(ScreenView &view)
             const WindowNode *dragNode = view.scene->windowItemLayer().nodeFor(view.model.draggedWindow());
             const QRectF cell = dragNode && !dragNode->retiring ? dragNode->targetRect() : view.model.dragCell();
             const GhostDrop drop = ghostDropBehavior(movedAway, ghostNow, cell);
-            view.scene->ghostLayer().setTarget(drop.rect, drop.opacity, resolveMs(drop.durationMs, m_config->motion().animationSpeedMultiplier), Easing::OutCubic);
+            view.scene->ghostLayer().setTarget(drop.rect, drop.opacity, resolveMs(m_config->motion(), drop.durationMs), Easing::OutCubic);
         }
         view.model.setGhostReturning(true);
         view.model.setDraggedWindow(nullptr);
@@ -860,6 +860,14 @@ void MultitaskViewExEffect::slideTo(int num, int fromNum, int dir, const QString
         if (VirtualDesktop *d = vds->desktopForX11Id(num)) {
             for (int i = 0; i < m_views.count(); ++i) {
                 ScreenView *owned = m_views.at(i);
+                if (!owned->scene->slideAnimating()) {
+                    for (EffectWindow *w : owned->model.windows()) {
+                        if (w) {
+                            m_roles.restore(*w);
+                        }
+                    }
+                    continue;
+                }
                 QVector<OutgoingWindowInput> wins;
                 wins.reserve(owned->model.windowItems().size());
                 for (const WindowItem &it : owned->model.windowItems()) {

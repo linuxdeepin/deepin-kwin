@@ -1353,6 +1353,7 @@ void MultitaskViewExEffect::applyConfigToViews()
             hoveredWindows.insert(owned.get(), hoverWindow(*owned));
         }
     }
+    const bool motionDisabled = !m_config->motion().motionEnabled;
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.setMaxWorkspaces(m_config->maxWorkspaces());
         owned->model.setMotionOptions(m_config->motion());
@@ -1362,6 +1363,21 @@ void MultitaskViewExEffect::applyConfigToViews()
         owned->scene->windowIcons()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
         owned->scene->dragGhost()->setEnabled(m_config->showWindowIcon());
         owned->scene->dragGhost()->setAlwaysShowTitles(m_config->windowTitleHintAlwaysVisible());
+        if (motionDisabled) {
+            for (const OutgoingGrid &grid : owned->scene->outgoingLayer().grids()) {
+                for (const OutgoingWindow &gw : grid.windows) {
+                    if (gw.window) {
+                        m_visibleRefs.remove(gw.window);
+                        m_roles.restore(*gw.window);
+                    }
+                }
+            }
+            for (EffectWindow *w : owned->scene->outgoingLayer().takeFinished()) {
+                m_visibleRefs.remove(w);
+                m_roles.restore(*w);
+            }
+            owned->scene->finishAnimations();
+        }
     }
     if (m_running) {
         syncSessionItems();

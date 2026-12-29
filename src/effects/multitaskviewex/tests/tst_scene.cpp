@@ -187,6 +187,8 @@ private Q_SLOTS:
     void twoScreensSlideTheirOwnWallpaperAndOffset();
     void overlayRetiringWindowLandsOnItsOwnCanvas();
     void outgoingGridsShareOneMotion();
+    void motionDisabledSnapsEnterAndSlide();
+    void motionDisabledFinishesRunningAnimations();
     void barThumbnailIsSizedFromTheFullScreen();
     void trimKeepsPredecodedImages();
     void retainDecodedKeepsOnlyLiveKeys();
@@ -2084,6 +2086,76 @@ void TestScene::outgoingGridsShareOneMotion()
 
 QTEST_MAIN(TestScene)
 #include "tst_scene.moc"
+
+void TestScene::motionDisabledSnapsEnterAndSlide()
+{
+    SceneModel sceneModel;
+    MotionOptions motion;
+    motion.motionEnabled = false;
+    sceneModel.setMotionOptions(motion);
+    sceneModel.syncScreen(QPointF(0, 0), QSizeF(1920, 1080),
+                          QRectF(0, 0, 1920, 1080), QRectF(0, 0, 1920, 1080), {});
+
+    GLScene scene;
+    scene.setModel(&sceneModel);
+
+    scene.setEntered(true);
+    QCOMPARE(scene.enterProgress(), qreal(1.0));
+    QCOMPARE(scene.currentFrame().barOpacity, qreal(1.0));
+    QVERIFY2(!scene.enterAnimRunning(), "motion disabled: entering snaps immediately");
+    QVERIFY2(!scene.animating(), "motion disabled: no enter animation stays running");
+
+    scene.setEntered(false);
+    QCOMPARE(scene.enterProgress(), qreal(0.0));
+    QCOMPARE(scene.currentFrame().barOpacity, qreal(0.0));
+    QVERIFY2(scene.exitFinished(), "motion disabled: leaving finishes immediately");
+    QVERIFY2(!scene.enterAnimRunning(), "motion disabled: no exit animation stays running");
+
+    scene.setEntered(true);
+    const QVector<QRectF> cells{QRectF(100, 200, 400, 300)};
+    const QVector<QRectF> sources{QRectF(0, 0, 1600, 900)};
+    const QVector<EffectWindow *> wins{reinterpret_cast<EffectWindow *>(0x9200)};
+    sceneModel.syncCellItems(cells, 400.0);
+    sceneModel.syncWindows(wins, sources);
+    scene.syncWindowLayer();
+    const WindowNode &node = scene.windowItemLayer().nodes().at(0);
+    QCOMPARE(node.rect(), cells.at(0));
+    QVERIFY2(!scene.windowItemLayer().animating(), "motion disabled: window layout snaps");
+
+    scene.startSlide(QStringLiteral("a.png"), QStringLiteral("b.png"), 1);
+    QCOMPARE(scene.slideDurationMs(), 0);
+    QCOMPARE(scene.slideProgress(), qreal(1.0));
+    QVERIFY2(!scene.slideAnimating(), "motion disabled: slide snaps to the destination");
+    QCOMPARE(scene.gridSlideDx(), qreal(0.0));
+    QCOMPARE(scene.gridOutgoingDx(), qreal(0.0));
+    QVERIFY2(!scene.animating(), "motion disabled: nothing is left animating");
+}
+
+void TestScene::motionDisabledFinishesRunningAnimations()
+{
+    SceneModel sceneModel;
+    sceneModel.syncScreen(QPointF(0, 0), QSizeF(1920, 1080),
+                          QRectF(0, 0, 1920, 1080), QRectF(0, 0, 1920, 1080), {});
+
+    GLScene scene;
+    scene.setModel(&sceneModel);
+    scene.setEntered(true);
+    scene.startSlide(QStringLiteral("a.png"), QStringLiteral("b.png"), 1);
+    QVERIFY2(scene.enterAnimRunning(), "precondition: enter animation must be running");
+    QVERIFY2(scene.slideAnimating(), "precondition: slide animation must be running");
+
+    MotionOptions motion;
+    motion.motionEnabled = false;
+    sceneModel.setMotionOptions(motion);
+    scene.finishAnimations();
+
+    QCOMPARE(scene.enterProgress(), qreal(1.0));
+    QCOMPARE(scene.currentFrame().barOpacity, qreal(1.0));
+    QCOMPARE(scene.slideProgress(), qreal(1.0));
+    QVERIFY2(!scene.enterAnimRunning(), "finish must stop the enter animation");
+    QVERIFY2(!scene.slideAnimating(), "finish must stop the slide animation");
+    QVERIFY2(!scene.animating(), "finish must leave no animation running");
+}
 
 void TestScene::windowInGridCoverDerivesFromWindow()
 {

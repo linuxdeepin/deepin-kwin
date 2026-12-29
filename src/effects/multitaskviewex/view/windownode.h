@@ -45,6 +45,19 @@ struct WindowNode
     }
 
     /**
+     * @brief Completes the running geometry and overlay transitions at their targets.
+     */
+    void finish()
+    {
+        interp.finish();
+        if (overlayTimeline.running()) {
+            overlayFrom = overlayTarget;
+            overlay = overlayTarget;
+            overlayTimeline.reset();
+        }
+    }
+
+    /**
      * @brief Jumps immediately to a visual state without animating.
      * @param s State to snap to.
      */
@@ -56,11 +69,18 @@ struct WindowNode
     /**
      * @brief Starts a transition of the overlay (button) opacity.
      * @param alpha Target overlay alpha.
-     * @param durationMs Transition duration in milliseconds.
+     * @param durationMs Transition duration in milliseconds; zero snaps immediately.
      * @param easing Easing curve.
      */
     void setOverlayTarget(qreal alpha, int durationMs, Easing easing)
     {
+        if (durationMs <= 0) {
+            overlayFrom = alpha;
+            overlayTarget = alpha;
+            overlay = alpha;
+            overlayTimeline.reset();
+            return;
+        }
         if (qFuzzyCompare(overlayTarget, alpha)) {
             return;
         }

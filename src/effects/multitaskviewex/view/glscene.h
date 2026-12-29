@@ -163,6 +163,11 @@ public:
     bool advance(int dtMs);
 
     /**
+     * @brief Completes every running scene animation at its target state.
+     */
+    void finishAnimations();
+
+    /**
      * @brief Tests whether the scene is animating.
      * @return True while any animation is running.
      */
