@@ -21,7 +21,7 @@ kwin4_effect_frozenappEnabled=false
 kwin4_effect_fullscreenEnabled=true
 
 #切换工作区
-slideEnabled=false
+slideEnabled=true
 
 [VirtualDesktops]
 Name_2=工作区 2
