@@ -979,7 +979,7 @@ void Compositor::handleDConfigUserTypeChanged(const QString &type)
                 }
             }
 
-            e->reconfigureEffect("multitaskview");
+            e->reconfigureEffect("multitaskviewex");
             e->reconfigureEffect("alttabthumbnaillist");
             return;
         }

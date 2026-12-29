@@ -1552,8 +1552,7 @@ static bool isMultitaskViewActive()
         return false;
     }
     auto *handler = static_cast<EffectsHandlerImpl *>(effects);
-    return handler->isEffectActived(QStringLiteral("multitaskview"))
-        || handler->isEffectActived(QStringLiteral("multitaskviewex"));
+    return handler->isEffectActived(QStringLiteral("multitaskviewex"));
 }
 
 void Workspace::slotWindowToDesktop(VirtualDesktop *desktop)
