@@ -11,6 +11,7 @@
 #include "blurconfig.h"
 
 #include "effects.h"
+#include "main.h"
 #include "scene/backgroundeffectitem.h"
 #include "scene/windowitem.h"
 #include "kwineffectsex.h"
@@ -48,6 +49,11 @@ static void ensureResources()
 
 namespace KWin
 {
+
+static qreal windowCoordinateScale()
+{
+    return qMax(1.0, qreal(effectsEx->getOsScale()));
+}
 
 static const QByteArray s_blurAtomName = QByteArrayLiteral("_KDE_NET_WM_BLUR_BEHIND_REGION");
 
@@ -1147,15 +1153,19 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         };
         const QRectF nativeBox = scaledRect(transformedRect, effects->renderTargetScale())
                                      .translated(-deviceBackgroundRect.topLeft());
+        const qreal cornerScale = windowCoordinateScale() * effects->renderTargetScale();
         QPointF cornerRadius;
         if (valueRadius.isValid()) {
-            cornerRadius = valueRadius.toPointF();
-            const qreal xMin{ std::min(cornerRadius.x(), w->width() / 2.0) };
-            const qreal yMin{ std::min(cornerRadius.y(), w->height() / 2.0) };
+            // Native X11 puts the OS scale in the role and renders at scale 1;
+            // Wayland keeps the role logical for the fractional render target.
+            const bool nativeX11 = kwinApp()->operationMode() == Application::OperationModeX11;
+            cornerRadius = valueRadius.toPointF() * (nativeX11 ? effects->renderTargetScale() : cornerScale);
+            const qreal xMin{std::min(cornerRadius.x(), w->width() / 2.0 * (nativeX11 ? effects->renderTargetScale() : cornerScale))};
+            const qreal yMin{std::min(cornerRadius.y(), w->height() / 2.0 * (nativeX11 ? effects->renderTargetScale() : cornerScale))};
             const qreal minRadius{ std::min(xMin, yMin) };
             cornerRadius = QPointF(minRadius, minRadius);
         } else if (w->isScissorForce()) {
-            float r = effectsEx->getOsRadius() * effectsEx->getOsScale();
+            float r = effectsEx->getOsRadius() * cornerScale;
             cornerRadius = QPointF(r, r);
         }
 

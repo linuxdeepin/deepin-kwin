@@ -10,6 +10,7 @@
 #include "composite.h"
 #include "decorationstyle.h"
 #include "effects.h"
+#include "main.h"
 #include "window.h"
 #include "windowstylemanager.h"
 #include "workspace.h"
@@ -94,8 +95,14 @@ QPointF WindowRadius::getWindowRadius()
         radius = m_window->windowStyleObj()->windowRadius().toPoint();
     } else {
         if (m_window->borderRedrawable()) {
-            radius.setX(Workspace::self()->getWindowStyleMgr()->getOsRadius() * Workspace::self()->getWindowStyleMgr()->getOsScale());
-            radius.setY(Workspace::self()->getWindowStyleMgr()->getOsRadius() * Workspace::self()->getWindowStyleMgr()->getOsScale());
+            // Native X11 effects render at scale 1, so the role carries the
+            // pre-port OS-scaled radius there. Wayland keeps it logical and
+            // lets effects apply the render-target scale.
+            const float scale = kwinApp()->operationMode() == Application::OperationModeX11
+                ? Workspace::self()->getWindowStyleMgr()->getOsScale()
+                : 1.0f;
+            radius.setX(Workspace::self()->getWindowStyleMgr()->getOsRadius() * scale);
+            radius.setY(Workspace::self()->getWindowStyleMgr()->getOsRadius() * scale);
         } else {
             radius = QPoint(0, 0);
         }

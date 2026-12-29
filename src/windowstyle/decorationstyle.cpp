@@ -300,8 +300,10 @@ void WaylandDecorationStyle::setShadowColor(QColor color)
 
 void WaylandDecorationStyle::onUpdateWindowRadiusByWayland(QPointF radius)
 {
+    // 应用经 dde-shell 传来的圆角半径即为逻辑值（kwin 绘制时整窗口统一缩放，
+    // 圆角随窗口缩放，故缩放前后半径应保持不变），直接使用，不乘缩放。
     setValidProperties(validProperties() | DecorationStyle::WindowRadiusProperty);
-    m_radius = radius * Workspace::self()->getWindowStyleMgr()->getOsScale();
+    m_radius = radius;
     Q_EMIT windowRadiusChanged();
 }
 

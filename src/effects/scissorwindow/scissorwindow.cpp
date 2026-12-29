@@ -1,9 +1,10 @@
-// SPDX-FileCopyrightText: 2018 - 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2018-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "scissorwindow.h"
 #include "effects.h"
+#include "main.h"
 #include "scene/surfaceitem.h"
 #include "workspace.h"
 
@@ -30,6 +31,11 @@ static void ensureResources()
 }
 
 namespace KWin {
+
+static qreal windowCoordinateScale()
+{
+    return qMax(1.0, qreal(effectsEx->getOsScale()));
+}
 
 // Removes `hole` from every rect in `rects`, splitting a rect when the hole
 // lands inside it. Works in floating point so a fractional claim keeps its
@@ -123,6 +129,11 @@ void ScissorWindow::prePaintWindow(EffectWindow *w, WindowPrePaintData &data,
         cornerRadius = QPointF(minRadius, minRadius);
     }
     if (!cornerRadius.isNull()) {
+        const bool nativeX11 = kwinApp()->operationMode() == Application::OperationModeX11;
+        cornerRadius *= nativeX11 ? 1.0 : windowCoordinateScale();
+        const qreal scaledRadius = std::min(cornerRadius.x(), w->width() / 2.0);
+        cornerRadius = QPointF(scaledRadius, scaledRadius);
+
         int radiusX = qRound(cornerRadius.x());
         int radiusY = qRound(cornerRadius.y());
         QRect corner1(w->frameGeometry().topLeft().toPoint(), QSize(radiusX, radiusY));
@@ -209,6 +220,8 @@ void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region,
 
         return;
     } else {
+        const qreal coordinateScale = windowCoordinateScale();
+        const qreal renderScale = effects->renderTargetScale();
         QPointF cornerRadius;
         const QVariant valueRadius = w->data(WindowRadiusRole);
         if (valueRadius.isValid()) {
@@ -218,18 +231,30 @@ void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region,
             const qreal minRadius{ std::min(xMin, yMin) };
             cornerRadius = QPointF(minRadius, minRadius);
         } else if (w->isScissorForce()) {
-            float r = effectsEx->getOsRadius() * effectsEx->getOsScale();
+            // Native X11 renders at scale 1, so scissorForce needs the OS
+            // scale in the radius itself; Wayland applies it below.
+            const qreal scale = kwinApp()->operationMode() == Application::OperationModeX11
+                ? effectsEx->getOsScale()
+                : 1.0;
+            float r = effectsEx->getOsRadius() * scale;
             cornerRadius = QPointF(r, r);
         }
         if (cornerRadius.isNull()) {
             effects->drawWindow(w, mask, region, data);
         } else {
+            const bool nativeX11 = kwinApp()->operationMode() == Application::OperationModeX11;
+            cornerRadius *= nativeX11 ? 1.0 : coordinateScale;
+            const qreal scaledRadius = std::min(cornerRadius.x(), w->width() / 2.0);
+            cornerRadius = QPointF(scaledRadius, scaledRadius);
+
             Window* window = static_cast<EffectWindowImpl *>(w)->window();
             SurfaceItem *surfaceItem = static_cast<SurfaceItem *>(window->surfaceItem());
             if (surfaceItem)
                 surfaceItem->setScissorAlpha(true);
-            const QPoint cornerRadius_ = cornerRadius.toPoint();
-            const QString& key = QString("%1+%2").arg(cornerRadius_.x()).arg(cornerRadius_.y());
+            // the radius stored in WindowRadiusRole is logical; build the corner
+            // mask at the render target's device resolution so its edge stays crisp
+            const QPoint cornerRadius_(qRound(cornerRadius.x() * renderScale), qRound(cornerRadius.y() * renderScale));
+            const QString &key = QString("%1+%2+%3").arg(cornerRadius_.x()).arg(cornerRadius_.y()).arg(qRound(renderScale * 10));
             if (!m_texMaskMap.count(key)) {
                 buildTextureMask(key, cornerRadius_);
             }
