@@ -377,7 +377,32 @@ void SceneOpenGLDecorationRenderer::renderPart(const QRect &rect, const QRect &p
     int verticalPadding = padding.top() + padding.bottom();
     int horizontalPadding = padding.left() + padding.right();
 
-    QSize imageSize(toNativeSize(rect.width()), toNativeSize(rect.height()));
+    // Damaged rects come in whole logical pixels, but a part is painted on the
+    // device pixel grid: at fractional scales the damaged rect starts and ends
+    // between two pixels. Render every pixel it touches instead of rounding its
+    // position and its size on their own, which can lose one pixel at either
+    // edge and keeps the previous content there - at a button that was hovered
+    // the old hovered background stays visible as a line along its edge.
+    const QPointF partOffset = QPointF(rect.topLeft() - partRect.topLeft()) * devicePixelRatio;
+    QPoint dirtyOffset(std::floor(partOffset.x()), std::floor(partOffset.y()));
+    const QSize imageSpan(std::ceil(partOffset.x() + rect.width() * devicePixelRatio) - dirtyOffset.x(),
+                          std::ceil(partOffset.y() + rect.height() * devicePixelRatio) - dirtyOffset.y());
+
+    // The decoration is told which area gets repainted, and it has to be told
+    // about every device pixel the image covers: the image is snapped to the
+    // device pixel grid and reaches up to one pixel past the damaged rect
+    // rounded to whole logical pixels. Pixels outside the reported area stay
+    // unpainted, i.e. transparent, and the wallpaper shows through the
+    // titlebar - round the repaint area outwards onto the same grid.
+    const QPoint repaintTopLeft(
+        partRect.left() + std::floor(dirtyOffset.x() / devicePixelRatio),
+        partRect.top() + std::floor(dirtyOffset.y() / devicePixelRatio));
+    const QPoint repaintBottomRight(
+        partRect.left() + std::ceil((dirtyOffset.x() + imageSpan.width()) / devicePixelRatio) - 1,
+        partRect.top() + std::ceil((dirtyOffset.y() + imageSpan.height()) / devicePixelRatio) - 1);
+    const QRect repaintArea(repaintTopLeft, repaintBottomRight);
+
+    QSize imageSize = imageSpan;
     if (rotated) {
         imageSize = QSize(imageSize.height(), imageSize.width());
     }
@@ -394,20 +419,23 @@ void SceneOpenGLDecorationRenderer::renderPart(const QRect &rect, const QRect &p
     painter.scale(inverseScale, inverseScale);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setClipRect(padClip);
-    painter.translate(padding.left(), padding.top());
+    // The blit places the image at a whole pixel, so the content has to go to
+    // its exact position relative to that pixel: the damaged rect starts
+    // between two pixels at fractional scales.
+    const QPointF align = partOffset - QPointF(dirtyOffset);
+    painter.translate(padding.left() + align.x(), padding.top() + align.y());
     if (rotated) {
         painter.translate(0, imageSize.height());
         painter.rotate(-90);
     }
     painter.scale(devicePixelRatio, devicePixelRatio);
     painter.translate(-rect.topLeft());
-    renderToPainter(&painter, rect);
+    renderToPainter(&painter, repaintArea);
     painter.end();
 
     // fill padding pixels by copying from the neighbour row
     clamp(image, padClip);
 
-    QPoint dirtyOffset = (rect.topLeft() - partRect.topLeft()) * devicePixelRatio;
     if (padding.top() == 0) {
         dirtyOffset.ry() += TexturePad;
     }

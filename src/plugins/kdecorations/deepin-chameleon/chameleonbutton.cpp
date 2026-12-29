@@ -24,6 +24,7 @@
 #include <KDecoration2/DecoratedClient>
 #include <KDecoration2/Decoration>
 #include <QDebug>
+#include <QGuiApplication>
 #include <QHoverEvent>
 #include <QPainter>
 #include <QTimer>
@@ -91,17 +92,20 @@ void ChameleonButton::paint(QPainter *painter, const QRect &repaintRegion)
     if (!decoration)
         return;
 
+    // The icon is a square centred on the button. Paint it on whole device
+    // pixels: the button itself is laid out there, and rounding the square to
+    // whole logical pixels would move it by up to half a device pixel - enough
+    // to smear the background the icon carries into the next button.
+    const qreal dpr = painter->device()->devicePixelRatioF();
     const int length = std::max(geometry().width(), geometry().height());
-    QRect rect(0, 0, length, length);
-    {
-        // move to center
-        QRectF rf(rect);
-        if (type() == KDecoration2::DecorationButtonType::Menu) {
-            rf.setSize(QSizeF(decoration->menuIconWidth(), decoration->menuIconHeight()));
-        }
-        rf.moveCenter(geometry().center());
-        rect = rf.toRect();
+    const QRect button(qRound(geometry().x() * dpr), qRound(geometry().y() * dpr),
+                       qRound(geometry().width() * dpr), qRound(geometry().height() * dpr));
+    const int side = std::max(button.width(), button.height());
+    QRect rect(0, 0, side, side);
+    if (type() == KDecoration2::DecorationButtonType::Menu) {
+        rect.setSize(QSize(qRound(decoration->menuIconWidth() * dpr), qRound(decoration->menuIconHeight() * dpr)));
     }
+    rect.moveCenter(button.center());
 
     painter->save();
 
@@ -117,28 +121,51 @@ void ChameleonButton::paint(QPainter *painter, const QRect &repaintRegion)
         state = QIcon::Active;
     }
 
+    // Draw the button sprites one to one in device pixels: scaling them into the
+    // button blends their border into the last pixel.
+    //
+    // QIcon::pixmap() multiplies the requested size by the application's device
+    // pixel ratio, which is the ratio of the largest screen, not the ratio of
+    // the output the button is rendered for. On a session with screens
+    // of different scales the sprite would therefore be generated at the wrong
+    // size; drawing only the top left part of it also cropped the icon. Request
+    // the size that yields exactly this button's device rect and draw the whole
+    // sprite into it, so the result does not depend on which output is current.
+    const qreal iconRatio = QCoreApplication::testAttribute(Qt::AA_UseHighDpiPixmaps) ? qGuiApp->devicePixelRatio() : 1.0;
+    const auto drawIcon = [&](const QIcon &icon) {
+        if (icon.isNull()) {
+            return;
+        }
+        painter->save();
+        painter->setTransform(QTransform::fromScale(1.0 / dpr, 1.0 / dpr), true);
+        QPixmap pm = icon.pixmap(QSize(qRound(rect.width() / iconRatio), qRound(rect.height() / iconRatio)), state);
+        pm.setDevicePixelRatio(1.0);
+        painter->drawPixmap(rect, pm, pm.rect());
+        painter->restore();
+    };
+
     switch (type()) {
     case KDecoration2::DecorationButtonType::Menu: {
-        c->icon().paint(painter, rect);
+        drawIcon(c->icon());
         break;
     }
     case KDecoration2::DecorationButtonType::ApplicationMenu: {
-        decoration->menuIcon().paint(painter, rect, Qt::AlignCenter, state);
+        drawIcon(decoration->menuIcon());
         break;
     }
     case KDecoration2::DecorationButtonType::Minimize: {
-        decoration->minimizeIcon().paint(painter, rect, Qt::AlignCenter, state);
+        drawIcon(decoration->minimizeIcon());
         break;
     }
     case KDecoration2::DecorationButtonType::Maximize: {
         if (isChecked())
-            decoration->unmaximizeIcon().paint(painter, rect, Qt::AlignCenter, state);
+            drawIcon(decoration->unmaximizeIcon());
         else
-            decoration->maximizeIcon().paint(painter, rect, Qt::AlignCenter, state);
+            drawIcon(decoration->maximizeIcon());
         break;
     }
     case KDecoration2::DecorationButtonType::Close: {
-        decoration->closeIcon().paint(painter, rect, Qt::AlignCenter, state);
+        drawIcon(decoration->closeIcon());
         break;
     }
     default:
