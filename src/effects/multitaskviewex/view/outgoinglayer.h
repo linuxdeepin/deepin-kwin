@@ -28,17 +28,23 @@ public:
      * @param wins Windows with their source, current geometry and opacity.
      * @param cellBase Base cell rectangles.
      * @param rowHeight Height of a grid row.
-     * @param osScale OS scale factor.
+     * @param cornerRadius Scaled window corner radius.
      * @param durationMs Transition duration in milliseconds.
      */
     void snapshot(qreal slideOffsetX, const QVector<OutgoingWindowInput> &wins,
-                  const QVector<QRectF> &cellBase, qreal rowHeight, qreal osScale, int durationMs);
+                  const QVector<QRectF> &cellBase, qreal rowHeight, qreal cornerRadius, int durationMs);
 
     /**
      * @brief Advances all outgoing grids by a frame delta.
      * @param dtMs Elapsed time in milliseconds.
      */
     void advance(int dtMs);
+
+    /**
+     * @brief Updates the corner radius of every outgoing cover snapshot.
+     * @param cornerRadius Scaled window corner radius.
+     */
+    void setCornerRadius(qreal cornerRadius);
 
     /**
      * @brief Tests whether any outgoing grid is animating.

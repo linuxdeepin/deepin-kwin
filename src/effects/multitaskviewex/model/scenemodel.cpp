@@ -26,6 +26,11 @@ void SceneModel::syncScreen(const QPointF &origin, const QSizeF &screenSize,
     }
 }
 
+void SceneModel::setWindowRadius(qreal radius)
+{
+    m_windowRadius = radius;
+}
+
 void SceneModel::setHoverCell(int cell)
 {
     m_hoverCell = cell;

@@ -232,6 +232,7 @@ private:
     void teardownSession();
     void endSessionVisibility();
     void refreshOsScale();
+    void refreshWindowRadius();
     void slideToDesktop(int num, int fromOverride = -1);
     void slideTo(int num, int fromNum, int dir, const QString &outgoingWallpaper = QString());
     void slideByWheel(int wheelY);
@@ -297,6 +298,7 @@ private:
     WallpaperPolicy m_lastWallpaperPolicy = WallpaperPolicy::Fixed;
     bool m_pendingCommitPreview = false;
     qreal m_osScale = 1.0;
+    qreal m_osRadius = 0.0;
 
     bool m_running = false;
     bool m_hasKeyboardGrab = false;

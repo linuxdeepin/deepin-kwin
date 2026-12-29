@@ -42,6 +42,7 @@ class TestSceneModel : public QObject
 private Q_SLOTS:
     void hoverButtonsAnchorAtWindowCorners();
     void windowIconRectSitsOnBottomCenter();
+    void windowCornerRadiusFollowsSetting();
     void rowAndBarSpacingBaselines();
     void windowLayerPaintOrder();
     void wallpaperCacheMergeKeepsMissingEntries();
@@ -115,6 +116,26 @@ void TestSceneModel::windowIconRectSitsOnBottomCenter()
     QCOMPARE(tinyIcon.center(), QPointF(tiny.center().x(), tiny.bottom()));
 
     QVERIFY(windowIconRect(QRectF(), 1.0).isEmpty());
+}
+
+void TestSceneModel::windowCornerRadiusFollowsSetting()
+{
+    SceneModel model;
+    QCOMPARE(model.windowRadius(), 0.0);
+    QCOMPARE(model.cornerRadius(), 0.0);
+
+    model.setWindowRadius(12.0);
+    QCOMPARE(model.windowRadius(), 12.0);
+    QCOMPARE(model.cornerRadius(), 12.0);
+
+    model.setOsScale(2.0);
+    QCOMPARE(model.cornerRadius(), 24.0);
+
+    model.setWindowRadius(0.0);
+    QCOMPARE(model.cornerRadius(), 0.0);
+
+    model.setWindowRadius(-4.0);
+    QCOMPARE(model.cornerRadius(), 0.0);
 }
 
 void TestSceneModel::rowAndBarSpacingBaselines()

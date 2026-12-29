@@ -262,7 +262,7 @@ void GLScene::snapshotOutgoing(const QVector<OutgoingWindowInput> &wins)
     // pushes it to, and travels for exactly as long as the slide lasts: one motion, one clock.
     const qreal canvasWidth = m_model->layout().fullRect.width();
     m_outgoingLayer.snapshot(m_slideDir * canvasWidth, wins, m_model->cellBase(), m_model->rowHeight(),
-                             m_model->osScale(), m_slideDurationMs);
+                             m_model->cornerRadius(), m_slideDurationMs);
 }
 
 void GLScene::syncSlideOffset()

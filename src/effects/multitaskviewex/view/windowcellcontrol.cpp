@@ -59,7 +59,7 @@ qreal WindowCellControl::cellRadius(int i) const
     if (!m_cellBase || i < 0 || i >= m_cellBase->size()) {
         return 0.0;
     }
-    return cellCornerRadius(*m_cellBase, i, m_model ? m_model->osScale() : 1.0);
+    return m_model ? m_model->cornerRadius() : 0.0;
 }
 
 int WindowCellControl::cellAt(const QPointF &pos) const
@@ -109,7 +109,6 @@ void WindowCellControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
 {
     const qreal fade = frame.enterProgress;
     auto &r = GLPaintRenderer::instance();
-    const qreal s = m_model ? m_model->osScale() : 1.0;
     GLPaintRenderer::ScissorScope scissor(ctx.globalRect(m_clipRect), ctx.viewportSize.height());
     for (int i = 0; i < cellCount(); ++i) {
         if (!coverVisibleAt(i)) {
@@ -122,7 +121,8 @@ void WindowCellControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
         const CoverVisual cv = coverVisual();
         for (const OutgoingGrid &snap : m_outgoing->grids()) {
             for (int c = 0; c < snap.cells.size(); ++c) {
-                const qreal radius = c < snap.cellRadii.size() ? snap.cellRadii[c] : 10.0 * s;
+                const qreal radius = c < snap.cellRadii.size() ? snap.cellRadii[c]
+                                                               : (m_model ? m_model->cornerRadius() : 0.0);
                 r.drawColor(QColor(cv.r, cv.g, cv.b), snap.cells[c].rect(), radius, cv.opacity * fade, ctx.projection());
             }
         }

@@ -1554,6 +1554,7 @@ void TestScene::providerOpsLeaveSceneUntouched()
 void TestScene::hoverHitIncludesCornerButtons()
 {
     SceneModel sceneModel;
+    sceneModel.setWindowRadius(18.0);
     GLScene scene;
     scene.setModel(&sceneModel);
     scene.model()->syncScreen(QPointF(0, 0), QSizeF(3840, 2160),
@@ -1949,7 +1950,7 @@ void TestScene::twoScreensSlideTheirOwnWallpaperAndOffset()
         in.op = 1.0;
         scene.outgoingLayer().snapshot(slides.at(i).outgoingOffset, {in},
                                       scene.model()->cellBase(), scene.model()->rowHeight(),
-                                      scene.model()->osScale(), 300);
+                                      scene.model()->cornerRadius(), 300);
         QCOMPARE(scene.outgoingLayer().grids().size(), 1);
         QCOMPARE(scene.outgoingLayer().grids().first().slideDx, -screens.at(i).width);
     }
@@ -2197,10 +2198,14 @@ void TestScene::coverVisibilityFollowsRowHeight()
     QCOMPARE(scene.windowCells()->cellAt(cells.at(1).center()), 1);
 
     OutgoingLayer outgoing;
-    outgoing.snapshot(0.0, {}, scene.model()->cellBase(), rowHeight, scene.model()->osScale(), 200);
+    scene.model()->setWindowRadius(8.0);
+    outgoing.snapshot(0.0, {}, scene.model()->cellBase(), rowHeight, scene.model()->cornerRadius(), 200);
     QCOMPARE(outgoing.grids().size(), 1);
     QCOMPARE(outgoing.grids().first().cells.size(), 1);
     QCOMPARE(outgoing.grids().first().cells.first().rect(), coverFor(cells.at(0), rowHeight));
+    QCOMPARE(outgoing.grids().first().cellRadii, QVector<qreal>{8.0});
+    outgoing.setCornerRadius(12.0);
+    QCOMPARE(outgoing.grids().first().cellRadii, QVector<qreal>{12.0});
 
     scene.model()->beginDrag(cells.at(0));
     scene.model()->setDragPlaceholder(0, true);

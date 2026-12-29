@@ -12,6 +12,7 @@
 #include "data/workspacebarmetrics.h"
 #include "model/bardragmodel.h"
 #include "model/motionoptions.h"
+#include "model/windowmetrics.h"
 #include "screenlayout.h"
 #include "windowdragsession.h"
 #include "windowitem.h"
@@ -115,6 +116,30 @@ public:
     void setOsScale(qreal s)
     {
         m_osScale = s;
+    }
+
+    /**
+     * @brief Returns the configured window corner radius.
+     * @return The corner radius in window coordinates before OS scaling.
+     */
+    qreal windowRadius() const
+    {
+        return m_windowRadius;
+    }
+
+    /**
+     * @brief Sets the configured window corner radius.
+     * @param radius Corner radius in window coordinates before OS scaling.
+     */
+    void setWindowRadius(qreal radius);
+
+    /**
+     * @brief Returns the scaled corner radius used for window thumbnails.
+     * @return The corner radius in window coordinates.
+     */
+    qreal cornerRadius() const
+    {
+        return windowCornerRadius(m_windowRadius, m_osScale);
     }
 
     /**
@@ -511,6 +536,7 @@ private:
     QPointF m_origin;
     WorkspaceBarMetrics m_metrics;
     qreal m_osScale = 1.0;
+    qreal m_windowRadius = 0.0;
     MotionOptions m_motion;
     int m_maxWorkspaces = kDefaultMaxWorkspaces;
     ScreenLayout m_layout;

@@ -197,8 +197,8 @@ MultitaskViewExEffect::MultitaskViewExEffect()
 
 MultitaskViewExEffect::~MultitaskViewExEffect()
 {
+    restoreWindowRoles();
     if (m_running) {
-        restoreWindowRoles();
         if (effects->activeFullScreenEffect() == this) {
             effects->setActiveFullScreenEffect(nullptr);
         }
@@ -1402,14 +1402,7 @@ WorkspaceModel *MultitaskViewExEffect::workspaces() const
 
 void MultitaskViewExEffect::restoreWindowRoles()
 {
-    for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
-        for (EffectWindow *w : owned->model.windows()) {
-            if (w) {
-                m_roles.restore(*w);
-            }
-        }
-    }
-    m_roles.clear();
+    m_roles.restoreAll();
 }
 
 int MultitaskViewExEffect::requestedEffectChainPosition() const
