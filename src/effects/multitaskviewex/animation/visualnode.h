@@ -25,11 +25,15 @@ struct VisualNode
     /**
      * @brief Starts a transition toward a new visual state.
      * @param t Target visual state.
-     * @param durationMs Transition duration in milliseconds.
+     * @param durationMs Transition duration in milliseconds; zero snaps immediately.
      * @param easing Easing curve.
      */
     void setTarget(const VisualState &t, int durationMs, Easing easing)
     {
+        if (durationMs <= 0) {
+            snap(t);
+            return;
+        }
         if (sameCore(to, t)) {
             return;
         }
@@ -37,6 +41,18 @@ struct VisualNode
         to = t;
         timeline.configure(durationMs, easing);
         timeline.start();
+    }
+
+    /**
+     * @brief Jumps to the current target and stops the transition.
+     */
+    void finish()
+    {
+        if (!timeline.running()) {
+            return;
+        }
+        cur = from = to;
+        timeline.reset();
     }
 
     /**

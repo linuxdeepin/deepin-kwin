@@ -38,6 +38,7 @@ struct MotionOptions
     int windowChangeDurationMs = kDefaultWindowChangeDurationMs;
     int viewEnterDurationMs = kDefaultViewEnterDurationMs;
     double animationSpeedMultiplier = kDefaultAnimationSpeedMultiplier;
+    bool motionEnabled = true;
 };
 
 /**
@@ -61,6 +62,36 @@ inline int resolveMs(int baseMs, double multiplier)
     const double clamped = clampAnimationSpeedMultiplier(multiplier);
     const int scaled = int(std::lround(double(baseMs) / clamped));
     return std::max(kMinAnimationDurationMs, scaled);
+}
+
+/**
+ * @brief Resolves a base duration under the motion switch and speed multiplier.
+ * @param options Motion options including the motion switch.
+ * @param baseMs Base duration in milliseconds.
+ * @return 0 when motion is disabled, otherwise the resolved duration in milliseconds.
+ */
+inline int resolveMs(const MotionOptions &options, int baseMs)
+{
+    if (!options.motionEnabled) {
+        return 0;
+    }
+    return resolveMs(baseMs, options.animationSpeedMultiplier);
+}
+
+/**
+ * @brief Resolves whether motion is enabled from kwinrc switches and compositor state.
+ * @param wayland Whether the session runs on Wayland.
+ * @param completeOpenGL Whether the compositor effect type is OpenGLComplete.
+ * @param motionEffect Value of the MultitaskViewMotionEffect switch.
+ * @param windowAnimation Value of the window_animation switch.
+ * @return True when animations are allowed under these settings.
+ */
+inline bool resolveMotionEnabled(bool wayland, bool completeOpenGL, bool motionEffect, bool windowAnimation)
+{
+    if (!motionEffect) {
+        return false;
+    }
+    return wayland || (completeOpenGL && windowAnimation);
 }
 
 }

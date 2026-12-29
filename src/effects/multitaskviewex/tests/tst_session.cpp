@@ -62,6 +62,9 @@ private Q_SLOTS:
     void windowItemFirstEnterEqualsReenter();
     void windowNodeKeepsWindowReference();
     void windowItemSetTargetSameValueDoesNotRestart();
+    void visualNodeZeroDurationSnapsImmediately();
+    void visualNodeFinishStopsAtTarget();
+    void windowNodeOverlayZeroDurationSnaps();
     void elevationPrefersSelectedWindow();
     void elevationNeverSurvivesInterrupt();
     void elevationClearedAtEveryBoundary();
@@ -118,6 +121,55 @@ void TestSession::windowItemSetTargetSameValueDoesNotRestart()
     QVERIFY(node.animating());
     node.advance(50);
     QCOMPARE(node.rect().x(), 290.0);
+}
+
+void TestSession::visualNodeZeroDurationSnapsImmediately()
+{
+    VisualNode node;
+    node.snap(VisualState{100, 100, 800, 600, 1.0});
+    const VisualState target{900, 200, 400, 300, 0.5};
+    node.setTarget(target, 100, Easing::Linear);
+    node.advance(50);
+    QVERIFY(node.animating());
+    QVERIFY(!VisualNode::sameCore(node.cur, target));
+
+    node.setTarget(target, 0, Easing::OutCubic);
+    QVERIFY(!node.animating());
+    QVERIFY(VisualNode::sameCore(node.cur, target));
+    QCOMPARE(node.rect(), QRectF(900, 200, 400, 300));
+    QCOMPARE(node.cur.opacity, 0.5);
+}
+
+void TestSession::visualNodeFinishStopsAtTarget()
+{
+    VisualNode node;
+    node.snap(VisualState{100, 100, 800, 600, 1.0});
+    const VisualState target{900, 200, 400, 300, 0.5};
+    node.setTarget(target, 100, Easing::Linear);
+    node.advance(50);
+    QVERIFY(node.animating());
+
+    node.finish();
+    QVERIFY(!node.animating());
+    QVERIFY(VisualNode::sameCore(node.cur, target));
+    QCOMPARE(node.rect(), QRectF(900, 200, 400, 300));
+}
+
+void TestSession::windowNodeOverlayZeroDurationSnaps()
+{
+    WindowNode node;
+    node.setOverlayTarget(1.0, 100, Easing::Linear);
+    node.advance(50);
+    QVERIFY(node.overlayAnimating());
+    QVERIFY(node.overlayOpacity() < 1.0);
+
+    node.setOverlayTarget(1.0, 0, Easing::Linear);
+    QVERIFY(!node.overlayAnimating());
+    QCOMPARE(node.overlayOpacity(), 1.0);
+
+    node.setOverlayTarget(0.0, 0, Easing::Linear);
+    QVERIFY(!node.overlayAnimating());
+    QCOMPARE(node.overlayOpacity(), 0.0);
 }
 
 void TestSession::elevationPrefersSelectedWindow()

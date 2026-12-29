@@ -40,6 +40,14 @@ public:
     }
 
     /**
+     * @brief Completes the ghost transition at its target state.
+     */
+    void finish()
+    {
+        m_node.finish();
+    }
+
+    /**
      * @brief Jumps immediately to a ghost geometry without animating.
      * @param r Target rectangle.
      * @param opacity Target opacity.

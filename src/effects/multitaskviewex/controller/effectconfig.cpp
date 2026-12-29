@@ -7,7 +7,11 @@
 #include "effectconfig.h"
 #include "helpers.h"
 
+#include "kwineffectsex.h"
 #include "utils/dconfig_reader.h"
+
+#include <KConfigGroup>
+#include <KSharedConfig>
 
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -50,6 +54,13 @@ void EffectConfig::reload()
     m_motion.windowChangeDurationMs = std::clamp(read<int>(QStringLiteral("windowChangeDurationMs"), kDefaultWindowChangeDurationMs), kMinAnimationDurationMs, 5000);
     m_motion.viewEnterDurationMs = std::clamp(read<int>(QStringLiteral("viewEnterDurationMs"), kDefaultViewEnterDurationMs), kMinAnimationDurationMs, 5000);
     m_motion.animationSpeedMultiplier = clampAnimationSpeedMultiplier(read<double>(QStringLiteral("animationSpeedMultiplier"), kDefaultAnimationSpeedMultiplier));
+
+    const KConfigGroup compositingConfig(KSharedConfig::openConfig(QStringLiteral("kwinrc")), QStringLiteral("Compositing"));
+    const bool wayland = !effects || effects->waylandDisplay();
+    const bool completeOpenGL = effectsEx && effectsEx->effectType() == EffectType::OpenGLComplete;
+    m_motion.motionEnabled = resolveMotionEnabled(wayland, completeOpenGL,
+                                                  compositingConfig.readEntry("MultitaskViewMotionEffect", true),
+                                                  compositingConfig.readEntry("window_animation", true));
     Q_EMIT changed();
 }
 

@@ -161,6 +161,7 @@ private Q_SLOTS:
     void previewCommitsIntoSlot();
     void previewCommitOrderMatters();
     void dragRaisedFollowsPointerImmediately();
+    void zeroDurationSnapsWithoutStaleState();
 };
 
 void TestBarItem::snapAndQuery()
@@ -300,6 +301,48 @@ void TestBarItem::reviveBeforeGhostEnds()
     QCOMPARE(tb.layer.nodes()[1].key, QStringLiteral("k2"));
     QVERIFY2(!tb.layer.nodes()[1].ghost, "not a ghost after revival");
     QVERIFY2(tb.layer.nodes()[1].cur.opacity > 0.01, "revival continues from the current visual state (no flicker)");
+}
+
+void TestBarItem::zeroDurationSnapsWithoutStaleState()
+{
+    TestBar tb;
+    tb.add(QStringLiteral("k1"), 1, 100, 480);
+    tb.apply(nullptr, 100, Easing::Linear);
+    tb.layer.advance(100);
+
+    tb.targets[0].x = 1000;
+    tb.targets[0].placeholderX = 240;
+    tb.targets[0].placeholderW = 240;
+    tb.apply(nullptr, 0, Easing::OutCubic);
+    const BarNode &snapped = tb.layer.nodes()[0];
+    QCOMPARE(snapped.rect().x(), qreal(1000));
+    QCOMPARE(snapped.to.x, qreal(1000));
+    QCOMPARE(snapped.placeholderX, qreal(240));
+    QCOMPARE(snapped.placeholderW, qreal(240));
+    QVERIFY2(!snapped.animating(), "zero duration must snap immediately");
+
+    TestBar previewBar;
+    previewBar.ai.ghostFadeMs = 0;
+    BarItem preview;
+    preview.key = QStringLiteral("__preview__");
+    previewBar.addPreview(QStringLiteral("__preview__"), 3000, 480);
+    previewBar.apply(&preview, 400, Easing::InOutCubic);
+    previewBar.layer.advance(400);
+    previewBar.clear();
+    previewBar.add(QStringLiteral("d1"), 1, 1120, 480);
+    previewBar.apply(nullptr, 0, Easing::InOutCubic);
+    QCOMPARE(previewBar.layer.nodes().size(), 1);
+    const BarNode &committed = previewBar.layer.nodes()[0];
+    QCOMPARE(committed.key, QStringLiteral("d1"));
+    QCOMPARE(committed.rect().x(), qreal(1120));
+    QCOMPARE(committed.to.x, qreal(1120));
+    QVERIFY2(!committed.animating(), "zero duration preview handover must snap to the slot");
+    QVERIFY2(!previewBar.layer.previewNode(), "preview clears after commit");
+    QVERIFY2(!previewBar.layer.animating(), "zero duration handover must not leave a running ghost");
+
+    previewBar.clear();
+    previewBar.apply(nullptr, 0, Easing::Linear);
+    QVERIFY2(!previewBar.layer.animating(), "removing a bar item with zero duration must not animate");
 }
 
 QTEST_MAIN(TestBarItem)

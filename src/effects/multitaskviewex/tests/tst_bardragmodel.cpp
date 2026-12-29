@@ -156,6 +156,8 @@ private Q_SLOTS:
     void addWorkspaceRespectsLimit();
     void showAddButtonRespectsConfiguredMax();
     void resolveMsAppliesSpeedMultiplier();
+    void resolveMsDisabledMotionReturnsZero();
+    void resolveMotionEnabledCombinesKwinrcFlags();
     void windowCornerRadiusFollowsRow();
     void barMaxScrollOnlyWhenOverflow();
     void layoutScrollShiftsWholeList();
@@ -753,6 +755,30 @@ void TestBarDragModel::resolveMsAppliesSpeedMultiplier()
     QCOMPARE(resolveMs(16, kMaxAnimationSpeedMultiplier), 16);
     QCOMPARE(resolveMs(10, 1.0), kMinAnimationDurationMs);
     QCOMPARE(resolveMs(0, 1.0), kMinAnimationDurationMs);
+}
+
+void TestBarDragModel::resolveMsDisabledMotionReturnsZero()
+{
+    MotionOptions motion;
+    QVERIFY(motion.motionEnabled);
+    QCOMPARE(resolveMs(motion, 400), 400);
+    QCOMPARE(resolveMs(motion, 0), kMinAnimationDurationMs);
+
+    motion.motionEnabled = false;
+    motion.animationSpeedMultiplier = 2.0;
+    QCOMPARE(resolveMs(motion, 400), 0);
+    QCOMPARE(resolveMs(motion, 0), 0);
+}
+
+void TestBarDragModel::resolveMotionEnabledCombinesKwinrcFlags()
+{
+    QVERIFY(resolveMotionEnabled(true, false, true, false));
+    QVERIFY(!resolveMotionEnabled(true, true, false, true));
+
+    QVERIFY(resolveMotionEnabled(false, true, true, true));
+    QVERIFY(!resolveMotionEnabled(false, true, true, false));
+    QVERIFY(!resolveMotionEnabled(false, false, true, true));
+    QVERIFY(!resolveMotionEnabled(false, true, false, true));
 }
 
 void TestBarDragModel::addDesktopInsertsAtEnd()

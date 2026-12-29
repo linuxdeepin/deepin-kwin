@@ -82,13 +82,12 @@ void BarLayer::applyTargets(const QVector<BarItem> &items, const BarItem *previe
                 n.setTarget(rect, t->opacity, t->placeholderX, t->placeholderW, durationMs, easing);
             }
         } else {
+            const VisualState target{rect.x(), rect.y(), rect.width(), rect.height(), t->opacity};
             if (m_lastPreviewCur && m_preview.has_value() && preview == nullptr) {
-                n.cur = n.from = *m_lastPreviewCur;
-                n.to = {rect.x(), rect.y(), rect.width(), rect.height(), t->opacity};
-                n.timeline.configure(durationMs, easing);
-                n.timeline.start();
+                n.snap(*m_lastPreviewCur);
+                n.setTarget(target, durationMs, easing);
             } else {
-                n.snap({rect.x(), rect.y(), rect.width(), rect.height(), t->opacity});
+                n.snap(target);
             }
             n.placeholderX = t->placeholderX;
             n.placeholderW = t->placeholderW;
@@ -158,6 +157,24 @@ void BarLayer::advance(int dtMs)
                    m_ghosts.end());
     if (m_preview) {
         m_preview->advance(dtMs);
+    }
+}
+
+void BarLayer::finish()
+{
+    for (BarNode &n : m_nodes) {
+        n.finish();
+    }
+    for (BarNode &g : m_ghosts) {
+        g.finish();
+    }
+    m_ghosts.erase(std::remove_if(m_ghosts.begin(), m_ghosts.end(),
+                                  [](const BarNode &g) {
+                                      return !g.animating() && g.cur.opacity <= 0.01;
+                                  }),
+                   m_ghosts.end());
+    if (m_preview) {
+        m_preview->finish();
     }
 }
 

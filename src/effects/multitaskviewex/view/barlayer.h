@@ -39,19 +39,46 @@ struct BarNode : VisualNode
     qreal placeholderTargetX = 0;
     qreal placeholderTargetW = 0;
 
+    using VisualNode::setTarget;
+
+    /**
+     * @brief Completes the running transition at its target state.
+     */
+    void finish()
+    {
+        if (!timeline.running()) {
+            return;
+        }
+        VisualNode::finish();
+        placeholderFromX = placeholderTargetX;
+        placeholderFromW = placeholderTargetW;
+        placeholderX = placeholderTargetX;
+        placeholderW = placeholderTargetW;
+    }
+
     /**
      * @brief Starts a transition toward a new bar node state.
      * @param r Target rectangle.
      * @param opacity Target opacity.
      * @param phX Target placeholder x.
      * @param phW Target placeholder width.
-     * @param durationMs Transition duration in milliseconds.
+     * @param durationMs Transition duration in milliseconds; zero snaps immediately.
      * @param easing Easing curve.
      */
     void setTarget(const QRectF &r, qreal opacity, qreal phX, qreal phW,
                    int durationMs, Easing easing)
     {
         const VisualState t = {r.x(), r.y(), r.width(), r.height(), opacity};
+        if (durationMs <= 0) {
+            snap(t);
+            placeholderFromX = phX;
+            placeholderFromW = phW;
+            placeholderX = phX;
+            placeholderW = phW;
+            placeholderTargetX = phX;
+            placeholderTargetW = phW;
+            return;
+        }
         if (sameCore(to, t)
             && qFuzzyCompare(placeholderTargetX, phX)
             && qFuzzyCompare(placeholderTargetW, phW)) {
@@ -163,6 +190,11 @@ public:
      * @return True while at least one node is animating.
      */
     bool animating() const;
+
+    /**
+     * @brief Completes every running transition at its target state.
+     */
+    void finish();
 
     /**
      * @brief Returns the mutable list of bar nodes.

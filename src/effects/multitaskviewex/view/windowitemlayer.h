@@ -94,6 +94,16 @@ public:
     }
 
     /**
+     * @brief Completes the window layer transitions at their targets.
+     */
+    void finish()
+    {
+        for (WindowNode &n : m_nodes) {
+            n.finish();
+        }
+    }
+
+    /**
      * @brief Tests whether any window node is animating.
      * @return True while at least one node is animating.
      */
