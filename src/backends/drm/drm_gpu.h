@@ -76,6 +76,7 @@ public:
     bool isNVidia() const;
     bool isHisi() const;
     bool isDlink() const;
+    void enableEvdiCursorEvents();
     gbm_device *gbmDevice() const;
     EGLDisplay eglDisplay() const;
     DrmBackend *platform() const;

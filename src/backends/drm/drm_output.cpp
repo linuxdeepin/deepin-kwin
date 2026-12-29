@@ -159,11 +159,12 @@ bool DrmOutput::setCursor(CursorSource *source)
     }
     m_cursor.source = source;
     if (!m_cursor.source || m_cursor.source->size().isEmpty()) {
+        m_setCursorSuccessful = false;
         if (layer->isVisible()) {
             layer->setVisible(false);
             m_pipeline->setCursor();
         }
-        return true;
+        return false;
     }
     bool rendered = false;
     const QMatrix4x4 monitorMatrix = logicalToNativeMatrix(rect(), scale(), transform());
@@ -194,26 +195,33 @@ bool DrmOutput::setCursor(CursorSource *source)
 
     const QSize layerSize = m_gpu->cursorSize() / scale();
     const QRect layerRect = monitorMatrix.mapRect(QRect(m_cursor.position, layerSize));
-    layer->setVisible(cursorRect.intersects(rect()));
-    if (layer->isVisible()) {
-        m_setCursorSuccessful = m_pipeline->setCursor(logicalToNativeMatrix(QRect(QPoint(), layerRect.size()), scale(), transform()).map(m_cursor.source->hotspot()));
-        layer->setVisible(m_setCursorSuccessful);
-    }
+    const bool cursorVisible = cursorRect.intersects(rect());
+    layer->setVisible(cursorVisible);
+    // Validate and load the cursor plane even when the cursor is currently on another output.
+    // Otherwise outputs that did not contain the cursor at startup keep m_setCursorSuccessful
+    // false and stay on the software cursor path after the cursor moves onto them.
+    m_setCursorSuccessful = m_pipeline->setCursor(logicalToNativeMatrix(QRect(QPoint(), layerRect.size()), scale(), transform()).map(m_cursor.source->hotspot()));
+    layer->setVisible(cursorVisible && m_setCursorSuccessful);
     return m_setCursorSuccessful;
+}
+
+bool DrmOutput::usesHardwareCursor() const
+{
+    return m_setCursorSuccessful && !m_cursor.source.isNull();
 }
 
 bool DrmOutput::moveCursor(const QPoint &position)
 {
-    if (!m_setCursorSuccessful || !m_pipeline->crtc()) {
+    if (!m_setCursorSuccessful || m_cursor.source.isNull() || !m_pipeline->crtc()) {
         return false;
     }
     m_cursor.position = position;
 
     const QSize cursorSize = m_cursor.source ? m_cursor.source->size() : QSize(0, 0);
     const QRect cursorRect = QRect(m_cursor.position, cursorSize);
+    const auto layer = m_pipeline->cursorLayer();
 
     if (!cursorRect.intersects(rect())) {
-        const auto layer = m_pipeline->cursorLayer();
         if (layer->isVisible()) {
             layer->setVisible(false);
             m_pipeline->setCursor();
@@ -223,11 +231,14 @@ bool DrmOutput::moveCursor(const QPoint &position)
     const QMatrix4x4 monitorMatrix = logicalToNativeMatrix(rect(), scale(), transform());
     const QSize layerSize = m_gpu->cursorSize() / scale();
     const QRect layerRect = monitorMatrix.mapRect(QRect(m_cursor.position, layerSize));
-    const auto layer = m_pipeline->cursorLayer();
     const bool wasVisible = layer->isVisible();
     layer->setVisible(true);
     layer->setPosition(layerRect.topLeft());
-    m_moveCursorSuccessful = m_pipeline->moveCursor();
+    // evdi accepts cursor planes partially (or fully) outside the CRTC and clips them,
+    // so avoid a synchronous TEST_ONLY commit for every pointer event near the screen edge.
+    // Hisi DPU needs the validation when the plane is no longer fully inside the mode.
+    const bool validate = !m_gpu->isDlink() && !QRect(QPoint(), m_pipeline->mode()->size()).contains(layerRect);
+    m_moveCursorSuccessful = m_pipeline->moveCursor(validate);
     layer->setVisible(m_moveCursorSuccessful);
     if (!m_moveCursorSuccessful || !wasVisible) {
         m_pipeline->setCursor();
@@ -392,6 +403,10 @@ void DrmOutput::updateDpmsMode(DpmsMode dpmsMode)
 
 bool DrmOutput::present()
 {
+    if (m_gpu->isDlink()) {
+        // evdi resets this when DisplayLinkManager reconnects; re-assert it before presenting.
+        m_gpu->enableEvdiCursorEvents();
+    }
     RenderLoopPrivate *renderLoopPrivate = RenderLoopPrivate::get(m_renderLoop.get());
     const auto type = DrmConnector::kwinToDrmContentType(contentType());
     if (m_pipeline->syncMode() != renderLoopPrivate->presentMode || type != m_pipeline->contentType()) {
@@ -407,9 +422,11 @@ bool DrmOutput::present()
     bool success;
     if (needsModeset) {
         success = m_pipeline->maybeModeset();
+        m_lastFrameCursorOnly = false;
     } else {
         DrmPipeline::Error err = m_pipeline->present();
         success = err == DrmPipeline::Error::None;
+        m_lastFrameCursorOnly = success && m_pipeline->isCursorOnly();
         if (err == DrmPipeline::Error::InvalidArguments) {
             QTimer::singleShot(0, m_gpu->platform(), &DrmBackend::updateOutputs);
         }
@@ -418,10 +435,16 @@ bool DrmOutput::present()
         Q_EMIT outputChange(m_pipeline->primaryLayer()->currentDamage());
         return true;
     } else if (!needsModeset) {
+        m_lastFrameCursorOnly = false;
         qCWarning(KWIN_DRM) << "Presentation failed!" << strerror(errno);
         frameFailed();
     }
     return false;
+}
+
+bool DrmOutput::lastFrameCursorOnly() const
+{
+    return m_lastFrameCursorOnly;
 }
 
 DrmConnector *DrmOutput::connector() const

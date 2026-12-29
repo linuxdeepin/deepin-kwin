@@ -22,6 +22,8 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <utility>
+
 namespace KWaylandServer
 {
 
@@ -53,6 +55,8 @@ struct BufferHandlePrivate // @see gbm_import_fd_data
     quint32 stride = 0;
     quint32 format = 0;
     qint32 frame = -1;
+    int liveResources = 0;
+    std::shared_ptr<void> retainedObject;
 };
 
 BufferHandle::BufferHandle()
@@ -63,6 +67,12 @@ BufferHandle::BufferHandle()
 
 BufferHandle::~BufferHandle()
 {
+    Q_EMIT aboutToBeDestroyed(d->liveResources > 0);
+}
+
+void BufferHandle::setRetainedObject(std::shared_ptr<void> object)
+{
+    d->retainedObject = std::move(object);
 }
 
 BufferHandle &BufferHandle::setFd(qint32 fd)
@@ -250,7 +260,9 @@ void RemoteAccessManagerInterfacePrivate::sendBufferReady(const OutputInterface 
                     }
                     continue;
                 }
-                // TODO: need unref fd from bufferPool
+                if (it->fd > 0 && bufferPool.contains(it->fd)) {
+                    unref(bufferPool[it->fd]);
+                }
                 *it = {buf->fd(), false};
                 break;
             }
@@ -371,28 +383,20 @@ void RemoteAccessManagerInterfacePrivate::org_kde_kwin_remote_access_manager_get
         }
     }
     auto rbuf = new RemoteBufferInterface(bh.buf, RbiResource);
+    ++bh.buf->d->liveResources;
+    // Keep retained buffers alive for every client resource, even if the handle is evicted.
+    const std::shared_ptr<void> retainedObject = bh.buf->d->retainedObject;
 
-    // 用 slotIndex 精确清除，但需验证槽位未被 force-replace 覆盖
-    QObject::connect(rbuf, &QObject::destroyed, q, [resource, slotIndex, internal_buffer_id, this] {
-        if (clientResources.contains(resource)) {
+    QObject::connect(rbuf, &QObject::destroyed, q, [resource, slotIndex, internal_buffer_id, buf = bh.buf, retainedObject, this] {
+        if (buf) {
+            --buf->d->liveResources;
+        }
+        // An evicted handle's fd may already identify a newer frame.
+        if (buf && slotIndex >= 0 && clientResources.contains(resource)) {
             auto &clientQueue = clientResources[resource];
-            if (slotIndex >= 0 && clientQueue[slotIndex].fd == internal_buffer_id) {
-                // 槽位未被覆盖，直接使用 slotIndex
+            if (clientQueue[slotIndex].fd == internal_buffer_id) {
+                clientQueue[slotIndex] = {};
                 if (bufferPool.contains(internal_buffer_id)) {
-                    unref(bufferPool[internal_buffer_id]);
-                }
-                clientQueue[slotIndex].fd = -1;
-                clientQueue[slotIndex].inUse = false;
-            } else {
-                // fallback: 槽位已被 force-replace 覆盖或 slotIndex 无效，通过 fd 遍历查找
-                if (bufferPool.contains(internal_buffer_id)) {
-                    for (auto it = clientQueue.begin(); it != clientQueue.end(); ++it) {
-                        if (it->fd == internal_buffer_id) {
-                            it->fd = -1;
-                            it->inUse = false;
-                            break;
-                        }
-                    }
                     unref(bufferPool[internal_buffer_id]);
                 }
             }
@@ -421,8 +425,9 @@ void RemoteAccessManagerInterfacePrivate::org_kde_kwin_remote_access_manager_rel
     // erese all fds which are no longer used by clients and close them
     auto &clientQueue = clientResources[resource];
     for (auto it = clientQueue.begin(); it != clientQueue.end(); ++it) {
-        if (it->fd > 0)
+        if (it->fd > 0 && bufferPool.contains(it->fd)) {
             unref(bufferPool[it->fd]);
+        }
 
         it->fd = -1;
         it->inUse = false;

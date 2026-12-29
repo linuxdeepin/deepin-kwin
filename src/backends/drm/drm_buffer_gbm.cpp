@@ -87,6 +87,14 @@ GbmBuffer::GbmBuffer(DrmGpu *gpu, gbm_bo *bo, uint32_t flags)
 {
 }
 
+GbmBuffer::GbmBuffer(DrmGpu *gpu, gbm_bo *bo, const std::shared_ptr<GbmBuffer> &sourceBuffer, uint32_t flags)
+    : DrmGpuBuffer(gpu, QSize(gbm_bo_get_width(bo), gbm_bo_get_height(bo)), gbm_bo_get_format(bo), gbm_bo_get_modifier(bo), getHandles(bo), getStrides(bo), getOffsets(bo), gbm_bo_get_plane_count(bo))
+    , m_bo(bo)
+    , m_sourceBuffer(sourceBuffer)
+    , m_flags(flags)
+{
+}
+
 GbmBuffer::GbmBuffer(DrmGpu *gpu, gbm_bo *bo, KWaylandServer::LinuxDmaBufV1ClientBuffer *clientBuffer, uint32_t flags)
     : DrmGpuBuffer(gpu, QSize(gbm_bo_get_width(bo), gbm_bo_get_height(bo)), gbm_bo_get_format(bo), gbm_bo_get_modifier(bo), getHandles(bo), getStrides(bo), getOffsets(bo), gbm_bo_get_plane_count(bo))
     , m_bo(bo)
@@ -171,15 +179,19 @@ void GbmBuffer::createFds()
 {
 #if HAVE_GBM_BO_GET_FD_FOR_PLANE
     for (uint32_t i = 0; i < m_planeCount; i++) {
+        int fd = -1;
         if (GbmLoader::loader() && GbmLoader::loader()->gbmBoGetFdForPlane) {
-            m_fds[i] = FileDescriptor(GbmLoader::loader()->gbmBoGetFdForPlane(m_bo, i));
+            fd = GbmLoader::loader()->gbmBoGetFdForPlane(m_bo, i);
         }
-        if (!m_fds[i].isValid()) {
+        if (fd < 0 && m_planeCount == 1) {
+            fd = gbm_bo_get_fd(m_bo);
+        }
+        if (fd < 0) {
             m_fds = {};
             return;
         }
+        m_fds[i] = FileDescriptor(fd);
     }
-    return;
 #else
     if (m_planeCount > 1) {
         return;
@@ -221,7 +233,7 @@ std::shared_ptr<GbmBuffer> GbmBuffer::importBuffer(DrmGpu *gpu, KWaylandServer::
     }
 }
 
-std::shared_ptr<GbmBuffer> GbmBuffer::importBuffer(DrmGpu *gpu, GbmBuffer *buffer, uint32_t flags)
+std::shared_ptr<GbmBuffer> GbmBuffer::importBuffer(DrmGpu *gpu, const std::shared_ptr<GbmBuffer> &buffer, uint32_t flags)
 {
     const auto &fds = buffer->fds();
     if (!fds[0].isValid()) {
@@ -244,9 +256,21 @@ std::shared_ptr<GbmBuffer> GbmBuffer::importBuffer(DrmGpu *gpu, GbmBuffer *buffe
         data.strides[i] = strides[i];
         data.offsets[i] = offsets[i];
     }
-    gbm_bo *bo = gbm_bo_import(gpu->gbmDevice(), GBM_BO_IMPORT_FD_MODIFIER, &data, flags);
+    gbm_bo *bo = nullptr;
+    if (data.num_fds == 1 && data.offsets[0] == 0
+        && (data.modifier == DRM_FORMAT_MOD_LINEAR || data.modifier == DRM_FORMAT_MOD_INVALID)) {
+        gbm_import_fd_data fdData = {};
+        fdData.fd = data.fds[0];
+        fdData.width = data.width;
+        fdData.height = data.height;
+        fdData.stride = data.strides[0];
+        fdData.format = data.format;
+        bo = gbm_bo_import(gpu->gbmDevice(), GBM_BO_IMPORT_FD, &fdData, flags);
+    } else {
+        bo = gbm_bo_import(gpu->gbmDevice(), GBM_BO_IMPORT_FD_MODIFIER, &data, flags);
+    }
     if (bo) {
-        return std::make_shared<GbmBuffer>(gpu, bo, flags);
+        return std::make_shared<GbmBuffer>(gpu, bo, buffer, flags);
     } else {
         return nullptr;
     }

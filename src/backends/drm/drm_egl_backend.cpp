@@ -360,6 +360,9 @@ std::shared_ptr<GbmBuffer> EglGbmBackend::renderMaskedProhibitFrameGpu(Output *o
 void EglGbmBackend::present(Output *output)
 {
     static_cast<DrmAbstractOutput *>(output)->present();
+    if (auto *drmOutput = dynamic_cast<DrmOutput *>(output); drmOutput && drmOutput->lastFrameCursorOnly()) {
+        return;
+    }
 }
 
 bool EglGbmBackend::needsCaptureFrame() const
@@ -369,6 +372,9 @@ bool EglGbmBackend::needsCaptureFrame() const
 
 void EglGbmBackend::presentCapture(Output *output)
 {
+    if (auto *drmOutput = dynamic_cast<DrmOutput *>(output); drmOutput && drmOutput->lastFrameCursorOnly()) {
+        return;
+    }
     passRemotePresent(output);
 }
 

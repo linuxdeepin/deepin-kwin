@@ -178,6 +178,7 @@ Q_SIGNALS:
     void aboutToToggleCompositing();
     void sceneCreated();
     void captureFrameReady(Output *output, const QRegion &damage);
+    void screenShotRunningChanged();
 
 protected:
     explicit Compositor(QObject *parent = nullptr);
@@ -212,16 +213,10 @@ protected Q_SLOTS:
 private Q_SLOTS:
     void handleDConfigUserTypeChanged(const QString &type);
     void handleFrameRequested(RenderLoop *renderLoop, bool skip);
-    //TODO for screen shot show cursor on wayland
-    void handleScreenShotStart() {
-        m_screenShotRunning = true;
-    }
+    void handleScreenShotStart();
 
 public Q_SLOTS:
-    //TODO for screen shot show cursor on wayland
-    void handleScreenShotStop() {
-        m_screenShotRunning = false;
-    }
+    void handleScreenShotStop();
 
 private:
     void initializeX11();

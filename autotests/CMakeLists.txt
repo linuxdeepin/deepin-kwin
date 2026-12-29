@@ -1,5 +1,12 @@
 add_definitions(-DKWIN_UNIT_TEST)
 remove_definitions(-DQT_USE_QSTRINGBUILDER)
+
+add_executable(testDrmDamage test_drm_damage.cpp)
+target_include_directories(testDrmDamage PRIVATE ../src/backends/drm)
+target_link_libraries(testDrmDamage PRIVATE Libdrm::Libdrm Qt${QT_MAJOR_VERSION}::Gui Qt${QT_MAJOR_VERSION}::Test)
+add_test(NAME kwin-testDrmDamage COMMAND testDrmDamage)
+ecm_mark_as_test(testDrmDamage)
+
 add_subdirectory(libkwineffects)
 add_subdirectory(libinput)
 if (QT_MAJOR_VERSION LESS 6)

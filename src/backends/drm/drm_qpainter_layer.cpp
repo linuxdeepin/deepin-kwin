@@ -87,6 +87,11 @@ QRegion DrmQPainterLayer::currentDamage() const
     return m_currentDamage;
 }
 
+void DrmQPainterLayer::resetFrameDamage()
+{
+    m_currentDamage = {};
+}
+
 void DrmQPainterLayer::releaseBuffers()
 {
     m_swapchain.reset();

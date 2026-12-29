@@ -10,7 +10,14 @@
 
 #include <QObject>
 
+#include <memory>
+
 struct wl_resource;
+
+namespace KWin
+{
+class RemoteAccessManager;
+}
 
 namespace KWaylandServer
 {
@@ -52,9 +59,17 @@ public:
     quint32 stride() const;
     quint32 format() const;
     qint32 frame() const;
+
+Q_SIGNALS:
+    // An evicted handle can still have live remote_buffer resources on the client.
+    void aboutToBeDestroyed(bool inUse);
+
 private:
     friend class RemoteAccessManagerInterface;
+    friend class RemoteAccessManagerInterfacePrivate;
     friend class RemoteBufferInterface;
+    friend class KWin::RemoteAccessManager;
+    void setRetainedObject(std::shared_ptr<void> object);
     QScopedPointer<BufferHandlePrivate> d;
 };
 

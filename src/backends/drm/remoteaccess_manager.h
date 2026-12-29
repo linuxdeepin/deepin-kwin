@@ -23,10 +23,15 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // DWayland
 #include "wayland/remote_access_interface.h"
 
+// KWin
+#include "core/output.h"
+
 // Qt
 #include <QObject>
+#include <QPointer>
 #include <memory>
 #include <map>
+#include <vector>
 
 struct gbm_bo;
 struct gbm_surface;
@@ -41,6 +46,7 @@ class Display;
 class Output;
 class DrmDumbBuffer;
 class GbmBuffer;
+class DrmGpuBuffer;
 
 using KWaylandServer::RemoteAccessManagerInterface;
 using KWaylandServer::BufferHandle;
@@ -54,7 +60,7 @@ public:
 
     void passBuffer(Output *output, std::shared_ptr<DrmGpuBuffer> buffer);
     void passGbmBuffer(Output *output, std::shared_ptr<GbmBuffer> buffer);
-    void passDumBuffer(Output *output, std::shared_ptr<DrmDumbBuffer> buffer);
+    void passDumbBuffer(Output *output, std::shared_ptr<DrmDumbBuffer> buffer);
     void incrementRenderSequence();
 
     /** @return true if the RemoteAccess interface exists and has clients bound */
@@ -68,10 +74,21 @@ Q_SIGNALS:
 private:
     void releaseBuffer(QPointer<BufferHandle> buf);
 
+    struct DumpBufferPool
+    {
+        ~DumpBufferPool();
+        std::vector<Output::shm_rp_buffer *> available;
+        bool removed = false;
+    };
+    using DumpBufferPoolPtr = std::shared_ptr<DumpBufferPool>;
+
+    Output::shm_rp_buffer *acquireDumpBuffer(Output *output, DrmDumbBuffer *dumbBuffer, const DumpBufferPoolPtr &pool);
+    void returnDumpBuffer(const DumpBufferPoolPtr &pool, Output::shm_rp_buffer *shmbuf);
+    void removeOutputDumpBuffers(Output *output);
+    static void destroyDumpBuffer(Output::shm_rp_buffer *shmbuf);
+
     RemoteAccessManagerInterface *m_interface = nullptr;
-    Output *m_removedOutput = nullptr;
-    // Record buffer_handle's strong reference to keep then valid
-    std::map<const BufferHandle*, std::shared_ptr<DrmGpuBuffer>> m_gbmBufferList;
+    std::map<Output *, DumpBufferPoolPtr> m_dumpBufferPools;
 };
 
 } // KWin namespace

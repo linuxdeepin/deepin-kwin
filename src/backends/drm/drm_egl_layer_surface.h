@@ -58,6 +58,7 @@ public:
     std::shared_ptr<DrmFramebuffer> renderTestBuffer(const QSize &bufferSize, const QMap<uint32_t, QVector<uint64_t>> &formats);
 
     std::shared_ptr<DrmFramebuffer> currentBuffer() const;
+    quint64 generation() const;
 
 private:
     bool doesShadowBufferFit(ShadowBuffer *buffer, const QSize &size, DrmPlane::Transformations renderOrientation, DrmPlane::Transformations bufferOrientation) const;
@@ -94,11 +95,12 @@ private:
 
     std::shared_ptr<DrmFramebuffer> doRenderTestBuffer(Surface &surface) const;
     std::shared_ptr<DrmFramebuffer> importBuffer(Surface &surface, const std::shared_ptr<GbmBuffer> &sourceBuffer, const QRegion &nativeDamage) const;
-    std::shared_ptr<DrmFramebuffer> importDmabuf(GbmBuffer *sourceBuffer) const;
+    std::shared_ptr<DrmFramebuffer> importDmabuf(const std::shared_ptr<GbmBuffer> &sourceBuffer) const;
     std::shared_ptr<DrmFramebuffer> importWithCpu(Surface &surface, GbmBuffer *sourceBuffer, bool isDump, const QRegion &nativeDamage) const;
 
     Surface m_surface;
     Surface m_oldSurface;
+    quint64 m_generation = 0;
     std::shared_ptr<ShadowBuffer> m_shadowBuffer;
     std::shared_ptr<ShadowBuffer> m_oldShadowBuffer;
 

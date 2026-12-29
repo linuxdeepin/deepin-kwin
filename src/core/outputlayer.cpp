@@ -33,6 +33,15 @@ void OutputLayer::aboutToStartPainting(const QRegion &damage)
 {
 }
 
+void OutputLayer::resetFrameDamage()
+{
+}
+
+bool OutputLayer::needsFullRepaint() const
+{
+    return false;
+}
+
 bool OutputLayer::scanout(SurfaceItem *surfaceItem)
 {
     return false;

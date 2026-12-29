@@ -85,6 +85,7 @@
 #include <chrono>
 #include <cstdio>
 #include <dlfcn.h>
+#include <optional>
 #include <unistd.h>
 
 Q_DECLARE_METATYPE(KWin::X11Compositor::SuspendReason)
@@ -102,6 +103,7 @@ Q_DECLARE_METATYPE(KWin::X11Compositor::SuspendReason)
 
 namespace KWin
 {
+
 template <typename T> using ScopedCPointer = QScopedPointer<T, QScopedPointerPodDeleter>;
 static QByteArray PROP_COMPOSITE_TOGGLING("_NET_KDE_COMPOSITE_TOGGLING");
 static xcb_atom_t ATOM_COMPOSITE_TOGGLING = 0;
@@ -642,6 +644,22 @@ Output *Compositor::findOutput(RenderLoop *loop) const
     return nullptr;
 }
 
+void Compositor::handleScreenShotStart()
+{
+    if (!m_screenShotRunning) {
+        m_screenShotRunning = true;
+        Q_EMIT screenShotRunningChanged();
+    }
+}
+
+void Compositor::handleScreenShotStop()
+{
+    if (m_screenShotRunning) {
+        m_screenShotRunning = false;
+        Q_EMIT screenShotRunningChanged();
+    }
+}
+
 void Compositor::addOutput(Output *output)
 {
     Q_ASSERT(kwinApp()->operationMode() != Application::OperationModeX11);
@@ -664,62 +682,86 @@ void Compositor::addOutput(Output *output)
     cursorLayer->setSuperlayer(workspaceLayer);
     m_cursorLayers.insert(output->renderLoop(), cursorLayer);
 
-    auto updateCursorLayer = [output, cursorLayer, this]() {
+    struct CursorLayerState
+    {
+        bool hardwareCursorSuspended = false;
+    };
+    auto cursorState = std::make_shared<CursorLayerState>();
+    auto isNearCursorEdge = [this, output](const QRect &layerRect) {
+        // The edge fallback works around hardware cursor clipping on the internal
+        // panel (hisi DPU). evdi/DisplayLink cursor planes clip like a normal plane,
+        // so keep the hardware cursor there to avoid repainting the whole screen on
+        // every pointer move near a screen edge.
+        return m_edgeSoftCursor && !output->isDlink()
+            && (layerRect.x() <= EDGE_SOFTCURSOR_MARGIN
+                || layerRect.y() <= EDGE_SOFTCURSOR_MARGIN
+                || layerRect.x() >= output->geometry().width() - EDGE_SOFTCURSOR_MARGIN
+                || layerRect.y() >= output->geometry().height() - EDGE_SOFTCURSOR_MARGIN);
+    };
+    auto setSoftwareCursor = [cursorLayer, output](bool visible, const QRect &layerRect) {
+        if (visible) {
+            cursorLayer->setGeometry(layerRect);
+            cursorLayer->setVisible(true);
+            cursorLayer->addRepaintFull();
+        } else if (cursorLayer->isVisible()) {
+            cursorLayer->setVisible(false);
+            // Hiding the layer damages its old position, but the host cursor can move without a frame.
+            output->renderLoop()->scheduleRepaint();
+        }
+    };
+    auto updateCursorLayer = [output, cursorState, isNearCursorEdge, setSoftwareCursor, this]() {
         const Cursor *cursor = Cursors::self()->currentCursor();
         const QRect layerRect = output->mapFromGlobal(cursor->geometry());
+        const bool cursorHidden = Cursors::self()->isCursorHidden();
+        const bool isOnCurrentOutput = !cursorHidden && cursor->isOnOutput(output);
+        const bool forceSoftwareCursor = cursorHidden || m_screenShotRunning
+            || (isOnCurrentOutput && isNearCursorEdge(layerRect));
         bool usesHardwareCursor = false;
-        const bool isOnCurrentOutput = cursor->isOnOutput(output);
-        if (!Cursors::self()->isCursorHidden()) {
-            usesHardwareCursor = output->setCursor(cursor->source()) && output->moveCursor(layerRect.topLeft());
+        if (forceSoftwareCursor) {
+            if (!cursorState->hardwareCursorSuspended) {
+                output->setCursor(nullptr);
+            }
+            cursorState->hardwareCursorSuspended = true;
         } else {
-            usesHardwareCursor = output->setCursor(nullptr);
-        }
-        if (m_screenShotRunning || (m_edgeSoftCursor && isOnCurrentOutput &&
-                (layerRect.x() <= EDGE_SOFTCURSOR_MARGIN ||
-                layerRect.y() <= EDGE_SOFTCURSOR_MARGIN ||
-                layerRect.x() >= output->geometry().width() - EDGE_SOFTCURSOR_MARGIN ||
-                layerRect.y() >= output->geometry().height() - EDGE_SOFTCURSOR_MARGIN))) {
-            usesHardwareCursor = false;
+            usesHardwareCursor = output->setCursor(cursor->source()) && output->moveCursor(layerRect.topLeft());
+            cursorState->hardwareCursorSuspended = false;
         }
         if (isOnCurrentOutput && m_usesHardwareCursor != usesHardwareCursor) {
             m_usesHardwareCursor = usesHardwareCursor;
             qCDebug(KWIN_CORE) << "HardWareCursor changed, now status is" << m_usesHardwareCursor;
         }
-        cursorLayer->setVisible(isOnCurrentOutput && !usesHardwareCursor);
-        cursorLayer->setGeometry(layerRect);
-        cursorLayer->addRepaintFull();
+        setSoftwareCursor(isOnCurrentOutput && !usesHardwareCursor, layerRect);
     };
-    auto moveCursorLayer = [output, cursorLayer, this]() {
+    auto moveCursorLayer = [output, cursorState, isNearCursorEdge, setSoftwareCursor, this]() {
         const Cursor *cursor = Cursors::self()->currentCursor();
-        QRect layerRect = output->mapFromGlobal(cursor->geometry());
-        bool usesHardwareCursor = output->moveCursor(layerRect.topLeft());
-        const bool isOnCurrentOutput = cursor->isOnOutput(output);
-        if (m_screenShotRunning || (m_edgeSoftCursor && isOnCurrentOutput &&
-                (layerRect.x() <= EDGE_SOFTCURSOR_MARGIN ||
-                layerRect.y() <= EDGE_SOFTCURSOR_MARGIN ||
-                layerRect.x() >= output->geometry().width() - EDGE_SOFTCURSOR_MARGIN ||
-                layerRect.y() >= output->geometry().height() - EDGE_SOFTCURSOR_MARGIN))) {
-            usesHardwareCursor = false;
-        }
-        if (isOnCurrentOutput && m_usesHardwareCursor != usesHardwareCursor) {
-            m_usesHardwareCursor = usesHardwareCursor;
-            qCDebug(KWIN_CORE) << "HardWareCursor changed, now status is" << m_usesHardwareCursor;
-        }
-        cursorLayer->setVisible(isOnCurrentOutput && !usesHardwareCursor);
-        cursorLayer->setGeometry(layerRect);
-        cursorLayer->addRepaintFull();
-
-        //TODO: pangyu avoid hide the edge of the hardware cursor
-        if (m_edgeSoftCursor) {
-            if (cursorLayer->isVisible() ) {
-                 output->setCursor(nullptr);
-            } else {
-                if (!Cursors::self()->isCursorHidden())
-                    output->setCursor(cursor->source()) && output->moveCursor(layerRect.topLeft());
+        const QRect layerRect = output->mapFromGlobal(cursor->geometry());
+        const bool cursorHidden = Cursors::self()->isCursorHidden();
+        const bool isOnCurrentOutput = !cursorHidden && cursor->isOnOutput(output);
+        const bool forceSoftwareCursor = cursorHidden || m_screenShotRunning
+            || (isOnCurrentOutput && isNearCursorEdge(layerRect));
+        bool usesHardwareCursor = false;
+        if (forceSoftwareCursor) {
+            if (!cursorState->hardwareCursorSuspended) {
+                output->setCursor(nullptr);
+            }
+            cursorState->hardwareCursorSuspended = true;
+        } else {
+            if (isOnCurrentOutput && cursorState->hardwareCursorSuspended && cursor->source()) {
+                output->setCursor(cursor->source());
+                cursorState->hardwareCursorSuspended = false;
+            }
+            if (!cursorState->hardwareCursorSuspended) {
+                usesHardwareCursor = output->moveCursor(layerRect.topLeft());
             }
         }
+        if (isOnCurrentOutput && m_usesHardwareCursor != usesHardwareCursor) {
+            m_usesHardwareCursor = usesHardwareCursor;
+            qCDebug(KWIN_CORE) << "HardWareCursor changed, now status is" << m_usesHardwareCursor;
+        }
+        setSoftwareCursor(isOnCurrentOutput && !usesHardwareCursor, layerRect);
     };
     updateCursorLayer();
+    connect(this, &Compositor::screenShotRunningChanged, cursorLayer, updateCursorLayer);
     connect(output, &Output::geometryChanged, cursorLayer, updateCursorLayer);
     connect(output, &Output::transformChanged, cursorLayer, updateCursorLayer);
     connect(Cursors::self(), &Cursors::currentCursorChanged, cursorLayer, updateCursorLayer);
@@ -1081,7 +1123,20 @@ void Compositor::composite(RenderLoop *renderLoop)
         primaryLayer->resetRepaints();
         preparePaintPass(superLayer, &surfaceDamage);
 
-        if (auto beginInfo = primaryLayer->beginFrame()) {
+        const bool skipPrimaryLayer = output->usesHardwareCursor()
+            && surfaceDamage.isEmpty()
+            && !primaryLayer->needsFullRepaint();
+
+        if (skipPrimaryLayer) {
+            primaryLayer->resetFrameDamage();
+        }
+
+        std::optional<OutputLayerBeginFrameInfo> beginInfo;
+        if (!skipPrimaryLayer) {
+            beginInfo = primaryLayer->beginFrame();
+        }
+
+        if (beginInfo) {
             auto &[renderTarget, repaint] = beginInfo.value();
             renderTarget.setDevicePixelRatio(output->scale());
 
@@ -1089,10 +1144,10 @@ void Compositor::composite(RenderLoop *renderLoop)
             // composited one to one: scaling bleeds outside of it, and rotation rewrites the whole
             // shadow buffer. Those outputs have to keep the conservative region, otherwise their
             // damage journal misses pixels and the residue becomes permanent.
-            // TODO: relax once rotated / scaled DisplayLink outputs have been validated.
+            // Scaled normal-output damage has been validated with clone mode at
+            // 1.25; keep the conservative path for rotated outputs only.
             const bool dlPartialDamage = output->isDlink()
-                && output->transform() == Output::Transform::Normal
-                && output->scale() == 1.0;
+                && output->transform() == Output::Transform::Normal;
             const QRegion copyDamage = surfaceDamage;
             captureDamage = prepareCaptureFrame(output, copyDamage);
             QRegion bufferDamage = surfaceDamage.united(repaint);

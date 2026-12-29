@@ -41,7 +41,11 @@ std::optional<OutputLayerBeginFrameInfo> EglGbmLayer::beginFrame()
     m_scanoutBuffer.reset();
     m_dmabufFeedback.renderingSurface();
 
-    return m_surface.startRendering(m_pipeline->bufferSize(), m_pipeline->renderOrientation(), m_pipeline->bufferOrientation(), m_pipeline->formats());
+    auto beginInfo = m_surface.startRendering(m_pipeline->bufferSize(), m_pipeline->renderOrientation(), m_pipeline->bufferOrientation(), m_pipeline->formats());
+    if (beginInfo && m_paintedGeneration != m_surface.generation()) {
+        beginInfo->repaint = QRegion(QRect(QPoint(0, 0), m_pipeline->bufferSize()));
+    }
+    return beginInfo;
 }
 
 void EglGbmLayer::aboutToStartPainting(const QRegion &damagedRegion)
@@ -51,17 +55,32 @@ void EglGbmLayer::aboutToStartPainting(const QRegion &damagedRegion)
 
 bool EglGbmLayer::endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion)
 {
-    const QRegion nativeDamage = m_pipeline->output()->logicalToNativeRegion(damagedRegion);
+    // The partial CPU copy into the dumb buffer is only validated for unrotated outputs.
+    const Output *output = m_pipeline->output();
+    const QRegion nativeDamage = output->transform() == Output::Transform::Normal
+        ? output->logicalToNativeRegion(damagedRegion)
+        : QRegion(QRect(QPoint(0, 0), m_pipeline->bufferSize()));
     const bool ret = m_surface.endRendering(m_pipeline->renderOrientation(), damagedRegion, nativeDamage);
     if (ret) {
         m_currentDamage = damagedRegion;
+        m_paintedGeneration = m_surface.generation();
     }
     return ret;
+}
+
+bool EglGbmLayer::needsFullRepaint() const
+{
+    return m_surface.generation() == 0 || m_paintedGeneration != m_surface.generation();
 }
 
 QRegion EglGbmLayer::currentDamage() const
 {
     return m_currentDamage;
+}
+
+void EglGbmLayer::resetFrameDamage()
+{
+    m_currentDamage = {};
 }
 
 bool EglGbmLayer::checkTestBuffer()

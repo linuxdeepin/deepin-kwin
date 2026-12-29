@@ -30,16 +30,33 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 // drm
 #include <drm_fourcc.h>
 #include <gbm.h>
+#include <libdrm/drm.h>
 #include <libdrm/drm_mode.h>
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 
 namespace KWin
 {
+
+namespace
+{
+// evdi exposes cursor events as a device-wide toggle. With the default (disabled) state
+// evdi marks the whole scanout buffer dirty on every cursor plane update, forcing
+// DisplayLinkManager to grab the full frame for each pointer movement. With cursor events
+// enabled it sends cursor_set/cursor_move events instead and only grabs actual primary
+// plane damage.
+struct EvdiEnableCursorEvents
+{
+    struct drm_event base;
+    uint8_t enable;
+};
+constexpr uint32_t DRM_EVDI_ENABLE_CURSOR_EVENTS = 0x04;
+}
 
 DrmGpu::DrmGpu(DrmBackend *backend, const QString &devNode, int fd, dev_t deviceId)
     : m_fd(fd)
@@ -82,6 +99,9 @@ DrmGpu::DrmGpu(DrmBackend *backend, const QString &devNode, int fd, dev_t device
     m_isNVidia = strstr(version->name, "nvidia-drm");
     m_isVirtualMachine = strstr(version->name, "virtio") || strstr(version->name, "qxl")
         || strstr(version->name, "vmwgfx") || strstr(version->name, "vboxvideo");
+    if (m_isDisplayLink) {
+        enableEvdiCursorEvents();
+    }
     m_gbmDevice = gbm_create_device(m_fd);
 
     m_socketNotifier = std::make_unique<QSocketNotifier>(fd, QSocketNotifier::Read);
@@ -752,6 +772,18 @@ bool DrmGpu::isHisi() const
 bool DrmGpu::isDlink() const
 {
     return m_isDisplayLink;
+}
+
+void DrmGpu::enableEvdiCursorEvents()
+{
+    if (!m_isDisplayLink) {
+        return;
+    }
+    EvdiEnableCursorEvents cmd{};
+    cmd.enable = 1;
+    if (ioctl(m_fd, DRM_IOWR(DRM_COMMAND_BASE + DRM_EVDI_ENABLE_CURSOR_EVENTS, struct EvdiEnableCursorEvents), &cmd) != 0 && errno != ENOTTY) {
+        qCDebug(KWIN_DRM) << "Failed to enable evdi cursor events on" << m_devNode << strerror(errno);
+    }
 }
 
 bool DrmGpu::isRemoved() const

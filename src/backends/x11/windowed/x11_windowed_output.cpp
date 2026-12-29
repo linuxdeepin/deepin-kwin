@@ -287,6 +287,13 @@ QPointF X11WindowedOutput::mapFromGlobal(const QPointF &pos) const
 
 bool X11WindowedOutput::setCursor(CursorSource *source)
 {
+    if (!source) {
+        // XCB_CURSOR_NONE inherits the parent cursor, so use a transparent image.
+        QImage invisible(1, 1, QImage::Format_ARGB32_Premultiplied);
+        invisible.fill(Qt::transparent);
+        m_cursor->update(invisible, QPoint());
+        return true;
+    }
     if (X11WindowedEglBackend *backend = qobject_cast<X11WindowedEglBackend *>(Compositor::self()->backend())) {
         renderCursorOpengl(backend, source);
     } else if (X11WindowedQPainterBackend *backend = qobject_cast<X11WindowedQPainterBackend *>(Compositor::self()->backend())) {
