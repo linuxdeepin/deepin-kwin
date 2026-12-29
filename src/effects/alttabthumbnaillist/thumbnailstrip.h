@@ -63,6 +63,8 @@ private:
         QRect thumbnail;
         bool dirty = true;
         bool decorationDirty = false;
+        qreal contentScale = 0;
+        qreal decorationScale = 0;
         std::unique_ptr<GLFramebuffer> fbo;
         std::unique_ptr<GLTexture> content;
         std::unique_ptr<GLTexture> decoration;
@@ -121,6 +123,8 @@ private:
     std::unique_ptr<GLShader> m_scissor;
     std::unique_ptr<GLTexture> m_scissorMask;
     std::unique_ptr<GLTexture> m_selection;
+    qreal m_scissorScale = 0;
+    qreal m_selectionScale = 0;
 };
 
 } // namespace KWin
