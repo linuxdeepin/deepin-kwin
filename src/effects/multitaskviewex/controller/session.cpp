@@ -96,6 +96,28 @@ void MultitaskViewExEffect::wireGlobalTimers()
             }
             effects->addRepaintFull();
         });
+        connect(ws, &Workspace::osRadiusChanged, this, [this]() {
+            refreshWindowRadius();
+            m_roles.refreshOriginalRoles();
+            if (!m_running) {
+                return;
+            }
+            bool hasRadius = false;
+            qreal radius = 0.0;
+            for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+                const qreal viewRadius = owned->model.cornerRadius();
+                if (!hasRadius) {
+                    radius = viewRadius;
+                    hasRadius = true;
+                }
+                m_roles.apply(*owned);
+                owned->scene->outgoingLayer().setCornerRadius(viewRadius);
+            }
+            if (hasRadius) {
+                m_roles.applyRadius(radius);
+            }
+            effects->addRepaintFull();
+        });
     }
     m_hoverSwitchTimer.setSingleShot(true);
     m_keyboardGrabRetryTimer.setInterval(kKeyboardGrabRetryMs);
@@ -734,13 +756,24 @@ void MultitaskViewExEffect::refreshOsScale()
         return;
     }
     m_osScale = s;
-    m_roles.setOsScale(s);
     if (m_imgProvider) {
         effects->makeOpenGLContextCurrent();
         m_imgProvider->clearWindowIcons();
     }
     qCDebug(KWIN_MTVEX) << "osScale changed:" << s;
     effects->addRepaintFull();
+}
+
+void MultitaskViewExEffect::refreshWindowRadius()
+{
+    const qreal radius = effectsEx ? qreal(effectsEx->getOsRadius()) : 0.0;
+    if (qFuzzyCompare(radius + 1.0, m_osRadius + 1.0)) {
+        return;
+    }
+    m_osRadius = radius;
+    for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
+        owned->model.setWindowRadius(radius);
+    }
 }
 
 void MultitaskViewExEffect::setupSession()
@@ -750,8 +783,10 @@ void MultitaskViewExEffect::setupSession()
         m_imgProvider->clearWindowIcons();
     }
     refreshOsScale();
+    refreshWindowRadius();
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.setOsScale(m_osScale);
+        owned->model.setWindowRadius(m_osRadius);
     }
     syncSessionItems();
     syncBarModel();
@@ -1207,6 +1242,9 @@ void MultitaskViewExEffect::onWindowDeleted(EffectWindow *w)
         }
     }
     m_closing.remove(w);
+    if (w) {
+        m_roles.forget(*w);
+    }
 }
 
 }

@@ -158,7 +158,7 @@ private Q_SLOTS:
     void resolveMsAppliesSpeedMultiplier();
     void resolveMsDisabledMotionReturnsZero();
     void resolveMotionEnabledCombinesKwinrcFlags();
-    void windowCornerRadiusFollowsRow();
+    void windowCornerRadiusFollowsSetting();
     void barMaxScrollOnlyWhenOverflow();
     void layoutScrollShiftsWholeList();
     void workspaceLimitAllowsMany();
@@ -652,31 +652,15 @@ void TestBarDragModel::addedItemTargetsLastSlot()
     QVERIFY(after.last().x != previewX);
 }
 
-void TestBarDragModel::windowCornerRadiusFollowsRow()
+void TestBarDragModel::windowCornerRadiusFollowsSetting()
 {
-    QCOMPARE(windowCornerRadius(0), 18.0);
-    QCOMPARE(windowCornerRadius(1), 18.0);
-    QCOMPARE(windowCornerRadius(2), 10.0);
-    QCOMPARE(windowCornerRadius(5), 10.0);
-    QCOMPARE(windowCornerRadius(0, 2.0), 36.0);
-    QCOMPARE(windowCornerRadius(2, 2.0), 20.0);
-    const QVector<qreal> ys{100.0, 400.0, 700.0};
-    QCOMPARE(gridRowOf(100.0, ys), 0);
-    QCOMPARE(gridRowOf(400.0, ys), 1);
-    QCOMPARE(gridRowOf(700.0, ys), 2);
-    QCOMPARE(gridRowOf(108.0, ys), 0);
-
-    const QVector<QRectF> cells{QRectF(0, 100, 100, 100), QRectF(200, 100, 100, 100),
-                                QRectF(0, 400, 100, 100), QRectF(200, 700, 100, 100)};
-    QCOMPARE(cellCornerRadius(cells, 0), 18.0);
-    QCOMPARE(cellCornerRadius(cells, 1), 18.0);
-    QCOMPARE(cellCornerRadius(cells, 2), 18.0);
-    QCOMPARE(cellCornerRadius(cells, 3), 10.0);
-    QCOMPARE(cellCornerRadius(cells, 3, 2.0), 20.0);
-    QCOMPARE(cellCornerRadius(cells, -1), 10.0);
-    const QVector<qreal> rowYs = uniqueRowYs(cells);
-    QCOMPARE(cellCornerRadius(cells, rowYs, 2, 1.0), 18.0);
-    QCOMPARE(cellCornerRadius(cells, rowYs, 3, 1.0), 10.0);
+    QCOMPARE(windowCornerRadius(0.0), 0.0);
+    QCOMPARE(windowCornerRadius(6.0), 6.0);
+    QCOMPARE(windowCornerRadius(12.0), 12.0);
+    QCOMPARE(windowCornerRadius(18.0), 18.0);
+    QCOMPARE(windowCornerRadius(18.0, 2.0), 36.0);
+    QCOMPARE(windowCornerRadius(6.0, 1.5), 9.0);
+    QCOMPARE(windowCornerRadius(-4.0), 0.0);
     QCOMPARE(scaledCornerRadius(18.0, 1600.0, 800.0), 9.0);
     QCOMPARE(scaledCornerRadius(10.0, 1600.0, 800.0), 5.0);
     QCOMPARE(scaledCornerRadius(18.0, 0.0, 800.0), 18.0);

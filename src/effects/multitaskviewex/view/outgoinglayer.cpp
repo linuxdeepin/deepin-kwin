@@ -6,7 +6,6 @@
 
 #include "model/bardragmodel.h"
 #include "model/windowgrid.h"
-#include "model/windowmetrics.h"
 #include "outgoinglayer.h"
 
 #include <algorithm>
@@ -40,7 +39,7 @@ void OutgoingGrid::advance(int dtMs)
 }
 
 void OutgoingLayer::snapshot(qreal slideOffsetX, const QVector<OutgoingWindowInput> &wins,
-                             const QVector<QRectF> &cellBase, qreal rowHeight, qreal osScale, int durationMs)
+                             const QVector<QRectF> &cellBase, qreal rowHeight, qreal cornerRadius, int durationMs)
 {
     OutgoingGrid snap;
     snap.slideDx = -slideOffsetX;
@@ -60,7 +59,6 @@ void OutgoingLayer::snapshot(qreal slideOffsetX, const QVector<OutgoingWindowInp
         snap.windows.append(gw);
     }
 
-    const QVector<qreal> rowYs = uniqueRowYs(cellBase);
     snap.cells.reserve(cellBase.size());
     snap.cellRadii.reserve(cellBase.size());
     for (int i = 0; i < cellBase.size(); ++i) {
@@ -74,7 +72,7 @@ void OutgoingLayer::snapshot(qreal slideOffsetX, const QVector<OutgoingWindowInp
         n.setTarget(VisualState{cover.x() + snap.slideDx, cover.y(), cover.width(), cover.height(), 1.0},
                     durationMs, Easing::OutCubic);
         snap.cells.append(n);
-        snap.cellRadii.append(cellCornerRadius(cellBase, rowYs, i, osScale));
+        snap.cellRadii.append(cornerRadius);
     }
 
     if (!snap.empty()) {
@@ -103,6 +101,15 @@ void OutgoingLayer::advance(int dtMs)
                 }
             }
             m_grids.removeAt(i);
+        }
+    }
+}
+
+void OutgoingLayer::setCornerRadius(qreal cornerRadius)
+{
+    for (OutgoingGrid &grid : m_grids) {
+        for (qreal &radius : grid.cellRadii) {
+            radius = cornerRadius;
         }
     }
 }

@@ -138,7 +138,7 @@ void WindowOverlayControl::paint(GLPaintContext &ctx, const SceneFrame &frame)
             }
             const QRectF painted = m_layer->paintedRect(n);
             const QRectF outline = n.overlayRect(s).translated(painted.topLeft() - n.rect().topLeft());
-            const qreal radius = scaledCornerRadius(m_model ? cellCornerRadius(m_model->baseCells(), n.cellIndex, s) : 10.0 * s,
+            const qreal radius = scaledCornerRadius(m_model ? m_model->cornerRadius() : 0.0,
                                                    n.source.width(), n.rect().width())
                 + kHoverOutlineExpand * s;
             r.drawColor(m_hoverOutlineColor, outline, radius, alpha, ctx.projection(), kHoverOutlineWidth * s);

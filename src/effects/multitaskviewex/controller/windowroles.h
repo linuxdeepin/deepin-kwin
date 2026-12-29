@@ -18,7 +18,7 @@ struct ScreenView;
 /**
  * @brief Applies and restores the window roles used while the view is active.
  *
- * The view rounds window corners per grid row and forces scissoring so the
+ * The view applies the configured window corner radius and forces scissoring so the
  * scaled window contents stay inside their cell. The previous role values are
  * remembered per window and restored when the window leaves the view.
  */
@@ -26,25 +26,21 @@ class WindowRoles
 {
 public:
     /**
-     * @brief Constructs the role manager.
-     * @param osScale Initial OS scale factor.
-     */
-    explicit WindowRoles(qreal osScale = 1.0);
-
-    /**
-     * @brief Sets the OS scale factor used for row corner radii.
-     * @param scale New scale factor.
-     */
-    void setOsScale(qreal scale)
-    {
-        m_osScale = scale;
-    }
-
-    /**
      * @brief Applies the view roles to every window of a screen view.
      * @param view Screen view whose windows are shown.
      */
     void apply(ScreenView &view);
+
+    /**
+     * @brief Applies the corner radius and scissor roles to every tracked window.
+     * @param radius Scaled window corner radius.
+     */
+    void applyRadius(qreal radius);
+
+    /**
+     * @brief Refreshes the saved original roles after a native radius change.
+     */
+    void refreshOriginalRoles();
 
     /**
      * @brief Restores the roles of a window.
@@ -53,12 +49,24 @@ public:
     void restore(EffectWindow &w);
 
     /**
+     * @brief Restores the roles of every tracked window and forgets saved values.
+     */
+    void restoreAll();
+
+    /**
+     * @brief Forgets the saved roles of a deleted window.
+     * @param w Deleted window.
+     */
+    void forget(EffectWindow &w);
+
+    /**
      * @brief Forgets every saved role value.
      */
     void clear();
 
 private:
-    qreal m_osScale = 1.0;
+    void applyTo(EffectWindow &w, qreal radius);
+
     QHash<EffectWindow *, QVariant> m_savedRadius;
     QHash<EffectWindow *, bool> m_savedScissor;
 };
