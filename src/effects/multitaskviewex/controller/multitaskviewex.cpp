@@ -32,6 +32,8 @@
 
 #include "effects.h"
 #include "eventlog.h"
+#include "input.h"
+#include "input_event.h"
 #include "virtualdesktops.h"
 #include "window.h"
 #include "workspace.h"
@@ -128,9 +130,20 @@ MultitaskViewExEffect::MultitaskViewExEffect()
     connect(effects, &EffectsHandler::windowAdded, this, &MultitaskViewExEffect::onWindowAdded);
     connect(effects, &EffectsHandler::windowShown, this, &MultitaskViewExEffect::onWindowShown);
     connect(effects, &EffectsHandler::windowHidden, this, &MultitaskViewExEffect::onWindowHidden);
+    connect(effects, &EffectsHandler::mouseChanged, this, &MultitaskViewExEffect::slotMouseChanged);
+    connect(effects, &EffectsHandler::windowFrameGeometryChanged, this, [this](EffectWindow *w, const QRectF &) {
+        if (isDockPassthroughWindow(w)) {
+            updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
+        }
+    });
+    connect(effects, &EffectsHandler::windowGeometryShapeChanged, this, [this](EffectWindow *w, const QRectF &) {
+        if (isDockPassthroughWindow(w)) {
+            updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
+        }
+    });
 
     QDBusConnection::sessionBus().connect(DBUS_DEEPIN_WM_SERVICE, DBUS_DEEPIN_WM_OBJ, DBUS_DEEPIN_WM_INTF,
-                                          "ShowWorkspaceChanged", this, SLOT(toggle()));
+                                          "ShowWorkspaceChanged", this, SLOT(onShowWorkspaceChanged()));
 
     const auto resyncViews = [this] {
         if (m_running) {
@@ -193,6 +206,10 @@ MultitaskViewExEffect::~MultitaskViewExEffect()
     }
     m_hasKeyboardGrab = false;
 
+    if (m_mousePolling) {
+        effects->stopMousePolling();
+        m_mousePolling = false;
+    }
     if (m_imgProvider) {
         effects->makeOpenGLContextCurrent();
         m_imgProvider->invalidate();
@@ -215,7 +232,7 @@ void MultitaskViewExEffect::requestExit()
     m_exitRequested = true;
     publishMultitaskState(false);
     m_dockPressButton = Qt::NoButton;
-    m_dockPressView = nullptr;
+    m_dockPressScreen = nullptr;
     elevateForExit();
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->scene->setEntered(false);
@@ -241,6 +258,7 @@ void MultitaskViewExEffect::toggle()
             owned->scene->setEntered(true);
         }
         reconcileCaptureWindows();
+        updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
     } else {
         m_exitRequested = true;
         publishMultitaskState(false);
@@ -312,7 +330,7 @@ void MultitaskViewExEffect::setRunning(bool run)
 {
     clearElevatedWindow();
     m_dockPressButton = Qt::NoButton;
-    m_dockPressView = nullptr;
+    m_dockPressScreen = nullptr;
     m_hoverSwitchTimer.stop();
     m_hoverSwitchSlot = -1;
     m_selectedWindow = nullptr;
@@ -354,9 +372,18 @@ void MultitaskViewExEffect::setRunning(bool run)
         }
         effects->setActiveFullScreenEffect(this);
         reconcileCaptureWindows();
+        if (!m_mousePolling) {
+            effects->startMousePolling();
+            m_mousePolling = true;
+        }
+        if (input()) {
+            input()->installInputEventSpy(this);
+        }
         if (!m_captureInputSuspended) {
             effects->startMouseInterception(this, Qt::PointingHandCursor);
             tryGrabKeyboard();
+            m_pointerButtons = input()->qtButtonStates();
+            updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
         }
     } else {
         m_exitRequested = false;
@@ -364,6 +391,15 @@ void MultitaskViewExEffect::setRunning(bool run)
         m_keyboardGrabRetries = 0;
         m_captureWindows.clear();
         m_captureInputSuspended = false;
+        m_pointerHandoff = false;
+        m_handoffLeaveScheduled = false;
+        m_pointerButtons = Qt::NoButton;
+        m_dockPressButton = Qt::NoButton;
+        m_dockPressScreen = nullptr;
+        if (m_mousePolling) {
+            effects->stopMousePolling();
+            m_mousePolling = false;
+        }
         for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
             owned->scene->resetSession();
         }
@@ -373,6 +409,9 @@ void MultitaskViewExEffect::setRunning(bool run)
         }
         if (effects->activeFullScreenEffect() == this) {
             effects->setActiveFullScreenEffect(nullptr);
+        }
+        if (input()) {
+            input()->uninstallInputEventSpy(this);
         }
         effects->stopMouseInterception(this);
         endSessionVisibility();
@@ -385,7 +424,7 @@ void MultitaskViewExEffect::setRunning(bool run)
 
 void MultitaskViewExEffect::tryGrabKeyboard()
 {
-    if (m_hasKeyboardGrab || !m_running || m_captureInputSuspended || sessionLocked()) {
+    if (m_hasKeyboardGrab || !m_running || m_captureInputSuspended || m_pointerHandoff || sessionLocked()) {
         m_keyboardGrabRetryTimer.stop();
         m_keyboardGrabRetries = 0;
         return;
@@ -706,6 +745,12 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
         glDisable(GL_BLEND);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, savedFbo);
     for (EffectWindow *w : effects->stackingOrder()) {
+        if (w->isDeleted() || !w->isVisible() || !isDockPreviewWindow(w)) {
+            continue;
+        }
+        painter.paintWindow(w, w->frameGeometry(), w->frameGeometry(), 1.0);
+    }
+    for (EffectWindow *w : effects->stackingOrder()) {
         if (!m_captureWindows.contains(w) || w->isDeleted() || !w->isVisible()) {
             continue;
         }
@@ -763,7 +808,6 @@ void MultitaskViewExEffect::postPaintScreen()
     if (m_running && m_exitRequested && exitFinished) {
         clearElevatedWindow();
         setRunning(false);
-        relayDockClick();
         effects->postPaintScreen();
         return;
     }
@@ -780,6 +824,9 @@ void MultitaskViewExEffect::paintWindow(EffectWindow *w, int mask, QRegion regio
         return;
     }
     if (m_captureWindows.contains(w)) {
+        return;
+    }
+    if (isDockPreviewWindow(w)) {
         return;
     }
     switch (windowLayerOf(w->isDesktop(), w->isDock(), w->isNotification(), w->isOutline())) {
@@ -871,39 +918,15 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
         return;
     }
     const QPointF pos = globalPos - view->model.origin();
-    if (event->type() == QEvent::MouseButtonRelease && m_dockPressButton != Qt::NoButton) {
-        const Qt::MouseButton button = static_cast<QMouseEvent *>(event)->button();
-        const bool releaseInDock = pointerBelongsToDock(view->model.dockAreas(), pos);
-        const bool sameView = (view == m_dockPressView);
-        const bool clicked = isDockClickRelease(m_dockPressButton, button, sameView, releaseInDock);
-        m_dockPressButton = Qt::NoButton;
-        m_dockPressView = nullptr;
-        if (clicked) {
-            m_dockRelay.remember(globalPos, button);
-            requestExit();
-        }
-        event->accept();
-        return;
-    }
-    if (pointerBelongsToDock(view->model.dockAreas(), pos)) {
+    if (passthroughWindowAt(globalPos)) {
         if (m_views.clearHoverCells()) {
             effects->addRepaintFull();
         }
-        if (event->type() == QEvent::MouseMove) {
-            if (ScreenView *pressView = m_views.pressedView()) {
-                const QPointF pressPos = globalPos - pressView->model.origin();
+        if (ScreenView *pressView = m_views.pressedView()) {
+            const QPointF pressPos = globalPos - pressView->model.origin();
+            if (event->type() == QEvent::MouseMove) {
                 pressView->scene->dispatchMove(pressPos);
-            }
-            event->accept();
-            return;
-        }
-        if (event->type() == QEvent::MouseButtonPress && !view->model.dragActive()) {
-            const Qt::MouseButton button = static_cast<QMouseEvent *>(event)->button();
-            m_dockPressButton = button;
-            m_dockPressView = view;
-        } else if (event->type() == QEvent::MouseButtonRelease) {
-            if (ScreenView *pressView = m_views.pressedView()) {
-                const QPointF pressPos = globalPos - pressView->model.origin();
+            } else if (event->type() == QEvent::MouseButtonRelease) {
                 if (pressView->model.dragActive()) {
                     pressView->scene->dispatchRelease(pressPos);
                 } else if (pressView->model.barDragModel().isActive()) {
@@ -912,6 +935,12 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
                     pressView->scene->cancelPress();
                 }
             }
+        } else if (event->type() == QEvent::MouseMove) {
+            QTimer::singleShot(0, this, [this]() {
+                if (m_running && !m_captureInputSuspended) {
+                    updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
+                }
+            });
         }
         event->accept();
         return;
@@ -919,8 +948,6 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
 
     switch (event->type()) {
     case QEvent::MouseButtonPress:
-        m_dockPressButton = Qt::NoButton;
-        m_dockPressView = nullptr;
         finishBarDrag();
         router.press(globalPos);
         event->accept();
@@ -986,66 +1013,186 @@ void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)
     }
 }
 
-void MultitaskViewExEffect::relayDockClick()
+Window *MultitaskViewExEffect::passthroughWindowAt(const QPointF &globalPos) const
 {
-    if (!m_dockRelay.pending()) {
+    const QList<Window *> stacking = workspace()->stackingOrder();
+    for (auto it = stacking.constEnd(); it != stacking.constBegin();) {
+        --it;
+        Window *window = *it;
+        if (!window || window->isDeleted() || window->isHiddenInternal() || window->isMinimized()
+            || !window->isOnCurrentDesktop() || !window->isOnCurrentActivity()) {
+            continue;
+        }
+        const bool dock = window->isDock();
+        const bool preview = isDockPreviewWindowProperties(window->isClient(), window->isTooltip());
+        if (!dock && !preview) {
+            continue;
+        }
+        if (window->frameGeometry().contains(globalPos)) {
+            return window;
+        }
+    }
+    return nullptr;
+}
+
+bool MultitaskViewExEffect::isDockPreviewWindow(EffectWindow *w) const
+{
+    if (!w || w->isDeleted()) {
+        return false;
+    }
+    return isDockPreviewWindowProperties(w->isManaged(), w->isTooltip());
+}
+
+bool MultitaskViewExEffect::isDockPassthroughWindow(EffectWindow *w) const
+{
+    return w && !w->isDeleted() && (w->isDock() || isDockPreviewWindow(w));
+}
+
+void MultitaskViewExEffect::enterPointerHandoff()
+{
+    const bool viewGestureActive = m_views.pressedView() != nullptr || m_views.anyWindowDragActive();
+    if (!shouldEnterPointerHandoff(m_running, m_captureInputSuspended, m_exitRequested,
+                                   m_pointerHandoff, viewGestureActive)) {
         return;
     }
-    const QPointF pos = m_dockRelay.pos();
-    const Qt::MouseButton button = m_dockRelay.button();
-    m_dockRelay.clear();
-    if (onX11Platform()) {
-        xcb_connection_t *connection = x11Connection();
-        if (!connection || !isDockClickButton(button)) {
+    m_pointerHandoff = true;
+    m_handoffLeaveScheduled = false;
+    effects->stopMouseInterception(this);
+    m_keyboardGrabRetryTimer.stop();
+    m_keyboardGrabRetries = 0;
+    if (m_hasKeyboardGrab) {
+        effects->ungrabKeyboard();
+        m_hasKeyboardGrab = false;
+    }
+    if (m_views.clearHoverCells()) {
+        effects->addRepaintFull();
+    }
+}
+
+void MultitaskViewExEffect::leavePointerHandoff()
+{
+    if (!m_pointerHandoff || !m_running || m_captureInputSuspended) {
+        return;
+    }
+    m_pointerHandoff = false;
+    effects->startMouseInterception(this, Qt::PointingHandCursor);
+    tryGrabKeyboard();
+}
+
+void MultitaskViewExEffect::scheduleLeavePointerHandoff()
+{
+    const bool targetHit = passthroughWindowAt(effects->cursorPos()) != nullptr;
+    if (!shouldSchedulePointerHandoffLeave(m_pointerHandoff, m_handoffLeaveScheduled, m_running,
+                                           m_captureInputSuspended, m_pointerButtons != Qt::NoButton, targetHit)) {
+        return;
+    }
+    m_handoffLeaveScheduled = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_handoffLeaveScheduled = false;
+        if (!m_pointerHandoff || !m_running || m_captureInputSuspended) {
             return;
         }
-        EffectWindow *dock = nullptr;
-        for (EffectWindow *window : effects->stackingOrder()) {
-            if (window->isDock() && window->frameGeometry().contains(pos)) {
-                dock = window;
-                break;
+        if (m_pointerButtons != Qt::NoButton) {
+            return;
+        }
+        if (passthroughWindowAt(effects->cursorPos())) {
+            return;
+        }
+        leavePointerHandoff();
+    });
+}
+
+void MultitaskViewExEffect::updatePointerHandoff(const QPointF &globalPos, Qt::MouseButtons buttons)
+{
+    if (!m_running || m_captureInputSuspended) {
+        return;
+    }
+    if (buttons != Qt::NoButton) {
+        return;
+    }
+    if (passthroughWindowAt(globalPos)) {
+        if (!m_exitRequested) {
+            enterPointerHandoff();
+        }
+    } else if (m_pointerHandoff) {
+        scheduleLeavePointerHandoff();
+    }
+}
+
+void MultitaskViewExEffect::pointerEvent(MouseEvent *event)
+{
+    if (!m_running || m_captureInputSuspended) {
+        return;
+    }
+    if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonRelease) {
+        return;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QPointF eventPos = event->globalPosition();
+#else
+    const QPointF eventPos = event->globalPosF();
+#endif
+    const QPointF pos = onX11Platform() ? QPointF(effects->cursorPos()) : eventPos;
+    if (m_exitRequested) {
+        m_pointerButtons = event->buttons();
+        updatePointerHandoff(pos, event->buttons());
+        return;
+    }
+    if (event->type() == QEvent::MouseButtonPress) {
+        const Qt::MouseButtons priorButtons = event->buttons() & ~event->button();
+        if (priorButtons == Qt::NoButton) {
+            Window *target = passthroughWindowAt(pos);
+            if (target && !m_exitRequested) {
+                enterPointerHandoff();
+            }
+            if (shouldRecordDockPress(true, target != nullptr, event->button())) {
+                m_dockPressButton = event->button();
+                m_dockPressScreen = effects->screenAt(pos.toPoint());
+            } else {
+                m_dockPressButton = Qt::NoButton;
+                m_dockPressScreen = nullptr;
             }
         }
-        if (!dock) {
-            return;
-        }
-        auto *impl = static_cast<EffectWindowImpl *>(dock);
-        Window *window = impl->window();
-        if (!window) {
-            return;
-        }
-        const uint8_t detail = button == Qt::RightButton ? 3 : 1;
-        const QPointF localPos = pos - dock->frameGeometry().topLeft();
-        xcb_button_press_event_t press{};
-        press.response_type = XCB_BUTTON_PRESS;
-        press.event = window->window();
-        press.root = effects->x11RootWindow();
-        press.event_x = static_cast<int16_t>(qRound(localPos.x()));
-        press.event_y = static_cast<int16_t>(qRound(localPos.y()));
-        press.root_x = static_cast<int16_t>(qRound(pos.x()));
-        press.root_y = static_cast<int16_t>(qRound(pos.y()));
-        press.detail = detail;
-        press.same_screen = 1;
-        xcb_send_event(connection, false, press.event, XCB_EVENT_MASK_BUTTON_PRESS, reinterpret_cast<const char *>(&press));
-
-        xcb_button_release_event_t release{};
-        release.response_type = XCB_BUTTON_RELEASE;
-        release.event = window->window();
-        release.root = effects->x11RootWindow();
-        release.event_x = static_cast<int16_t>(qRound(localPos.x()));
-        release.event_y = static_cast<int16_t>(qRound(localPos.y()));
-        release.root_x = static_cast<int16_t>(qRound(pos.x()));
-        release.root_y = static_cast<int16_t>(qRound(pos.y()));
-        release.detail = detail;
-        release.same_screen = 1;
-        xcb_send_event(connection, false, release.event, XCB_EVENT_MASK_BUTTON_RELEASE, reinterpret_cast<const char *>(&release));
-        xcb_flush(connection);
+        m_pointerButtons = event->buttons();
+        updatePointerHandoff(pos, event->buttons());
         return;
     }
-    if (effectsEx) {
-        effectsEx->sendPointer(pos, button);
-    }
 
+    if (m_dockPressButton != Qt::NoButton && event->button() == m_dockPressButton) {
+        const bool releaseOnTarget = passthroughWindowAt(pos) != nullptr;
+        const bool sameScreen = m_dockPressScreen && m_dockPressScreen == effects->screenAt(pos.toPoint());
+        const bool clicked = isDockClickRelease(m_dockPressButton, event->button(), sameScreen, releaseOnTarget);
+        m_dockPressButton = Qt::NoButton;
+        m_dockPressScreen = nullptr;
+        if (clicked) {
+            requestExit();
+        }
+    }
+    m_pointerButtons = event->buttons();
+    updatePointerHandoff(pos, event->buttons());
+}
+
+void MultitaskViewExEffect::slotMouseChanged(const QPoint &pos, const QPoint &oldpos,
+                                             Qt::MouseButtons buttons, Qt::MouseButtons oldbuttons,
+                                             Qt::KeyboardModifiers modifiers, Qt::KeyboardModifiers oldmodifiers)
+{
+    Q_UNUSED(oldpos);
+    Q_UNUSED(oldbuttons);
+    Q_UNUSED(modifiers);
+    Q_UNUSED(oldmodifiers);
+    m_pointerButtons = buttons;
+    if (!m_running || m_captureInputSuspended) {
+        return;
+    }
+    updatePointerHandoff(QPointF(pos), buttons);
+}
+
+void MultitaskViewExEffect::onShowWorkspaceChanged()
+{
+    if (m_running && m_exitRequested) {
+        return;
+    }
+    toggle();
 }
 
 void MultitaskViewExEffect::grabbedKeyboardEvent(QKeyEvent *keyEvent)

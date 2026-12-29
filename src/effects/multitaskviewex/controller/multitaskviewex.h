@@ -7,7 +7,6 @@
 #pragma once
 
 #include "controller/candidatewallpaper.h"
-#include "controller/dockrelay.h"
 #include "controller/effectconfig.h"
 #include "controller/wallpapermanager.h"
 #include "controller/windowroles.h"
@@ -17,6 +16,8 @@
 #include "view/glscene.h"
 #include "view/screenview.h"
 #include "view/screenviewset.h"
+
+#include "input_event_spy.h"
 
 #include <kwineffects.h>
 
@@ -45,7 +46,7 @@ class WorkspaceModel;
  * live in WorkspaceManager, wallpaper lookup in WallpaperManager and the effect
  * settings in EffectConfig.
  */
-class MultitaskViewExEffect : public Effect
+class MultitaskViewExEffect : public Effect, public InputEventSpy
 {
     Q_OBJECT
 
@@ -162,6 +163,16 @@ private:
     void requestExit();
     void elevateForExit();
     void clearElevatedWindow();
+    Window *passthroughWindowAt(const QPointF &globalPos) const;
+    bool isDockPreviewWindow(EffectWindow *w) const;
+    bool isDockPassthroughWindow(EffectWindow *w) const;
+    void enterPointerHandoff();
+    void leavePointerHandoff();
+    void scheduleLeavePointerHandoff();
+    void updatePointerHandoff(const QPointF &globalPos, Qt::MouseButtons buttons);
+    void slotMouseChanged(const QPoint &pos, const QPoint &oldpos,
+                          Qt::MouseButtons buttons, Qt::MouseButtons oldbuttons,
+                          Qt::KeyboardModifiers modifiers, Qt::KeyboardModifiers oldmodifiers);
 
     void syncViews();
     void wireGlobalTimers();
@@ -173,6 +184,7 @@ private:
     bool inDockArea(const QPointF &pos) const;
     void paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data) override;
     void windowInputMouseEvent(QEvent *event) override;
+    void pointerEvent(MouseEvent *event) override;
     ScreenView *dragView() const
     {
         return m_dragView;
@@ -248,8 +260,10 @@ private:
     void suspendViewInputForCapture();
     void resumeViewInputAfterCapture();
     bool sessionLocked() const;
-    void relayDockClick();
     void applyConfigToViews();
+
+private Q_SLOTS:
+    void onShowWorkspaceChanged();
 
 private:
     struct ClosingWindow
@@ -270,9 +284,12 @@ private:
     EffectConfig *m_config = nullptr;
     ImageProvider *m_imgProvider = nullptr;
     WindowRoles m_roles;
-    DockRelay m_dockRelay;
+    bool m_pointerHandoff = false;
+    bool m_handoffLeaveScheduled = false;
+    bool m_mousePolling = false;
+    Qt::MouseButtons m_pointerButtons = Qt::NoButton;
     Qt::MouseButton m_dockPressButton = Qt::NoButton;
-    ScreenView *m_dockPressView = nullptr;
+    EffectScreen *m_dockPressScreen = nullptr;
 
     ScreenViewSet m_views;
     QHash<QString, QString> m_addWallpapers;
