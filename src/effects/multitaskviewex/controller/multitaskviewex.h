@@ -256,9 +256,15 @@ private:
     void onWindowHidden(EffectWindow *w);
     static bool isLockScreenWindow(EffectWindow *w);
     static bool isScreenCaptureWindow(EffectWindow *w);
+    static bool isSystemNotificationWindow(EffectWindow *w);
+    bool isVisibleNotificationWindow(EffectWindow *w) const;
+    EffectWindow *notificationAt(const QPointF &globalPos) const;
+    void updateNotificationHover(const QPointF &globalPos);
+    void enterNotificationHoverPassthrough();
     void reconcileCaptureWindows();
     void suspendViewInputForCapture();
     void resumeViewInputAfterCapture();
+    void resetOverlayState();
     bool sessionLocked() const;
     void applyConfigToViews();
 
@@ -277,6 +283,8 @@ private:
     QHash<EffectWindow *, EffectWindowVisibleRef> m_gridMinimizeRefs;
     QVector<EffectWindow *> m_captureWindows;
     QSet<EffectWindow *> m_captureWindowsHidden;
+    Qt::MouseButtons m_notificationHoverButtons = Qt::NoButton;
+    bool m_notificationHoverPassthrough = false;
     bool m_captureInputSuspended = false;
 
     WorkspaceManager *m_workspaces = nullptr;

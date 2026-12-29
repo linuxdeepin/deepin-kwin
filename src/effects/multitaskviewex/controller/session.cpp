@@ -971,15 +971,40 @@ bool MultitaskViewExEffect::isScreenCaptureWindow(EffectWindow *w)
         || windowClass == QLatin1String("deepin-screen-recorder");
 }
 
+bool MultitaskViewExEffect::isSystemNotificationWindow(EffectWindow *w)
+{
+    return w && (w->isNotification()
+                 || w->windowClass() == QLatin1String("dde-osd dde-osd"));
+}
+
+bool MultitaskViewExEffect::isVisibleNotificationWindow(EffectWindow *w) const
+{
+    if (!isSystemNotificationWindow(w)) {
+        return false;
+    }
+    auto *impl = static_cast<EffectWindowImpl *>(w);
+    Window *window = impl ? impl->window() : nullptr;
+    return window && !window->isDeleted() && !window->isHiddenInternal();
+}
+
+void MultitaskViewExEffect::resetOverlayState()
+{
+    m_captureWindowsHidden.clear();
+    m_notificationHoverButtons = Qt::NoButton;
+    m_notificationHoverPassthrough = false;
+}
+
 void MultitaskViewExEffect::reconcileCaptureWindows()
 {
     if (!m_running) {
         m_captureWindows.clear();
+        resetOverlayState();
         m_captureInputSuspended = false;
         return;
     }
+    const EffectWindowList stacking = effects->stackingOrder();
     QVector<EffectWindow *> windows;
-    for (EffectWindow *w : effects->stackingOrder()) {
+    for (EffectWindow *w : stacking) {
         if (!isScreenCaptureWindow(w) || m_captureWindowsHidden.contains(w) || w->isDeleted()
             || w->isMinimized() || !w->isVisible() || !w->isOnCurrentDesktop() || !w->isOnCurrentActivity()) {
             continue;
@@ -1000,6 +1025,7 @@ void MultitaskViewExEffect::reconcileCaptureWindows()
 void MultitaskViewExEffect::suspendViewInputForCapture()
 {
     m_captureInputSuspended = true;
+    m_notificationHoverPassthrough = false;
     m_keyboardGrabRetryTimer.stop();
     m_keyboardGrabRetries = 0;
     if (m_hasKeyboardGrab) {
@@ -1022,6 +1048,7 @@ void MultitaskViewExEffect::suspendViewInputForCapture()
 void MultitaskViewExEffect::resumeViewInputAfterCapture()
 {
     m_captureInputSuspended = false;
+    m_notificationHoverPassthrough = false;
     effects->startMouseInterception(this, Qt::PointingHandCursor);
     tryGrabKeyboard();
     m_pointerButtons = input()->qtButtonStates();
@@ -1032,6 +1059,12 @@ void MultitaskViewExEffect::resumeViewInputAfterCapture()
 void MultitaskViewExEffect::onWindowAdded(EffectWindow *w)
 {
     updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
+    if (isSystemNotificationWindow(w)) {
+        if (m_running) {
+            effects->addRepaintFull();
+        }
+        return;
+    }
     if (isScreenCaptureWindow(w)) {
         m_captureWindowsHidden.remove(w);
         if (m_running) {
@@ -1051,6 +1084,12 @@ void MultitaskViewExEffect::onWindowAdded(EffectWindow *w)
 void MultitaskViewExEffect::onWindowShown(EffectWindow *w)
 {
     updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
+    if (isSystemNotificationWindow(w)) {
+        if (m_running) {
+            effects->addRepaintFull();
+        }
+        return;
+    }
     if (!isScreenCaptureWindow(w)) {
         return;
     }
@@ -1063,6 +1102,13 @@ void MultitaskViewExEffect::onWindowShown(EffectWindow *w)
 void MultitaskViewExEffect::onWindowHidden(EffectWindow *w)
 {
     updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
+    if (isSystemNotificationWindow(w)) {
+        if (m_running) {
+            updateNotificationHover(effects->cursorPos());
+            effects->addRepaintFull();
+        }
+        return;
+    }
     if (!isScreenCaptureWindow(w)) {
         return;
     }
@@ -1090,6 +1136,13 @@ void MultitaskViewExEffect::onWindowClosed(EffectWindow *w)
         return;
     }
     updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
+    if (isSystemNotificationWindow(w)) {
+        if (m_running) {
+            updateNotificationHover(effects->cursorPos());
+            effects->addRepaintFull();
+        }
+        return;
+    }
     if (isScreenCaptureWindow(w)) {
         m_captureWindowsHidden.insert(w);
         if (m_running) {
@@ -1140,6 +1193,7 @@ void MultitaskViewExEffect::onWindowDeleted(EffectWindow *w)
     clearGhostFor(w);
     reconcileCaptureWindows();
     updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
+    updateNotificationHover(effects->cursorPos());
     for (const std::unique_ptr<ScreenView> &owned : m_views.all()) {
         owned->model.dropWindow(w);
         owned->scene->outgoingLayer().removeWindow(w);
