@@ -717,7 +717,7 @@ bool WaylandServer::init(InitializationFlags flags)
             const std::string uuid = client->internalId().toString().toStdString();
             WindowState state = {
                 .pid = client->pid(),
-                .windowId = static_cast<int32_t>(wid),
+                .windowId = wid,
                 .resourceName = {0},
                 .geometry = {
                     .x = static_cast<int32_t>(client->frameGeometry().x()),
@@ -1099,9 +1099,11 @@ quint32 WaylandServer::createWindowId(SurfaceInterface *surface)
         clientId = createClientId(surface->client());
     }
     Q_ASSERT(clientId != 0);
-    quint32 id = clientId;
+    Q_ASSERT(clientId <= MaxClientId);
     // TODO: this does not prevent that two surfaces of same client get same id
-    id = (id << 16) | (surface->id() & 0xFFFF);
+    // 第 30 位标记这是 Wayland 窗口，X11 窗口 id 不会占用这一位。
+    // clientId 由 createClientId() 限制在 1..MaxClientId，占用第 16 到 29 位。
+    quint32 id = WaylandWindowIdFlag | (static_cast<quint32>(clientId) << 16) | (surface->id() & 0xFFFF);
     if (findWindow(id)) {
         qCWarning(KWIN_CORE) << "Invalid client windowId generated:" << id;
         return 0;
@@ -1117,14 +1119,22 @@ quint16 WaylandServer::createClientId(ClientConnection *c)
     auto idsList = m_clientIds.values();
     QSet<quint16> ids(idsList.begin(), idsList.end());
 #endif
-    quint16 id = 1;
-    if (!ids.isEmpty()) {
-        for (quint16 i = ids.count() + 1; i >= 1 ; i--) {
-            if (!ids.contains(i)) {
-                id = i;
+    quint16 id = 0;
+    if (ids.isEmpty()) {
+        id = 1;
+    } else {
+        // 编号只允许落在 1..MaxClientId，超出范围时不再分配，避免窗口 id 冲突。
+        const int firstCandidate = qMin(static_cast<int>(ids.count()) + 1, static_cast<int>(MaxClientId));
+        for (int i = firstCandidate; i >= 1; --i) {
+            if (!ids.contains(static_cast<quint16>(i))) {
+                id = static_cast<quint16>(i);
                 break;
             }
         }
+    }
+    if (id == 0) {
+        qCWarning(KWIN_CORE) << "No free Wayland client id, current client count:" << ids.count();
+        return 0;
     }
     Q_ASSERT(!ids.contains(id));
     m_clientIds.insert(c, id);
