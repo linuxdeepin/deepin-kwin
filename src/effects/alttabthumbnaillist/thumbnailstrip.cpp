@@ -35,6 +35,11 @@ constexpr int THUMBNAIL_TITLE_HEIGHT = 40;
 constexpr int THUMBNAIL_TITLE_MARGIN = 8;
 constexpr int THUMBNAIL_TEXT_SIZE = 14;
 constexpr int THUMBNAIL_CLIP_FADE_WIDTH = 30;
+
+QSize textureSize(const QSize &logicalSize, qreal scale)
+{
+    return {qCeil(logicalSize.width() * scale), qCeil(logicalSize.height() * scale)};
+}
 }
 
 /** @brief 初始化缩略图渲染所需的 shader。 */
@@ -516,7 +521,9 @@ void ThumbnailStrip::refresh(Item &item)
 
     // 装饰（标题栏、图标、文字）与窗口内容纹理相互独立。
     // 装饰只依赖布局尺寸与窗口标题/图标，内容纹理刷新时无需重建。
-    if (item.decorationDirty || !item.decoration || item.decoration->size() != item.frame.size() + QSize(2, 2)) {
+    const qreal targetScale = effects->renderTargetScale();
+    if (item.decorationDirty || !item.decoration || item.decorationScale != targetScale
+        || item.decoration->size() != textureSize(item.frame.size() + QSize(2, 2), targetScale)) {
         item.rebuildDecoration();
         item.decorationDirty = false;
     }
@@ -524,7 +531,8 @@ void ThumbnailStrip::refresh(Item &item)
     if (shouldMaskAltTabWindow(item.window)) {
         return;
     }
-    if (!item.dirty && item.content && item.content->size() == item.thumbnail.size()) {
+    if (!item.dirty && item.content && item.contentScale == targetScale
+        && item.content->size() == textureSize(item.thumbnail.size(), targetScale)) {
         return;
     }
 
@@ -546,8 +554,11 @@ void ThumbnailStrip::Item::release()
 
 void ThumbnailStrip::Item::ensureContent()
 {
-    if (!content || content->size() != thumbnail.size()) {
-        content = std::make_unique<GLTexture>(GL_RGBA8, thumbnail.size());
+    const qreal targetScale = effects->renderTargetScale();
+    const QSize nativeSize = textureSize(thumbnail.size(), targetScale);
+    if (!content || contentScale != targetScale || content->size() != nativeSize) {
+        contentScale = targetScale;
+        content = std::make_unique<GLTexture>(GL_RGBA8, nativeSize);
         content->setFilter(GL_LINEAR);
         content->setWrapMode(GL_CLAMP_TO_EDGE);
         content->setYInverted(true);
@@ -583,10 +594,13 @@ void ThumbnailStrip::Item::rebuildDecoration()
         return;
     }
 
-    QPixmap pixmap(frame.size() + QSize(2, 2));
+    decorationScale = effects->renderTargetScale();
+    QPixmap pixmap(textureSize(frame.size() + QSize(2, 2), decorationScale));
+    pixmap.setDevicePixelRatio(decorationScale);
     pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
     painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+    const QRectF filledRect(QPointF(0, 0), QSizeF(frame.width() + 2, frame.height() + 2));
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor("#CCFFFFFF"));
     painter.drawRoundedRect(QRect(1, 1, frame.width(), frame.height()), scale(THUMBNAIL_RADIUS), scale(THUMBNAIL_RADIUS));
@@ -596,34 +610,37 @@ void ThumbnailStrip::Item::rebuildDecoration()
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
     painter.setPen(QPen(QColor("#19000000"), 1));
     painter.setBrush(Qt::NoBrush);
-    painter.drawRoundedRect(pixmap.rect(), scale(THUMBNAIL_RADIUS + 1), scale(THUMBNAIL_RADIUS + 1));
+    painter.drawRoundedRect(filledRect, scale(THUMBNAIL_RADIUS + 1), scale(THUMBNAIL_RADIUS + 1));
     painter.setPen(QPen(QColor("#0D000000"), 1));
-    painter.drawLine(0, scale(THUMBNAIL_TITLE_HEIGHT), pixmap.width(), scale(THUMBNAIL_TITLE_HEIGHT));
+    painter.drawLine(QPointF(0, scale(THUMBNAIL_TITLE_HEIGHT)),
+                     QPointF(filledRect.width(), scale(THUMBNAIL_TITLE_HEIGHT)));
 
     const int iconSize = scale(THUMBNAIL_ICON_SIZE);
-    const QRect iconRect(scale(THUMBNAIL_TITLE_MARGIN), (scale(THUMBNAIL_TITLE_HEIGHT) - iconSize) / 2, iconSize, iconSize);
-    painter.drawPixmap(iconRect.topLeft(), window->icon().pixmap(iconSize, iconSize));
+    const QRectF iconRect(scale(THUMBNAIL_TITLE_MARGIN), (scale(THUMBNAIL_TITLE_HEIGHT) - iconSize) / 2, iconSize, iconSize);
+    const QPixmap iconPixmap = window->icon().pixmap(QSize(iconSize, iconSize) * decorationScale);
+    painter.drawPixmap(iconRect, iconPixmap, QRectF(iconPixmap.rect()));
     QFont font;
     font.setPixelSize(scale(THUMBNAIL_TEXT_SIZE));
     painter.setFont(font);
     painter.setPen(Qt::black);
-    const int textLeft = iconRect.right() + scale(THUMBNAIL_TITLE_MARGIN);
-    const int textWidth = pixmap.width() - iconRect.right() - scale(2 * THUMBNAIL_TITLE_MARGIN);
-    const QRect textRect(textLeft, 0, textWidth, scale(THUMBNAIL_TITLE_HEIGHT));
+    const qreal textLeft = iconRect.right() + scale(THUMBNAIL_TITLE_MARGIN);
+    const qreal textWidth = filledRect.width() - iconRect.right() - scale(2 * THUMBNAIL_TITLE_MARGIN);
+    const QRectF textRect(textLeft, 0, textWidth, scale(THUMBNAIL_TITLE_HEIGHT));
 
-    painter.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(font).elidedText(window->caption(), Qt::ElideRight, textRect.width()));
+    painter.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, QFontMetricsF(font).elidedText(window->caption(), Qt::ElideRight, textRect.width()));
     decoration = std::make_unique<GLTexture>(pixmap);
 }
 
 void ThumbnailStrip::ensureScissorMask()
 {
-    const int radius = scale(THUMBNAIL_RADIUS);
+    const qreal targetScale = effects->renderTargetScale();
+    const int radius = qCeil(scale(THUMBNAIL_RADIUS) * targetScale);
     if (radius <= 0) {
         return;
     }
 
     const QSize size(radius, radius);
-    if (m_scissorMask && m_scissorMask->size() == size) {
+    if (m_scissorMask && m_scissorScale == targetScale && m_scissorMask->size() == size) {
         return;
     }
 
@@ -639,6 +656,7 @@ void ThumbnailStrip::ensureScissorMask()
     painter.drawEllipse(image.rect());
 
     m_scissorMask = std::make_unique<GLTexture>(image.copy(0, 0, radius, radius));
+    m_scissorScale = targetScale;
     m_scissorMask->setFilter(GL_LINEAR);
     m_scissorMask->setWrapMode(GL_CLAMP_TO_EDGE);
 }
@@ -671,27 +689,32 @@ void ThumbnailStrip::drawSelection(ScreenPaintData &data)
         return;
     }
 
+    const qreal targetScale = effects->renderTargetScale();
     const int radius = scale(THUMBNAIL_RADIUS + THUMBNAIL_HOVER_MARGIN);
     // 两端保留原像素，中间一列可伸展。窄于两端的选中框仍按实际宽度绘制。
-    const QSize textureSize(m_clip ? qMin(m_selectedRect.width(), 2 * radius + 1) : m_selectedRect.width(), m_selectedRect.height());
-    if (!m_selection || m_selection->size() != textureSize) {
-        QPixmap pixmap(textureSize);
+    const QSize logicalTextureSize(m_clip ? qMin(m_selectedRect.width(), 2 * radius + 1) : m_selectedRect.width(), m_selectedRect.height());
+    const QSize nativeTextureSize = textureSize(logicalTextureSize, targetScale);
+    if (!m_selection || m_selectionScale != targetScale || m_selection->size() != nativeTextureSize) {
+        QPixmap pixmap(nativeTextureSize);
+        pixmap.setDevicePixelRatio(targetScale);
         pixmap.fill(Qt::transparent);
         QPainter painter(&pixmap);
         painter.setRenderHint(QPainter::Antialiasing);
+        const QRectF selectionRect(QPointF(0, 0), QSizeF(logicalTextureSize));
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(workspace()->ActiveColor()));
-        painter.drawRoundedRect(pixmap.rect(), radius, radius);
+        painter.drawRoundedRect(selectionRect, radius, radius);
         painter.setCompositionMode(QPainter::CompositionMode_Source);
         painter.setBrush(Qt::transparent);
         const int borderWidth = scale(THUMBNAIL_HOVER_WIDTH);
-        painter.drawRoundedRect(pixmap.rect().adjusted(borderWidth, borderWidth, -borderWidth, -borderWidth),
+        painter.drawRoundedRect(selectionRect.adjusted(borderWidth, borderWidth, -borderWidth, -borderWidth),
                                 radius - borderWidth,
                                 radius - borderWidth);
         m_selection = std::make_unique<GLTexture>(pixmap);
+        m_selectionScale = targetScale;
     }
 
-    const float widthScale = float(m_selectedRect.width()) / textureSize.width();
+    const float widthScale = float(m_selectedRect.width()) / logicalTextureSize.width();
     drawTexture(data, m_selection.get(), m_selectedRect.translated(0, m_offset), m_clip.get(), widthScale);
 }
 
