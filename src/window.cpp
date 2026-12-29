@@ -2652,7 +2652,12 @@ void Window::handleInteractiveMoveResize(qreal x, qreal y, qreal x_root, qreal y
                     }
                 }
 
-                requiredPixels = qMin(150 * (transposed ? bTitleRect.width() : bTitleRect.height()),
+                // The 150px threshold is in physical pixels. Convert it to KWin's
+                // logical coordinates.
+                const qreal scale = qobject_cast<X11Window *>(this)
+                    ? qMax(1.0, kwinApp()->xwaylandScale())
+                    : qMax(1.0, output()->scale());
+                requiredPixels = qMin(150.0 * (transposed ? bTitleRect.width() : bTitleRect.height()) / scale,
                                       nextMoveResizeGeom.width() * nextMoveResizeGeom.height());
 
                 if (!requiredPixels) {
