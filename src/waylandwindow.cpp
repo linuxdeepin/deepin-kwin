@@ -7,6 +7,7 @@
 */
 
 #include "waylandwindow.h"
+#include "core/output.h"
 #include "scene/windowitem.h"
 #include "wayland/clientbuffer.h"
 #include "wayland/clientconnection.h"
@@ -48,6 +49,11 @@ WaylandWindow::WaylandWindow(SurfaceInterface *surface)
     connect(this, &WaylandWindow::desktopFileNameChanged,
             this, &WaylandWindow::updateIcon);
     connect(workspace(), &Workspace::outputsChanged, this, &WaylandWindow::updateClientOutputs);
+    m_trackedScaleOutput = output();
+    if (m_trackedScaleOutput) {
+        connect(m_trackedScaleOutput, &Output::scaleChanged, this, &WaylandWindow::updateClientOutputs);
+    }
+    connect(this, &Window::screenChanged, this, &WaylandWindow::updateScaleTracking);
     connect(workspace(), &Workspace::iconThemeChanged, this, &WaylandWindow::updateIcon);
     connect(surface->client(), &ClientConnection::aboutToBeDestroyed,
             this, &WaylandWindow::destroyWindow);
@@ -197,6 +203,21 @@ void WaylandWindow::updateClientOutputs()
     surface()->setOutputs(waylandServer()->display()->outputsIntersecting(frameGeometry().toAlignedRect()));
     if (output()) {
         surface()->setPreferredScale(output()->scale());
+    }
+}
+
+void WaylandWindow::updateScaleTracking()
+{
+    if (m_trackedScaleOutput == output()) {
+        return;
+    }
+    if (m_trackedScaleOutput) {
+        disconnect(m_trackedScaleOutput, &Output::scaleChanged, this, &WaylandWindow::updateClientOutputs);
+    }
+    m_trackedScaleOutput = output();
+    if (m_trackedScaleOutput) {
+        updateClientOutputs();
+        connect(m_trackedScaleOutput, &Output::scaleChanged, this, &WaylandWindow::updateClientOutputs);
     }
 }
 

@@ -57,6 +57,7 @@ protected:
 
 private:
     void updateClientOutputs();
+    void updateScaleTracking();
     void updateIcon();
     void updateResourceName();
 
@@ -64,6 +65,7 @@ private:
     QString m_captionSuffix;
     bool m_isHidden = false;
     quint32 m_windowId;
+    QPointer<Output> m_trackedScaleOutput;
 };
 
 } // namespace KWin
