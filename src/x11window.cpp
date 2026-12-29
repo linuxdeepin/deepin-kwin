@@ -4930,7 +4930,10 @@ NETExtendedStrut X11Window::strut() const
 {
     NETExtendedStrut ext = info->extendedStrut();
     NETStrut str = info->strut();
-    const QSize displaySize = workspace()->geometry().size();
+    // The X11 strut property is expressed in X11 (device) pixels; build the
+    // fallback ends in the same space so strutRect() can convert the whole strut
+    // to logical units by the output scale.
+    const QSize displaySize = Xcb::toXNative(workspace()->geometry()).size();
     if (ext.left_width == 0 && ext.right_width == 0 && ext.top_width == 0 && ext.bottom_width == 0
         && (str.left != 0 || str.right != 0 || str.top != 0 || str.bottom != 0)) {
         // build extended from simple
@@ -4968,6 +4971,29 @@ StrutRect X11Window::strutRect(StrutArea area) const
     const Output *strutReference = workspace()->isMirrorMode() ? workspace()->mirrorModePrimaryOutput() : nullptr;
     const QSize displaySize = strutReference ? strutReference->geometry().size() : workspace()->geometry().size();
     NETExtendedStrut strutArea = strut();
+    // _NET_WM_STRUT_PARTIAL is expressed in X11 (device) pixels while the
+    // geometry used here (workspace()->geometry(), displaySize) is logical.
+    // Convert the strut to logical units, otherwise a panel on a scaled output
+    // reserves scale times its real size and maximized windows get an area
+    // smaller than available (the strut feeds the shared work/screen area, so
+    // X11 and Wayland clients are affected alike).
+    if (const qreal scale = output()->scale(); scale > 0.0 && !qFuzzyCompare(scale, 1.0)) {
+        const auto toLogical = [scale](int value) {
+            return qRound(value / scale);
+        };
+        strutArea.left_width = toLogical(strutArea.left_width);
+        strutArea.left_start = toLogical(strutArea.left_start);
+        strutArea.left_end = toLogical(strutArea.left_end);
+        strutArea.right_width = toLogical(strutArea.right_width);
+        strutArea.right_start = toLogical(strutArea.right_start);
+        strutArea.right_end = toLogical(strutArea.right_end);
+        strutArea.top_width = toLogical(strutArea.top_width);
+        strutArea.top_start = toLogical(strutArea.top_start);
+        strutArea.top_end = toLogical(strutArea.top_end);
+        strutArea.bottom_width = toLogical(strutArea.bottom_width);
+        strutArea.bottom_start = toLogical(strutArea.bottom_start);
+        strutArea.bottom_end = toLogical(strutArea.bottom_end);
+    }
     switch (area) {
     case StrutAreaTop:
         if (strutArea.top_width != 0) {
