@@ -34,9 +34,10 @@
 #include <QQmlContext>
 #include <QAbstractNativeEventFilter>
 
+#include "main.h"
+#include "unmanaged.h"
 #include "workspace.h"
 #include "x11window.h"
-#include "unmanaged.h"
 
 #include "composite.h"
 #include "scripting/scripting.h"
@@ -62,6 +63,24 @@ using namespace KWin;
 
 QHash<QObject *, QObject *> KWinUtils::waylandChameleonClients;
 
+xcb_connection_t *KWinUtils::xcbConnection()
+{
+    // kwin_wayland 下 KWinUtils::xcbConnection() 为 NULL（平台名不是 xcb），
+    // kwin 自己持有 XWayland 的连接；kwin_x11 下两者相同。
+    if (xcb_connection_t *c = kwinApp()->x11Connection())
+        return c;
+
+    return QX11Info::connection();
+}
+
+xcb_window_t KWinUtils::rootWindow()
+{
+    if (kwinApp()->x11Connection())
+        return kwinApp()->x11RootWindow();
+
+    return QX11Info::appRootWindow();
+}
+
 static inline bool isPlatformX11()
 {
     static bool x11 = QX11Info::isPlatformX11();
@@ -73,11 +92,15 @@ static xcb_atom_t internAtom(const char *name, bool only_if_exists)
     if (!name || *name == 0)
         return XCB_NONE;
 
-    if (!isPlatformX11())
+    // Wayland 会话里 KWinUtils::xcbConnection() 为 NULL，必须用 kwin 持有的
+    // XWayland 连接创建原子，否则 chameleon 的 _deepin_no_titlebar 等
+    // 原子全部拿不到。
+    xcb_connection_t *connection = KWinUtils::xcbConnection();
+    if (!connection)
         return XCB_NONE;
 
-    xcb_intern_atom_cookie_t cookie = xcb_intern_atom(QX11Info::connection(), only_if_exists, strlen(name), name);
-    xcb_intern_atom_reply_t *reply = xcb_intern_atom_reply(QX11Info::connection(), cookie, 0);
+    xcb_intern_atom_cookie_t cookie = xcb_intern_atom(connection, only_if_exists, strlen(name), name);
+    xcb_intern_atom_reply_t *reply = xcb_intern_atom_reply(connection, cookie, 0);
 
     if (!reply)
         return XCB_NONE;
@@ -90,11 +113,13 @@ static xcb_atom_t internAtom(const char *name, bool only_if_exists)
 
 static QByteArray windowProperty(xcb_window_t WId, xcb_atom_t propAtom, xcb_atom_t typeAtom)
 {
-    if (!isPlatformX11())
-        return QByteArray();
-
     QByteArray data;
-    xcb_connection_t* xcb_connection = QX11Info::connection();
+    xcb_connection_t *xcb_connection = KWinUtils::xcbConnection();
+
+    // kwin_wayland 下连接来自 kwin 持有的 XWayland 连接，不能按平台名拦截。
+    if (!xcb_connection)
+        return data;
+
     int offset = 0;
     int remaining = 0;
 
@@ -126,7 +151,7 @@ static void setWindowProperty(xcb_window_t WId, xcb_atom_t propAtom, xcb_atom_t 
     if (!isPlatformX11())
         return;
 
-    xcb_connection_t* conn = QX11Info::connection();
+    xcb_connection_t *conn = KWinUtils::xcbConnection();
 
     if (format == 0 && data.isEmpty()) {
         xcb_delete_property(conn, WId, propAtom);
@@ -140,7 +165,7 @@ static xcb_window_t getParentWindow(xcb_window_t WId)
     if (!isPlatformX11())
         return XCB_NONE;
 
-    xcb_connection_t* xcb_connection = QX11Info::connection();
+    xcb_connection_t *xcb_connection = KWinUtils::xcbConnection();
     xcb_query_tree_cookie_t cookie = xcb_query_tree_unchecked(xcb_connection, WId);
     xcb_query_tree_reply_t *reply = xcb_query_tree_reply(xcb_connection, cookie, NULL);
 
@@ -175,9 +200,17 @@ public:
     KWinUtilsPrivate(KWinUtils *utils)
         : q(utils)
     {
-        if (isPlatformX11()) {
+        // 不能按 isPlatformX11() 拦截：Wayland 会话里 kwin_wayland 也是
+        // XWayland 客户端的窗口管理器。这里连接可能还没建立，惰性创建
+        // 放到 updateWMSupported() 里。
+        if (KWinUtils::xcbConnection()) {
             _NET_SUPPORTED = internAtom("_NET_SUPPORTED", false);
         }
+
+        // 监视根窗口 _NET_SUPPORTED：kwin_wayland 下 chameleon 在 X11 连接刚
+        // 建立时就会写入 deepin 原子，但此时该属性可能尚未被其他组件创建，
+        // 随后会被整体覆盖。监听该属性的变化，在它被改写后重新补齐。
+        monitorRootWindowProperty = true;
     }
 
     static bool isShapeNotifyEvent(int type)
@@ -186,14 +219,24 @@ public:
     }
 
     void updateWMSupported() {
-        if (!isPlatformX11())
+        // Wayland 会话里 kwin_wayland 是 XWayland 客户端的窗口管理器，XWayland 根窗口
+        // 就是 X11 客户端查询 _NET_SUPPORTED 的根窗口，所以这里不能按 QX11Info::isPlatformX11()
+        // （它只认平台名为 xcb）拦截；改为检查 X11 连接是否可用。否则 deepin
+        // 原子（_deepin_no_titlebar 等）不会出现在 _NET_SUPPORTED 中，平台插件
+        // hasNoTitlebar() 检测失败，X11 DTK 窗口无法启用无标题栏/剪裁等特性。
+        if (!KWinUtils::xcbConnection())
             return;
 
         if (wmSupportedList.isEmpty() && removedWMSupportedList.isEmpty()) {
             return;
         }
 
-        QByteArray net_wm_atoms = windowProperty(QX11Info::appRootWindow(), _NET_SUPPORTED, XCB_ATOM_ATOM);
+        // 连接建立晚于 KWinUtilsPrivate 构造时（Wayland 会话），_NET_SUPPORTED
+        // 原子可能还没创建，这里补创建。
+        if (!_NET_SUPPORTED)
+            _NET_SUPPORTED = internAtom("_NET_SUPPORTED", false);
+
+        QByteArray net_wm_atoms = windowProperty(KWinUtils::rootWindow(), _NET_SUPPORTED, XCB_ATOM_ATOM);
         QVector<xcb_atom_t> atom_list;
 
         atom_list.resize(net_wm_atoms.size() / sizeof(xcb_atom_t));
@@ -209,7 +252,7 @@ public:
             }
 
             if (removed) {
-                xcb_change_property(QX11Info::connection(), XCB_PROP_MODE_REPLACE, QX11Info::appRootWindow(),
+                xcb_change_property(KWinUtils::xcbConnection(), XCB_PROP_MODE_REPLACE, KWinUtils::rootWindow(),
                                     _NET_SUPPORTED, XCB_ATOM_ATOM, 32, atom_list.size(), atom_list.constData());
             }
 
@@ -225,7 +268,10 @@ public:
         }
 
         if (!new_atoms.isEmpty()) {
-            xcb_change_property(QX11Info::connection(), XCB_PROP_MODE_APPEND, QX11Info::appRootWindow(),
+            // 用 APPEND 只追加缺失的原子：若此时根窗口 _NET_SUPPORTED 还不存在
+            // （XWayland 刚建立连接、其他组件尚未创建），追加会失败但不会破坏
+            // 后续由其他组件写入的完整列表，之后由 _d_onPropertyChanged 再补齐。
+            xcb_change_property(KWinUtils::xcbConnection(), XCB_PROP_MODE_APPEND, KWinUtils::rootWindow(),
                                 _NET_SUPPORTED, XCB_ATOM_ATOM, 32, new_atoms.size(), new_atoms.constData());
         }
     }
@@ -259,7 +305,9 @@ public:
         xcb_generic_event_t *event = reinterpret_cast<xcb_generic_event_t*>(message);
         uint response_type = event->response_type & ~0x80;
 
-        if (!isPlatformX11())
+        // kwin_wayland 下事件来自 kwin 持有的 XWayland 连接，不能按平台名拦截，
+        // 否则 chameleon 收不到根窗口属性变化，无法在 _NET_SUPPORTED 被覆盖后补齐。
+        if (!KWinUtils::xcbConnection())
             return false;
 
         if (response_type == XCB_PROPERTY_NOTIFY) {
@@ -270,7 +318,7 @@ public:
             }
 
             if (Q_LIKELY(monitorRootWindowProperty)) {
-                static xcb_window_t root = static_cast<xcb_window_t>(QX11Info::appRootWindow());
+                static xcb_window_t root = static_cast<xcb_window_t>(KWinUtils::rootWindow());
 
                 if (Q_UNLIKELY(ev->window == root)) {
                     _d_onPropertyChanged(ev->atom);
@@ -320,7 +368,11 @@ public:
     QList<xcb_atom_t> wmSupportedList;
     QList<xcb_atom_t> removedWMSupportedList;
     QSet<xcb_atom_t> monitorProperties;
-    xcb_atom_t _NET_SUPPORTED;
+    // 必须初始化为 XCB_ATOM_NONE：Wayland 会话下构造时 XWayland 连接还没建立，
+    // 若不初始化则保留未定义垃圾值，updateWMSupported() 里的惰性创建判断
+    // （if (!_NET_SUPPORTED)）会因垃圾值非 0 而跳过，随后用垃圾原子调用
+    // xcb_change_property 得到 BadAtom，deepin 原子永远写不进 _NET_SUPPORTED。
+    xcb_atom_t _NET_SUPPORTED = XCB_ATOM_NONE;
     qint64 lastUpdateTime = 0;
     bool initialized = false;
     bool filterInstalled = false;
@@ -523,9 +575,9 @@ int KWinUtils::getWindowDepth(const QObject *client)
     if (!isPlatformX11())
         return 0;
 
-    xcb_get_geometry_cookie_t cookit = xcb_get_geometry(QX11Info::connection(), win_id);
+    xcb_get_geometry_cookie_t cookit = xcb_get_geometry(KWinUtils::xcbConnection(), win_id);
     xcb_generic_error_t *error = nullptr;
-    xcb_get_geometry_reply_t *reply = xcb_get_geometry_reply(QX11Info::connection(), cookit, &error);
+    xcb_get_geometry_reply_t *reply = xcb_get_geometry_reply(KWinUtils::xcbConnection(), cookit, &error);
 
     if (error) {
         return 0;
@@ -627,7 +679,7 @@ bool KWinUtils::isSupportedAtom(quint32 atom) const
         return false;
     }
 
-    const QByteArray &datas = windowProperty(QX11Info::appRootWindow(), _NET_SUPPORTED, XCB_ATOM_ATOM);
+    const QByteArray &datas = windowProperty(KWinUtils::rootWindow(), _NET_SUPPORTED, XCB_ATOM_ATOM);
     const xcb_atom_t *atoms = reinterpret_cast<const xcb_atom_t *>(static_cast<const void *>(datas.constData()));
 
     for (int i = 0; i < datas.size() / (int)sizeof(xcb_atom_t); ++i ) {
@@ -734,6 +786,11 @@ void KWinUtils::setDarkTheme(bool isDark)
 
 void KWinUtils::addSupportedProperty(quint32 atom, bool enforce)
 {
+    // X11 连接未就绪时原子可能还是 XCB_NONE（0），把它加进列表会让后续
+    // xcb_change_property 携带非法原子而整体失败，必须跳过。
+    if (atom == XCB_NONE)
+        return;
+
     if (d->wmSupportedList.contains(atom))
         return;
 
@@ -746,6 +803,9 @@ void KWinUtils::addSupportedProperty(quint32 atom, bool enforce)
 
 void KWinUtils::removeSupportedProperty(quint32 atom, bool enforce)
 {
+    if (atom == XCB_NONE)
+        return;
+
     d->wmSupportedList.removeOne(atom);
     d->removedWMSupportedList.append(atom);
 
