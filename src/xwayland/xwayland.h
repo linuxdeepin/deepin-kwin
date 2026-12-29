@@ -11,9 +11,10 @@
 
 #include <memory>
 
-#include "xwayland_interface.h"
+#include <QPointer>
 
-#include <memory>
+#include "xsettings.h"
+#include "xwayland_interface.h"
 
 class KSelectionOwner;
 class QSocketNotifier;
@@ -21,6 +22,7 @@ class QSocketNotifier;
 namespace KWin
 {
 class Output;
+class Cursor;
 class Application;
 
 namespace Xwl
@@ -74,6 +76,7 @@ private:
     void installSocketNotifier();
     void uninstallSocketNotifier();
     void updatePrimary();
+    void updateXSettings();
     void refreshEavesdropping();
 
     bool createX11Connection(int xcbConnectionFd);
@@ -86,6 +89,12 @@ private:
     Application *m_app;
     std::unique_ptr<KSelectionOwner> m_selectionOwner;
     std::unique_ptr<DataBridge> m_dataBridge;
+    // Provides freedesktop XSETTINGS (Xft/DPI etc.) to X11 clients so that
+    // GTK and other toolkits scale their content when the Xwayland scale changes.
+    std::unique_ptr<X11XSettings> m_xsettings;
+    // The mouse cursor whose theme changes are watched, so that the cursor
+    // related XSETTINGS keys follow the theme size as well as the scale.
+    QPointer<Cursor> m_xsettingsCursor;
 
     XrandrEventFilter *m_xrandrEventsFilter = nullptr;
     XwaylandLauncher *m_launcher;
