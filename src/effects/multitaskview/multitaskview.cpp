@@ -114,7 +114,7 @@ const char screen_recorder[] = "deepin-screen-recorder deepin-screen-recorder";
 const char split_outline[] = "kwin_x11 kwin";
 const char fallback_background_name[] = "file:///usr/share/wallpapers/deepin/desktop.jpg";
 const char previous_default_background_name[] = "file:///usr/share/backgrounds/default_background.jpg";
-const char add_workspace_png[] = ":/effects/multitaskview/buttons/add-light.png";//":/resources/themes/add-light.svg";
+const char add_workspace_svg[] = ":/effects/multitaskview/buttons/add-light.svg";
 const char delete_workspace_png[] = ":/effects/multitaskview/buttons/workspace_delete.svg";
 const char defaultSecondBackgroundUri[] = "francesco-ungaro-1fzbUyzsHV8-unsplash";
 
@@ -290,34 +290,56 @@ static QString convertPath(const QString &path)
     return res;
 }
 
-QPixmap MultiViewBackgroundManager::cutBackgroundPix(const QSize &size, const QString &file)
+static QSize toNativeSize(const QSize &size, qreal scale)
 {
+    return (QSizeF(size) * scale).toSize();
+}
+
+static qreal backgroundScale(EffectScreen *screen)
+{
+    if (!effects->waylandDisplay() || !screen) {
+        return 1.0;
+    }
+    const qreal scale = screen->devicePixelRatio();
+    return scale > 0 ? scale : 1.0;
+}
+
+QPixmap MultiViewBackgroundManager::cutBackgroundPix(const QSize &size, const QString &file, qreal scale)
+{
+    const QSize nativeSize = toNativeSize(size, scale);
+
     QImageReader imageReader;
     imageReader.setFileName(file);
     imageReader.setAutoTransform(true);
     auto imageSize = imageReader.size();
-    auto targetScaleSize = imageSize.scaled(size, Qt::KeepAspectRatioByExpanding);
+    auto targetScaleSize = imageSize.scaled(nativeSize, Qt::KeepAspectRatioByExpanding);
 
     imageReader.setScaledSize(targetScaleSize);
     QPixmap pixmap = QPixmap::fromImageReader(&imageReader);
 
-    if(pixmap.width() > size.width() || pixmap.height() > size.height()) {
-        pixmap = pixmap.copy(QRect(static_cast<int>((pixmap.width() - size.width()) / 2.0),
-                                    static_cast<int>((pixmap.height() - size.height()) / 2.0), size.width(), size.height()));
+    if (pixmap.width() > nativeSize.width() || pixmap.height() > nativeSize.height()) {
+        pixmap = pixmap.copy(QRect(static_cast<int>((pixmap.width() - nativeSize.width()) / 2.0),
+                                   static_cast<int>((pixmap.height() - nativeSize.height()) / 2.0),
+                                   nativeSize.width(), nativeSize.height()));
     }
+    pixmap.setDevicePixelRatio(scale);
 
     return pixmap;
 }
 
-QPixmap MultiViewBackgroundManager::getCachePix(const QSize &size, QPair<QSize, QPixmap> &pair)
+QPixmap MultiViewBackgroundManager::getCachePix(const QSize &size, qreal scale, QPair<QSize, QPixmap> &pair)
 {
-    if (pair.first == size) {
+    const QSize nativeSize = toNativeSize(size, scale);
+    if (pair.first == nativeSize) {
+        pair.second.setDevicePixelRatio(scale);
         return pair.second;
-    } else if (pair.first.width() > size.width() && pair.first.height() > size.height()) {
-        pair.first = size;
-        pair.second = pair.second.scaled(size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-        pair.second = pair.second.copy(QRect(static_cast<int>((pair.second.width() - size.width()) / 2.0),
-                                       static_cast<int>((pair.second.height() - size.height()) / 2.0), size.width(), size.height()));
+    } else if (pair.first.width() > nativeSize.width() && pair.first.height() > nativeSize.height()) {
+        pair.first = nativeSize;
+        pair.second = pair.second.scaled(nativeSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        pair.second = pair.second.copy(QRect(static_cast<int>((pair.second.width() - nativeSize.width()) / 2.0),
+                                             static_cast<int>((pair.second.height() - nativeSize.height()) / 2.0),
+                                             nativeSize.width(), nativeSize.height()));
+        pair.second.setDevicePixelRatio(scale);
         return pair.second;
     }
     return QPixmap();
@@ -334,11 +356,11 @@ void MultiViewBackgroundManager::getWorkspaceBgPath(BgInfo_st &st, QPixmap &desk
     backgroundUri = toRealPath(backgroundUri);
     if (m_wpCachedPixmaps.contains(backgroundUri + strBackgroundPath)) {
         auto& p = m_wpCachedPixmaps[backgroundUri + strBackgroundPath];
-        workspaceBg = getCachePix(st.workspaceSize, p);
+        workspaceBg = getCachePix(st.workspaceSize, st.scale, p);
     }
     if (workspaceBg.isNull()) {
-        QPixmap pixmap = cutBackgroundPix(st.workspaceSize, backgroundUri);
-        m_wpCachedPixmaps[backgroundUri + strBackgroundPath] = qMakePair(st.workspaceSize, pixmap);
+        QPixmap pixmap = cutBackgroundPix(st.workspaceSize, backgroundUri, st.scale);
+        m_wpCachedPixmaps[backgroundUri + strBackgroundPath] = qMakePair(toNativeSize(st.workspaceSize, st.scale), pixmap);
         workspaceBg = pixmap;
     }
 
@@ -351,11 +373,11 @@ void MultiViewBackgroundManager::getWorkspaceBgPath(BgInfo_st &st, QPixmap &desk
 
     if (m_bgCachedPixmaps.contains(backgroundUri + strBackgroundPath)) {
         auto& p = m_bgCachedPixmaps[backgroundUri + strBackgroundPath];
-        desktopBg = getCachePix(st.desktopSize, p);
+        desktopBg = getCachePix(st.desktopSize, st.scale, p);
     }
     if (desktopBg.isNull()) {
-        QPixmap pixmap = cutBackgroundPix(st.desktopSize, backgroundUri);
-        m_bgCachedPixmaps[backgroundUri + strBackgroundPath] = qMakePair(st.desktopSize, pixmap);
+        QPixmap pixmap = cutBackgroundPix(st.desktopSize, backgroundUri, st.scale);
+        m_bgCachedPixmaps[backgroundUri + strBackgroundPath] = qMakePair(toNativeSize(st.desktopSize, st.scale), pixmap);
         desktopBg = pixmap;
     }
 
@@ -378,14 +400,15 @@ void MultiViewBackgroundManager::cacheWorkspaceBg(BgInfo_st &st)
             // identical, so skip the whole step when the cache already matches both
             // the source and the requested sizes (the screen may have been resized).
             if (m_wpCachedPixmaps.contains(cacheKey) && m_bgCachedPixmaps.contains(cacheKey)
-                && m_wpCachedPixmaps.value(cacheKey).first == st.workspaceSize
-                && m_bgCachedPixmaps.value(cacheKey).first == st.desktopSize) {
+                && m_wpCachedPixmaps.value(cacheKey).first == toNativeSize(st.workspaceSize, st.scale)
+                && m_bgCachedPixmaps.value(cacheKey).first == toNativeSize(st.desktopSize, st.scale)) {
                 return;
             }
-            QPixmap pixmap = cutBackgroundPix(st.desktopSize, backgroundUri);
-            m_bgCachedPixmaps[cacheKey] = qMakePair(st.desktopSize, pixmap);
-            pixmap = cutBackgroundPix(st.workspaceSize, backgroundUri);
-            m_wpCachedPixmaps[cacheKey] = qMakePair(st.workspaceSize, pixmap);
+            QPixmap pixmap = cutBackgroundPix(st.desktopSize, backgroundUri, st.scale);
+            m_bgCachedPixmaps[cacheKey] = qMakePair(toNativeSize(st.desktopSize, st.scale), pixmap);
+            pixmap = cutBackgroundPix(st.workspaceSize, backgroundUri, st.scale);
+            m_wpCachedPixmaps[cacheKey] = qMakePair(toNativeSize(st.workspaceSize, st.scale), pixmap);
+
         }
     }
 }
@@ -484,7 +507,7 @@ void MultiViewBackgroundManager::getPreviewBackground(QSize size, QPixmap &works
     m_previewScreen = screen;
     m_previewFile = getRandBackground();
     QString rfile = toRealPath(m_previewFile);
-    workspaceBg = cutBackgroundPix(size, rfile);
+    workspaceBg = cutBackgroundPix(size, rfile, backgroundScale(screen));
 }
 
 void MultiViewBackgroundManager::setNewBackground(BgInfo_st &st, QPixmap &desktopBg, QPixmap &workspaceBg)
@@ -513,16 +536,16 @@ void MultiViewBackgroundManager::setNewBackground(BgInfo_st &st, QPixmap &deskto
 
     file = toRealPath(file);
 
-    workspaceBg = cutBackgroundPix(st.workspaceSize, file);
-    m_wpCachedPixmaps[file + strBackgroundPath] = qMakePair(st.workspaceSize, workspaceBg);
+    workspaceBg = cutBackgroundPix(st.workspaceSize, file, st.scale);
+    m_wpCachedPixmaps[file + strBackgroundPath] = qMakePair(toNativeSize(st.workspaceSize, st.scale), workspaceBg);
 
     QDBusInterface imageBlurInterface(DBUS_IMAGEEFFECT_SERVICE, DBUS_BLUR_OBJ, DBUS_BLUR_INTF, QDBusConnection::systemBus());
     imageBlurInterface.setTimeout(100);
     QDBusReply<QString> blurReply = imageBlurInterface.call("Get", file);
     if (!blurReply.value().isEmpty())
         file = toRealPath(QString(blurReply.value()));
-    desktopBg = cutBackgroundPix(st.desktopSize, file);
-    m_bgCachedPixmaps[file + strBackgroundPath] = qMakePair(st.desktopSize, desktopBg);
+    desktopBg = cutBackgroundPix(st.desktopSize, file, st.scale);
+    m_bgCachedPixmaps[file + strBackgroundPath] = qMakePair(toNativeSize(st.desktopSize, st.scale), desktopBg);
 }
 
 void MultiViewBackgroundManager::setMonitorInfo(QList<QMap<QString,QVariant>> monitorInfoList)
@@ -1170,8 +1193,8 @@ void MultitaskViewEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &da
         auto *lastWinManager = getWinManagerObject(m_lastDesktopIndex - 1);
         auto *curWinManager = getWinManagerObject(m_curDesktopIndex - 1);
         if (lastWinManager && curWinManager) {
-            lastWinManager->getMotion(m_lastDesktopIndex, w->screen(), mgr0);
-            curWinManager->getMotion(m_curDesktopIndex, w->screen(), mgr1);
+            lastWinManager->getMotion(m_lastDesktopIndex, layoutScreen(w->screen()), mgr0);
+            curWinManager->getMotion(m_curDesktopIndex, layoutScreen(w->screen()), mgr1);
         }
     }
 
@@ -1188,6 +1211,8 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
         effects->paintWindow(w, mask, region, data);
         return;
     }
+
+    EffectScreen *windowScreen = layoutScreen(w->screen());
 
     if (m_effectFlyingBack.animating()) {
         if (w->isWaterMark() || w->windowClass() == notification_tips) {
@@ -1240,12 +1265,12 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
             WindowMotionManager *mgr0 = nullptr, *mgr1 = nullptr;
             auto *lastWinManager = getWinManagerObject(m_lastDesktopIndex - 1);
             auto *curWinManager = getWinManagerObject(m_curDesktopIndex - 1);
-            QRect backgroundRect = effects->clientArea(FullScreenArea, w->screen(), 1).toRect();
+            QRect backgroundRect = effects->clientArea(FullScreenArea, windowScreen, 1).toRect();
             int bgRectWidth = backgroundRect.width();
             if (lastWinManager) {
-                lastWinManager->getMotion(m_lastDesktopIndex, w->screen(), mgr0);
+                lastWinManager->getMotion(m_lastDesktopIndex, windowScreen, mgr0);
                 if (mgr0 && mgr0->isManaging(w)) {
-                    auto area = effects->clientArea(ScreenArea, w->screen(), 0).toRect();
+                    auto area = effects->clientArea(ScreenArea, windowScreen, 0).toRect();
                     WindowPaintData d = data;
                     auto geo = mgr0->targetGeometry(w);
                     d.setScale(QVector2D((float)geo.width() / w->width(), (float)geo.height() / w->height()));
@@ -1274,9 +1299,9 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
                 }
             }
             if (curWinManager) {
-                curWinManager->getMotion(m_curDesktopIndex, w->screen(), mgr1);
-                if (mgr1->isManaging(w) && !(m_windowEffectState && m_flyingWinList.contains(w))) {
-                    auto area = effects->clientArea(ScreenArea, w->screen(), 0).toRect();
+                curWinManager->getMotion(m_curDesktopIndex, windowScreen, mgr1);
+                if (mgr1 && mgr1->isManaging(w) && !(m_windowEffectState && m_flyingWinList.contains(w))) {
+                    auto area = effects->clientArea(ScreenArea, windowScreen, 0).toRect();
                     WindowPaintData d = data;
                     auto geo = mgr1->targetGeometry(w);
                     d.setScale(QVector2D((float)geo.width() / w->width(), (float)geo.height() / w->height()));
@@ -1309,9 +1334,9 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
             WindowMotionManager *wmm = nullptr;
             QMutexLocker locker(&m_mutex);
             MultiViewWinManager *wmobj = getWinManagerObject(desktop - 1);
-            if (wmobj && wmobj->getMotion(desktop, w->screen(), wmm)) {
+            if (wmobj && wmobj->getMotion(desktop, windowScreen, wmm)) {
                 if (wmm->isManaging(w)) {
-                    auto area = effects->clientArea(ScreenArea, w->screen(), 0).toRect();
+                    auto area = effects->clientArea(ScreenArea, windowScreen, 0).toRect();
                     WindowPaintData d = data;
                     auto geo = wmm->transformedGeometry(w);
 
@@ -1378,17 +1403,14 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
 
         WindowMotionManager *wmm;
         MultiViewWinManager *wkmobj = getWorkspaceWinManagerObject(paintingDesktop - 1);
-        if (wkmobj && wkmobj->getMotion(paintingDesktop, w->screen(), wmm)) {
+        if (wkmobj && wkmobj->getMotion(paintingDesktop, windowScreen, wmm)) {
             if (wmm->isManaging(w) && !w->isMinimized()) {
                 if (workspace()->showingDesktop() && w->desktops().contains(m_curDesktopIndex))
                     return;
 
                 WindowPaintData paintData = data;
                 QRegion paintRegion = region;
-                auto it = m_workspaceBackgrounds.constFind(w->screen());
-                if (it == m_workspaceBackgrounds.constEnd() && !isExtensionMode()) {
-                    it = m_workspaceBackgrounds.constFind(preferredScreen());
-                }
+                const auto it = m_workspaceBackgrounds.constFind(windowScreen);
                 if (it != m_workspaceBackgrounds.constEnd() && paintingDesktop > 0) {
                     if (MultiViewWorkspace *workspace = it.value().value(paintingDesktop - 1)) {
                         auto geo = wmm->transformedGeometry(w).toRect();
@@ -1417,11 +1439,11 @@ void MultitaskViewEffect::renderWindowMove(KWin::ScreenPaintData &data)
     WindowPaintData d(data.projectionMatrix());
 
     MultiViewWinManager *wmobj = getWinManagerObject(effects->currentDesktop() - 1);
-    QRect rect1 = wmobj ? wmobj->getWindowGeometry(m_windowMove, m_windowMove->screen()) : QRect();
+    QRect rect1 = wmobj ? wmobj->getWindowGeometry(m_windowMove, layoutScreen(m_windowMove->screen())) : QRect();
     float K1 = (qreal)rect1.width() / (qreal)m_windowMove->width();
     d += QPoint(-m_windowMove->x(), -m_windowMove->y());
     if (pointerPos().y() < m_windowMoveStartPos.y()) {
-        int Y0 = m_scale[m_windowMove->screen()].workspaceMgrRect.bottom();
+        int Y0 = m_scale[layoutScreen(m_windowMove->screen())].workspaceMgrRect.bottom();
         float k = (pointerPos().y() - m_windowMoveStartPos.y()) / float(Y0 - m_windowMoveStartPos.y());
         float K0 = (qreal)geo.width() / (qreal)m_windowMove->width();
         k = K1 - k * (K1 - K0);
@@ -1493,7 +1515,7 @@ void MultitaskViewEffect::renderWorkspaceMove(KWin::ScreenPaintData &data)
         }
 
         for (EffectWindow *w : list) {
-            if (w->screen() == m_screen && wmm->isManaging(w) && !w->isMinimized()) {
+            if (layoutScreen(w->screen()) == m_screen && wmm->isManaging(w) && !w->isMinimized()) {
                 if (workspace()->showingDesktop() && w->desktops().contains(m_curDesktopIndex))
                     return;
 
@@ -2029,7 +2051,7 @@ void MultitaskViewEffect::windowInputMouseEvent(QEvent* e)
     int desktop = -1;
     EffectScreen *screen = nullptr;
     if (!m_wasWorkspaceMove) {
-        for (auto effectScreen : effects->screens()) {
+        for (auto effectScreen : layoutScreens()) {
             if (m_scale[effectScreen].workspaceMgrRect.contains(mouseEvent->pos())) {
                 isHoverWorkspace = true;
                 screen = effectScreen;
@@ -2094,9 +2116,9 @@ void MultitaskViewEffect::windowInputMouseEvent(QEvent* e)
             if (!m_wasWindowMove) {
                 m_windowMoveStartPos = mouseEvent->pos();
                 MultiViewWinManager *wmobj = getWinManagerObject(effects->currentDesktop() - 1);
-                m_windowMoveGeometry = wmobj ? wmobj->getWindowGeometry(m_windowMove, m_windowMove->screen()) : QRect();
+                m_windowMoveGeometry = wmobj ? wmobj->getWindowGeometry(m_windowMove, layoutScreen(m_windowMove->screen())) : QRect();
 
-                int width = m_scale[m_windowMove->screen()].workspaceWidth / 2;
+                int width = m_scale[layoutScreen(m_windowMove->screen())].workspaceWidth / 2;
                 float scale = (float)width / m_windowMove->width();
                 int height = m_windowMove->height() * scale;
                 m_windowMoveGeometry.setSize(QSize(width, height));
@@ -2693,12 +2715,12 @@ void MultitaskViewEffect::setWinLayout(int desktop, const EffectWindowList &wind
 
     MultiViewWinManager *wmobj = getWinManagerObject(desktop - 1);
 
-    for (auto effectScreen : effects->screens()) {           //number of screens
+    for (auto effectScreen : layoutScreens()) {
         WindowMotionManager wmm;
         WindowMotionManager workspacewmm;
         EffectWindowList winList;
         for (const auto& w: windows) {
-            if (w->isOnDesktop(desktop) && isRelevantWithPresentWindows(w) && w->screen() == effectScreen && checkConfig(w)) {
+            if (w->isOnDesktop(desktop) && isRelevantWithPresentWindows(w) && layoutScreen(w->screen()) == effectScreen && checkConfig(w)) {
                 wmm.manage(w);
                 workspacewmm.manage(w);
                 winList.push_back(w);
@@ -2741,7 +2763,7 @@ void MultitaskViewEffect::updateWorkspaceWinLayout(int numDesktops)
     }
 
     for (int i = 0; i < num; i++) {
-        for (auto effectScreen : effects->screens()) {
+        for (auto effectScreen : layoutScreens()) {
             WindowMotionManager *wmm;
             if (!m_workspaceWinMgr[i]->getMotion(i + 1, effectScreen, wmm)) {
                 continue;
@@ -2761,7 +2783,7 @@ void MultitaskViewEffect::updateWorkspaceWinLayout(int numDesktops, int desktop)
     }
 
     for (int i = 0; i < num; i++) {
-        for (auto effectScreen : effects->screens()) {
+        for (auto effectScreen : layoutScreens()) {
             WindowMotionManager *wmm;
             if (!m_workspaceWinMgr[i]->getMotion(i + 1, effectScreen, wmm)) {
                 continue;
@@ -3192,6 +3214,7 @@ void MultitaskViewEffect::initWorkspaceBackground()
             st.screenName = it.value().name;
             st.desktopSize = it.value().screenrect.size();
             st.workspaceSize = rect.size();
+            st.scale = backgroundScale(it.value().screen);
             QPixmap bgPix, wpPix;
             MultiViewBackgroundManager::instance()->getWorkspaceBgPath(st, bgPix, wpPix);
             b->setArea(it.value().rect, it.value().screenrect);
@@ -3227,11 +3250,12 @@ void MultitaskViewEffect::initWorkspaceBackground()
                              it.value().rect.width() * ADDBTN_SIZE_SCALE);
             if (!addButton) {
                 addButton = new MultiViewAddButton();
-                addButton->setImage(QLatin1String(add_workspace_png), buttonRect);
+                addButton->setImage(QLatin1String(add_workspace_svg), buttonRect);
                 m_addWorkspaceButton[it.value().screen] = addButton;
             } else {
                 addButton->setRect(buttonRect);
             }
+
             addButton->setArea(it.value().rect, it.value().screenrect);
             addButton->setMaxHeight(m_maxHeight);
         }
@@ -3315,6 +3339,7 @@ void MultitaskViewEffect::cacheWorkspaceBackground()
             st.screenName = it.value().name;
             st.desktopSize = it.value().screenrect.size();
             st.workspaceSize = rect.size();
+            st.scale = backgroundScale(it.value().screen);
             CustomThread *thread = new CustomThread(st);
             connect(thread, &QThread::finished, thread, &QObject::deleteLater);
             thread->start();
@@ -3418,6 +3443,26 @@ EffectScreen *MultitaskViewEffect::preferredScreen() const
     return effects->screens().isEmpty() ? nullptr : effects->screens().first();
 }
 
+EffectScreen *MultitaskViewEffect::layoutScreen(EffectScreen *screen) const
+{
+    // In mirror mode getScreenInfo() builds the per-screen tables (workspace
+    // backgrounds, m_scale, add buttons) only for preferredScreen(), while a
+    // window may still report a mirrored output. Map it onto the table key.
+    if (!screen || isExtensionMode()) {
+        return screen;
+    }
+    return preferredScreen();
+}
+
+QList<EffectScreen *> MultitaskViewEffect::layoutScreens() const
+{
+    if (isExtensionMode()) {
+        return effects->screens();
+    }
+    EffectScreen *screen = preferredScreen();
+    return screen ? QList<EffectScreen *>{screen} : QList<EffectScreen *>();
+}
+
 bool MultitaskViewEffect::isExtensionMode() const
 {
     if (effects->screens().size() >= 2) {
@@ -3472,6 +3517,7 @@ void MultitaskViewEffect::addNewDesktop()
         bgst.screenName = screenName;
         bgst.desktopSize = st.screenrect.size();
         bgst.workspaceSize = rect.size();
+        bgst.scale = backgroundScale(st.screen);
         QPixmap bgPix, wpPix;
         MultiViewBackgroundManager::instance()->setNewBackground(bgst, bgPix, wpPix);
         MultiViewWorkspace *b = new MultiViewWorkspace();
@@ -3575,26 +3621,27 @@ void MultitaskViewEffect::removeDesktop(int desktop)
         if (!isRelevantWithPresentWindows(ew)) {
             continue;
         }
+        EffectScreen *screen = layoutScreen(ew->screen());
         if (ew->isOnAllDesktops()) {
-            if (winManager.contains(ew->screen())) {
-                winManager[ew->screen()].push_back(ew);
+            if (winManager.contains(screen)) {
+                winManager[screen].push_back(ew);
             } else {
                 EffectWindowList list; list.push_back(ew);
-                winManager[ew->screen()] = list;
+                winManager[screen] = list;
             }
             isRelayout = true;
-            screens.insert(ew->screen());
+            screens.insert(screen);
             continue;
         }
 
         auto dl = ew->desktops();
         int ntmp = desktop == 1 ? 2 : desktop - 1;
         if (static_cast<int>(dl[0]) == ntmp) {
-            if (winManager.contains(ew->screen())) {
-                winManager[ew->screen()].push_back(ew);
+            if (winManager.contains(screen)) {
+                winManager[screen].push_back(ew);
             } else {
                 EffectWindowList list; list.push_back(ew);
-                winManager[ew->screen()] = list;
+                winManager[screen] = list;
             }
         }
         if (dl.size() == 0 || dl[0] < static_cast<uint>(desktop)) {
@@ -3607,14 +3654,14 @@ void MultitaskViewEffect::removeDesktop(int desktop)
             MultiViewWinManager *wkmobj = getWorkspaceWinManagerObject(newd - 1);
             if (wmobj && wkmobj) {
                 isRelayout = true;
-                wmobj->manageWin(ew->screen(), ew);
-                wkmobj->manageWin(ew->screen(), ew);
-                screens.insert(ew->screen());
-                if (winManager.contains(ew->screen())) {
-                    winManager[ew->screen()].push_back(ew);
+                wmobj->manageWin(screen, ew);
+                wkmobj->manageWin(screen, ew);
+                screens.insert(screen);
+                if (winManager.contains(screen)) {
+                    winManager[screen].push_back(ew);
                 } else {
                     EffectWindowList list; list.push_back(ew);
-                    winManager[ew->screen()] = list;
+                    winManager[screen] = list;
                 }
             }
         }
@@ -3936,6 +3983,7 @@ void MultitaskViewEffect::removeWinAndRelayout(EffectWindow *w)
         MultiViewWinManager *manager = m_motionManagers[i];
         const auto affectedScreens = manager->removeDeletedWindow(w);
         for (EffectScreen *screen : affectedScreens) {
+            screen = layoutScreen(screen);
             WindowMotionManager *motion;
             if (screens.contains(screen) && manager->getMotion(i + 1, screen, motion)) {
                 calculateWindowTransformations(motion->orderManagedWindows(), *motion, i + 1, screen, true);
@@ -3970,7 +4018,8 @@ void MultitaskViewEffect::moveWindowChangeDesktop(EffectWindow *w, int todesktop
 
     int fromdesktop = w->desktops().first();
     QMutexLocker locker(&m_mutex);
-    EffectScreen *screen = w->screen();
+    EffectScreen *screen = layoutScreen(w->screen());
+    EffectScreen *layoutToScreen = layoutScreen(toscreen);
     effects->windowToScreen(w, toscreen);
     QVector<uint> desks{(uint)todesktop};
     effects->windowToDesktops(w, desks);
@@ -3995,18 +4044,18 @@ void MultitaskViewEffect::moveWindowChangeDesktop(EffectWindow *w, int todesktop
     if (wkmobj && wkmobj1) {
         for (EffectWindow * mainWin : mainWinList) {
             wkmobj->removeWin(screen, mainWin);
-            wkmobj1->manageWin(toscreen, mainWin);
+            wkmobj1->manageWin(layoutToScreen, mainWin);
         }
 
         for (EffectWindow *childWin : childWinList) {
             wkmobj->removeWin(screen, childWin);
-            wkmobj1->manageWin(toscreen, childWin);
+            wkmobj1->manageWin(layoutToScreen, childWin);
         }
 
         wkmobj->removeWin(screen, w);
-        wkmobj1->manageWin(toscreen, w);
+        wkmobj1->manageWin(layoutToScreen, w);
         workspaceWinRelayout(fromdesktop, screen);
-        workspaceWinRelayout(todesktop, toscreen);
+        workspaceWinRelayout(todesktop, layoutToScreen);
     }
 
     MultiViewWinManager *wmobj = getWinManagerObject(fromdesktop - 1);
@@ -4029,16 +4078,16 @@ void MultitaskViewEffect::moveWindowChangeDesktop(EffectWindow *w, int todesktop
     wmobj = getWinManagerObject(todesktop - 1);
     if (wmobj) {
         for (EffectWindow * mainWin : mainWinList) {
-            wmobj->manageWin(toscreen, mainWin);
+            wmobj->manageWin(layoutToScreen, mainWin);
         }
         for (EffectWindow *childWin : childWinList) {
-            wmobj->manageWin(toscreen, childWin);
+            wmobj->manageWin(layoutToScreen, childWin);
         }
 
-        wmobj->manageWin(toscreen, w);
+        wmobj->manageWin(layoutToScreen, w);
         WindowMotionManager *wmmto;
-        if (wmobj->getMotion(todesktop, toscreen, wmmto)) {
-            calculateWindowTransformations(wmmto->orderManagedWindows(), *wmmto, todesktop, toscreen, true);
+        if (wmobj->getMotion(todesktop, layoutToScreen, wmmto)) {
+            calculateWindowTransformations(wmmto->orderManagedWindows(), *wmmto, todesktop, layoutToScreen, true);
         }
     }
     m_curDesktopIndex = effects->currentDesktop();
@@ -4297,6 +4346,7 @@ EffectWindow *MultitaskViewEffect::getPreSameTypeWindow(EffectWindow *w)
 
 MultiViewWorkspace *MultitaskViewEffect::getWorkspaceObject(EffectScreen *screen, int secindex)
 {
+    screen = layoutScreen(screen);
     MultiViewWorkspace *target = nullptr;
     if (m_workspaceBackgrounds.contains(screen) && secindex >= 0) {
         if (m_workspaceBackgrounds[screen].size() > secindex) {

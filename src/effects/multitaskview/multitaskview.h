@@ -74,6 +74,7 @@ typedef struct backgroundInfo {
     QString screenName;
     QSize   workspaceSize;
     QSize   desktopSize;
+    qreal scale = 1.0;
 } BgInfo_st;
 
 class CustomThread : public QThread
@@ -112,8 +113,8 @@ public:
     void updateBackgroundList(const QString &file);
     void setNewBackground(BgInfo_st &st, QPixmap &desktopBg, QPixmap &workspaceBg);
     void getPreviewBackground(QSize size, QPixmap &workspaceBg, EffectScreen *screen);
-    QPixmap cutBackgroundPix(const QSize &size, const QString &file);
-    QPixmap getCachePix(const QSize &size, QPair<QSize, QPixmap> &pair);
+    QPixmap cutBackgroundPix(const QSize &size, const QString &file, qreal scale = 1.0);
+    QPixmap getCachePix(const QSize &size, qreal scale, QPair<QSize, QPixmap> &pair);
     void clearCurrentBackgroundList();
     // Drop the cached background pixmaps; kept for reuse between activations,
     // only released when the effect is unloaded.
@@ -525,6 +526,8 @@ private:
     // Workspace::outputAt() tie-breaking so windows and the background table
     // land on the same screen.
     EffectScreen *preferredScreen() const;
+    EffectScreen *layoutScreen(EffectScreen *screen) const;
+    QList<EffectScreen *> layoutScreens() const;
     QVector<int>desktopList(const EffectWindow *w) const;
 
     void renderWorkspaceMove(KWin::ScreenPaintData &data);
