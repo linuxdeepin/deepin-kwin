@@ -22,6 +22,7 @@
 #include <kwinglutils.h>
 
 #include <QPainter>
+#include <QtMath>
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 #include <QX11Info>
 #else
@@ -351,27 +352,45 @@ void ScreenShotEffect::takeScreenShot(ScreenShotWindowSizedData *screenshot)
     bool validTarget = true;
     std::unique_ptr<GLTexture> offscreenTexture;
     std::unique_ptr<GLFramebuffer> target;
+    QSize textureSize;
+    QSize shotSize;
+    QSize requestedSize;
+    qreal renderScale = 1.0;
     if (effects->isOpenGLCompositing()) {
-        float fscale = 1.f;
-        if (geometry.width() >= geometry.height()) {
-            fscale = (float)screenshot->size.width() / (float)geometry.width();
+        // The requested size is the box the caller reserved for the preview, not
+        // the shape of the window: fit the window into it while keeping its
+        // aspect ratio. Stretching the window to the box would visibly distort
+        // its content (text gets wider, round icons become ellipses).
+        qreal fitScale;
+        if (kwinApp()->operationMode() == Application::OperationModeX11) {
+            fitScale = geometry.width() >= geometry.height()
+                ? qreal(screenshot->size.width()) / geometry.width()
+                : qreal(screenshot->size.height()) / geometry.height();
         } else {
-            fscale = (float)screenshot->size.height() / (float)geometry.height();
+            fitScale = std::min(qreal(screenshot->size.width()) / geometry.width(),
+                                qreal(screenshot->size.height()) / geometry.height());
         }
+        shotSize = QSize(qRound(geometry.width() * fitScale), qRound(geometry.height() * fitScale));
+        requestedSize = QSize(qCeil(shotSize.width() * devicePixelRatio),
+                              qCeil(shotSize.height() * devicePixelRatio));
 
-        int w = geometry.width() * fscale;
-        int h = geometry.height() * fscale;
+        // Render at the scene's native resolution and scale to the requested
+        // size afterwards, the same way blitScreenshot() handles area and
+        // screen captures. The item transform is built with the renderer's
+        // render target scale, so drawing into a texture of any other size
+        // would either clip the window or leave it at a fraction of the
+        // texture.
+        renderScale = effects->renderTargetScale();
+        textureSize = QSize(qCeil(geometry.width() * renderScale), qCeil(geometry.height() * renderScale));
 
-        offscreenTexture.reset(new GLTexture(GL_RGBA8, QSize(w, h)));
+        offscreenTexture.reset(new GLTexture(GL_RGBA8, textureSize));
         offscreenTexture->setFilter(GL_LINEAR);
         offscreenTexture->setWrapMode(GL_CLAMP_TO_EDGE);
         target.reset(new GLFramebuffer(offscreenTexture.get()));
         validTarget = target->valid();
     }
     if (validTarget) {
-        d.setXTranslation(-geometry.x());
-        d.setYTranslation(-geometry.y());
-        d.setRenderTargetScale(devicePixelRatio);
+        d.setRenderTargetScale(renderScale);
 
         // render window into offscreen texture
         int mask = PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT;
@@ -383,18 +402,42 @@ void ScreenShotEffect::takeScreenShot(ScreenShotWindowSizedData *screenshot)
             glClearColor(0.0, 0.0, 0.0, 1.0);
 
             QMatrix4x4 projection;
-            projection.ortho(QRect(0, 0, geometry.width() * devicePixelRatio, geometry.height() * devicePixelRatio));
+            // glReadnPixels reads with the GL origin at the bottom-left and
+            // convertFromGLImage flips the rows afterwards, so pass the
+            // window's scene bounds with bottom/top swapped to end up upright.
+            projection.ortho(geometry.x() * renderScale, (geometry.x() + geometry.width()) * renderScale,
+                             (geometry.y() + geometry.height()) * renderScale, geometry.y() * renderScale, -1, 1);
             d.setProjectionMatrix(projection);
 
             effects->drawWindow(window, mask, infiniteRegion(), d);
 
-            // copy content from framebuffer into image
-            img = QImage(offscreenTexture->size(), QImage::Format_ARGB32);
-            img.setDevicePixelRatio(devicePixelRatio);
-            glReadnPixels(0, 0, img.width(), img.height(), GL_RGBA, GL_UNSIGNED_BYTE, img.sizeInBytes(),
-                          static_cast<GLvoid *>(img.bits()));
+            // The window has been rendered at the scene's native resolution.
+            // Scale it down to the size the caller asked for on the GPU, the
+            // same way blitScreenshot() does it for area and screen captures:
+            // the delivered buffer is the window size times the requested
+            // device pixel ratio, so a logical request yields a logical sized
+            // image while still sampling every rendered pixel.
+            if (requestedSize != textureSize) {
+                GLTexture scaledTexture(GL_RGBA8, requestedSize.width(), requestedSize.height());
+                GLFramebuffer scaledTarget(&scaledTexture);
+                // The source rect is relative to the framebuffer that is
+                // currently bound, which is still the window's target here.
+                scaledTarget.blitFromFramebuffer(QRect(QPoint(0, 0), textureSize),
+                                                 QRect(QPoint(0, 0), requestedSize));
+                img = QImage(requestedSize, QImage::Format_ARGB32);
+                GLFramebuffer::pushFramebuffer(&scaledTarget);
+                glReadPixels(0, 0, requestedSize.width(), requestedSize.height(), GL_RGBA,
+                             GL_UNSIGNED_BYTE, static_cast<GLvoid *>(img.bits()));
+                GLFramebuffer::popFramebuffer();
+                convertFromGLImage(img, requestedSize.width(), requestedSize.height());
+            } else {
+                img = QImage(textureSize, QImage::Format_ARGB32);
+                glReadnPixels(0, 0, img.width(), img.height(), GL_RGBA, GL_UNSIGNED_BYTE, img.sizeInBytes(),
+                              static_cast<GLvoid *>(img.bits()));
+                convertFromGLImage(img, img.width(), img.height());
+            }
             GLFramebuffer::popFramebuffer();
-            convertFromGLImage(img, img.width(), img.height());
+            img.setDevicePixelRatio(devicePixelRatio);
         }
 
         if (screenshot->flags & ScreenShotIncludeCursor) {
@@ -491,7 +534,8 @@ QImage ScreenShotEffect::blitScreenshot(const QRect &geometry, qreal devicePixel
     QImage image;
 
     if (effects->isOpenGLCompositing()) {
-        const QSize nativeSize = geometry.size() * devicePixelRatio;
+        const QSize targetSize = geometry.size() * devicePixelRatio;
+        const QRect nativeRect = effects->mapToRenderTarget(QRectF(geometry)).toRect();
 
         std::shared_ptr<GLTexture> captureTexture;
         std::unique_ptr<GLFramebuffer> captureFramebuffer;
@@ -507,35 +551,38 @@ QImage ScreenShotEffect::blitScreenshot(const QRect &geometry, qreal devicePixel
             GLFramebuffer::pushFramebuffer(captureFramebuffer.get());
         }
 
-        if (GLFramebuffer::blitSupported() && !GLPlatform::instance()->isGLES()) {
-            image = QImage(nativeSize.width(), nativeSize.height(), QImage::Format_ARGB32);
-            GLTexture texture(GL_RGBA8, nativeSize.width(), nativeSize.height());
+        if (GLFramebuffer::blitSupported()) {
+            GLTexture texture(GL_RGBA8, targetSize.width(), targetSize.height());
             GLFramebuffer target(&texture);
-            target.blitFromFramebuffer(effects->mapToRenderTarget(QRectF(geometry)).toRect());
-            // copy content from framebuffer into image
+            target.blitFromFramebuffer(nativeRect);
+            image = QImage(targetSize, QImage::Format_ARGB32);
+            // glReadPixels also works on OpenGL ES. glGetTexImage is not part of GLES.
+            GLFramebuffer::pushFramebuffer(&target);
             texture.bind();
-            glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                          static_cast<GLvoid *>(image.bits()));
+            glReadPixels(0, 0, targetSize.width(), targetSize.height(), GL_RGBA, GL_UNSIGNED_BYTE,
+                         static_cast<GLvoid *>(image.bits()));
             texture.unbind();
+            GLFramebuffer::popFramebuffer();
+            convertFromGLImage(image, targetSize.width(), targetSize.height());
         } else {
-            const QRect mappedRect = effects->mapToRenderTarget(QRectF(geometry)).toRect();
             const QSize fboSize = GLFramebuffer::currentFramebuffer()
                                 ? GLFramebuffer::currentFramebuffer()->size()
-                                : nativeSize;
+                                : nativeRect.size();
 
-            image = QImage(nativeSize.width(), nativeSize.height(), QImage::Format_ARGB32);
+            QImage nativeImage(nativeRect.size(), QImage::Format_ARGB32);
 
-            // glReadPixels reads from current framebuffer (GL coords: Y=0 at bottom)
-            // Convert screen Y (0 at top) to GL Y (0 at bottom): glY = fboHeight - screenY - height
-            GLint glY = fboSize.height() - mappedRect.y() - mappedRect.height();
+            const int glY = fboSize.height() - nativeRect.y() - nativeRect.height();
 
-            glReadPixels(mappedRect.x(), glY, nativeSize.width(), nativeSize.height(), GL_RGBA,
-                         GL_UNSIGNED_BYTE, static_cast<GLvoid *>(image.bits()));
+            glReadPixels(nativeRect.x(), glY, nativeRect.width(), nativeRect.height(), GL_RGBA,
+                         GL_UNSIGNED_BYTE, static_cast<GLvoid *>(nativeImage.bits()));
+            convertFromGLImage(nativeImage, nativeRect.width(), nativeRect.height());
+            image = nativeImage.size() == targetSize
+                ? nativeImage
+                : nativeImage.scaled(targetSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         }
         if (captureFramebuffer) {
             GLFramebuffer::popFramebuffer();
         }
-        convertFromGLImage(image, nativeSize.width(), nativeSize.height());
     }
 
     if (!Compositor::self()->isX11CaptureCurrent()) {
