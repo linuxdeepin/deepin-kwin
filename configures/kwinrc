@@ -19,7 +19,7 @@ kwin4_effect_fadingpopupsEnabled=true
 kwin4_effect_frozenappEnabled=false
 
 #切换工作区
-slideEnabled=false
+slideEnabled=true
 
 [VirtualDesktops]
 Name_1=工作区 1
