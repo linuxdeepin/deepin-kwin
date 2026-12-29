@@ -1869,7 +1869,10 @@ bool EffectsHandlerImpl::prohibitScreenshot(qulonglong winid) const
         return false;
 
     if (winid) {
-        return dde_restrict->protectedWindowIdLists().contains(static_cast<int32_t>(winid));
+        const auto protectedWindowIds = dde_restrict->protectedWindowIdLists();
+        return std::any_of(protectedWindowIds.cbegin(), protectedWindowIds.cend(), [winid](int32_t id) {
+            return static_cast<quint32>(winid) == static_cast<quint32>(id);
+        });
     }
 
     if (workspace()->hasAnyProhibitWindow() || dde_restrict->protectedWindowIdLists().contains(-1)) {
