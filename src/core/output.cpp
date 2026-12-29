@@ -539,10 +539,20 @@ bool Output::moveCursor(const QPoint &position)
     return false;
 }
 
-Output::shm_rp_buffer *Output::creatForDumpBuffer(QSize size, void *data)
+bool Output::usesHardwareCursor() const
+{
+    return false;
+}
+
+Output::shm_rp_buffer *Output::creatForDumpBuffer(QSize size, void *data, uint32_t stride)
 {
     shm_rp_buffer *buffer = new shm_rp_buffer();
-    buffer->maxSize = size.width() * size.height() * 4;
+    buffer->mapOffset = 0;
+    if (stride == 0) {
+        stride = size.width() * 4;
+    }
+    buffer->maxSize = stride * size.height();
+    buffer->outputSize = size;
 
     buffer->fd = memfd_create("kwin-remote-prohibit-memfd", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (buffer->fd == -1) {

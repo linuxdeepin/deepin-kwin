@@ -32,17 +32,20 @@ public:
     std::optional<OutputLayerBeginFrameInfo> beginFrame() override;
     void aboutToStartPainting(const QRegion &damagedRegion) override;
     bool endFrame(const QRegion &renderedRegion, const QRegion &damagedRegion) override;
+    bool needsFullRepaint() const override;
     bool scanout(SurfaceItem *surfaceItem) override;
     bool checkTestBuffer() override;
     std::shared_ptr<DrmFramebuffer> currentBuffer() const override;
     bool hasDirectScanoutBuffer() const override;
     QRegion currentDamage() const override;
+    void resetFrameDamage() override;
     std::shared_ptr<GLTexture> texture() const override;
     void releaseBuffers() override;
 
 private:
     std::shared_ptr<DrmFramebuffer> m_scanoutBuffer;
     QRegion m_currentDamage;
+    quint64 m_paintedGeneration = 0;
 
     EglGbmLayerSurface m_surface;
     DmabufFeedback m_dmabufFeedback;

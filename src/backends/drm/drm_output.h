@@ -51,6 +51,8 @@ public:
 
     bool setCursor(CursorSource *source) override;
     bool moveCursor(const QPoint &position) override;
+    bool usesHardwareCursor() const override;
+    bool lastFrameCursorOnly() const;
 
     DrmLease *lease() const;
     bool addLeaseObjects(QVector<uint32_t> &objectList);
@@ -72,6 +74,7 @@ private:
 
     bool m_setCursorSuccessful = false;
     bool m_moveCursorSuccessful = false;
+    bool m_lastFrameCursorOnly = false;
     QTimer m_turnOffTimer;
     DrmLease *m_lease = nullptr;
 

@@ -27,13 +27,48 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "wayland_server.h"
 #include "workspace.h"
 
-// system
 #include "core/output.h"
+#include "core/outputbackend.h"
+#include "main.h"
 #include "wayland/output_interface.h"
+
+// system
 #include <gbm.h>
+
+#include <libdrm/drm_fourcc.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <cstring>
+
+#include <cerrno>
 
 namespace KWin
 {
+
+static constexpr size_t MAX_DUMP_BUFFER_POOL_SIZE = 4;
+
+RemoteAccessManager::DumpBufferPool::~DumpBufferPool()
+{
+    for (auto *shmbuf : available) {
+        destroyDumpBuffer(shmbuf);
+    }
+}
+
+void RemoteAccessManager::destroyDumpBuffer(Output::shm_rp_buffer *shmbuf)
+{
+    if (!shmbuf) {
+        return;
+    }
+    if (shmbuf->data && shmbuf->data != MAP_FAILED) {
+        munmap(shmbuf->data, shmbuf->maxSize);
+    }
+    if (shmbuf->fd != -1) {
+        close(shmbuf->fd);
+    }
+    delete shmbuf;
+}
 
 RemoteAccessManager::RemoteAccessManager(QObject *parent)
     : QObject(parent)
@@ -51,10 +86,23 @@ RemoteAccessManager::RemoteAccessManager(QObject *parent)
         connect(m_interface, &RemoteAccessManagerInterface::bufferReleased,
                 this, &RemoteAccessManager::releaseBuffer);
     }
+
+    if (kwinApp() && kwinApp()->outputBackend()) {
+        connect(kwinApp()->outputBackend(), &OutputBackend::outputRemoved, this, &RemoteAccessManager::removeOutputDumpBuffers);
+    }
 }
 
 RemoteAccessManager::~RemoteAccessManager()
 {
+    for (auto &entry : m_dumpBufferPools) {
+        entry.second->removed = true;
+        for (auto *shmbuf : entry.second->available) {
+            destroyDumpBuffer(shmbuf);
+        }
+        entry.second->available.clear();
+    }
+    m_dumpBufferPools.clear();
+
     if (m_interface) {
         delete m_interface;
     }
@@ -66,7 +114,6 @@ void RemoteAccessManager::releaseBuffer(QPointer<BufferHandle> buf)
         qCWarning(KWIN_CORE) << "buf is already released.";
         return;
     }
-    m_gbmBufferList.erase(buf);
     delete buf;
 }
 
@@ -84,7 +131,7 @@ void RemoteAccessManager::passBuffer(Output *output, std::shared_ptr<DrmGpuBuffe
     if (std::shared_ptr<GbmBuffer> gbmbuf = std::dynamic_pointer_cast<GbmBuffer>(buffer)) {
         passGbmBuffer(output, gbmbuf);
     } else if (std::shared_ptr<DrmDumbBuffer> dumbuf = std::dynamic_pointer_cast<DrmDumbBuffer>(buffer)) {
-        passDumBuffer(output, dumbuf);
+        passDumbBuffer(output, dumbuf);
     }
 }
 
@@ -110,12 +157,55 @@ void RemoteAccessManager::passGbmBuffer(Output *output, std::shared_ptr<GbmBuffe
         delete buf;
         return;
     }
-    m_gbmBufferList[buf] = gbmbuf;
+    buf->setRetainedObject(gbmbuf);
 
     m_interface->sendBufferReady(waylandServer()->findWaylandOutput(output), buf);
 }
 
-void RemoteAccessManager::passDumBuffer(Output *output, std::shared_ptr<DrmDumbBuffer> dumbuf)
+Output::shm_rp_buffer *RemoteAccessManager::acquireDumpBuffer(Output *output, DrmDumbBuffer *dumbBuffer, const DumpBufferPoolPtr &pool)
+{
+    const uint32_t stride = dumbBuffer->strides()[0];
+    const size_t frameSize = size_t(stride) * dumbBuffer->size().height();
+    while (!pool->available.empty()) {
+        auto *shmbuf = pool->available.back();
+        pool->available.pop_back();
+        if (shmbuf->outputSize == dumbBuffer->size() && shmbuf->maxSize == frameSize) {
+            memcpy(shmbuf->data, dumbBuffer->data(), frameSize);
+            return shmbuf;
+        }
+        destroyDumpBuffer(shmbuf);
+    }
+    return output->creatForDumpBuffer(dumbBuffer->size(), dumbBuffer->data(), stride);
+}
+
+void RemoteAccessManager::returnDumpBuffer(const DumpBufferPoolPtr &pool, Output::shm_rp_buffer *shmbuf)
+{
+    if (!shmbuf) {
+        return;
+    }
+    if (pool->removed || pool->available.size() >= MAX_DUMP_BUFFER_POOL_SIZE) {
+        destroyDumpBuffer(shmbuf);
+        return;
+    }
+    pool->available.push_back(shmbuf);
+}
+
+void RemoteAccessManager::removeOutputDumpBuffers(Output *output)
+{
+    const auto it = m_dumpBufferPools.find(output);
+    if (it == m_dumpBufferPools.end()) {
+        return;
+    }
+    const auto pool = it->second;
+    m_dumpBufferPools.erase(it);
+    pool->removed = true;
+    for (auto *shmbuf : pool->available) {
+        destroyDumpBuffer(shmbuf);
+    }
+    pool->available.clear();
+}
+
+void RemoteAccessManager::passDumbBuffer(Output *output, std::shared_ptr<DrmDumbBuffer> dumbuf)
 {
     auto buf = new BufferHandle;
     uint32_t stride = dumbuf->strides()[0];
@@ -124,27 +214,29 @@ void RemoteAccessManager::passDumBuffer(Output *output, std::shared_ptr<DrmDumbB
     buf->setSize(dumbuf->size().width(), dumbuf->size().height());
     buf->setFormat(dumbuf->format());
     buf->setStride(stride);
-    Output::shm_rp_buffer *shmbuf = output->creatForDumpBuffer(dumbuf->size(), dumbuf->data());
+
+    auto &pool = m_dumpBufferPools[output];
+    if (!pool) {
+        pool = std::make_shared<DumpBufferPool>();
+    }
+    Output::shm_rp_buffer *shmbuf = acquireDumpBuffer(output, dumbuf.get(), pool);
     if (!shmbuf) {
         delete buf;
         return;
     }
-    buf->setFd(shmbuf->fd);
-
-    if (buf->fd() == -1) {
+    const int fd = fcntl(shmbuf->fd, F_DUPFD_CLOEXEC, 0);
+    if (fd == -1) {
+        returnDumpBuffer(pool, shmbuf);
         delete buf;
         return;
     }
+    buf->setFd(fd);
 
-    connect(buf, &QObject::destroyed, this, [this, output, shmbuf]() {
-        if (output && output != m_removedOutput) {
-            output->destroyForDumpBuffer(shmbuf);
-        }
-    });
-
-    connect(workspace(), &Workspace::outputRemoved, this, [this, output](Output *o) {
-        if (output == o) {
-            m_removedOutput = output;
+    connect(buf, &BufferHandle::aboutToBeDestroyed, this, [this, pool, shmbuf](bool inUse) {
+        if (inUse) {
+            destroyDumpBuffer(shmbuf);
+        } else {
+            returnDumpBuffer(pool, shmbuf);
         }
     });
 

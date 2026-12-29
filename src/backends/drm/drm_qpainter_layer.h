@@ -31,6 +31,7 @@ public:
     bool checkTestBuffer() override;
     std::shared_ptr<DrmFramebuffer> currentBuffer() const override;
     QRegion currentDamage() const override;
+    void resetFrameDamage() override;
     void releaseBuffers() override;
 
 private:

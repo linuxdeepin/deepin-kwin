@@ -29,9 +29,14 @@ inline DmaBufAttributes dmaBufAttributesForBo(gbm_bo *bo)
 
 #if HAVE_GBM_BO_GET_FD_FOR_PLANE
     for (int i = 0; i < attributes.planeCount; ++i) {
+        int fd = -1;
         if (GbmLoader::loader() && GbmLoader::loader()->gbmBoGetFdForPlane) {
-            attributes.fd[i] = FileDescriptor{GbmLoader::loader()->gbmBoGetFdForPlane(bo, i)};
+            fd = GbmLoader::loader()->gbmBoGetFdForPlane(bo, i);
         }
+        if (fd < 0 && attributes.planeCount == 1) {
+            fd = gbm_bo_get_fd(bo);
+        }
+        attributes.fd[i] = FileDescriptor{fd};
         attributes.offset[i] = gbm_bo_get_offset(bo, i);
         attributes.pitch[i] = gbm_bo_get_stride_for_plane(bo, i);
         if (attributes.pitch[i] == 0) {

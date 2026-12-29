@@ -129,7 +129,9 @@ public:
 
     struct shm_rp_buffer {
         int64_t fd = -1;        /**< optional fd for data */
+        uint32_t mapOffset;     /**< offset to map fd at */
         uint32_t maxSize;       /**< max size of data */
+        QSize outputSize;       /**< last frame output size */
         void *data;
     };
 
@@ -325,13 +327,14 @@ public:
 
     virtual bool setCursor(CursorSource *source);
     virtual bool moveCursor(const QPoint &position);
+    virtual bool usesHardwareCursor() const;
 
     virtual bool isDlink() const
     {
         return false;
     }
 
-    shm_rp_buffer* creatForDumpBuffer(QSize size, void *data = nullptr);
+    shm_rp_buffer* creatForDumpBuffer(QSize size, void *data = nullptr, uint32_t stride = 0);
 
     void destroyForDumpBuffer(shm_rp_buffer* shmbuf);
 

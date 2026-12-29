@@ -184,6 +184,10 @@ RenderLoop *WaylandOutput::renderLoop() const
 
 bool WaylandOutput::setCursor(CursorSource *source)
 {
+    if (!source) {
+        m_cursor->update(nullptr, scale(), QPoint());
+        return true;
+    }
     if (m_hasPointerLock) {
         return false;
     }

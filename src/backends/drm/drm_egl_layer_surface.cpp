@@ -172,6 +172,11 @@ std::shared_ptr<DrmFramebuffer> EglGbmLayerSurface::currentBuffer() const
     return m_surface.currentFramebuffer;
 }
 
+quint64 EglGbmLayerSurface::generation() const
+{
+    return m_generation;
+}
+
 bool EglGbmLayerSurface::doesSurfaceFit(const QSize &size, const QMap<uint32_t, QVector<uint64_t>> &formats) const
 {
     return doesSurfaceFit(m_surface, size, formats);
@@ -225,12 +230,14 @@ bool EglGbmLayerSurface::checkSurface(const QSize &size, const QMap<uint32_t, QV
     }
     if (doesSurfaceFit(m_oldSurface, size, formats)) {
         m_surface = m_oldSurface;
+        ++m_generation;
         resetImportSwapchain();
         return true;
     }
     if (const auto newSurface = createSurface(size, formats)) {
         m_oldSurface = m_surface;
         m_surface = newSurface.value();
+        ++m_generation;
         resetImportSwapchain();
         return true;
     }
@@ -296,6 +303,17 @@ std::optional<EglGbmLayerSurface::Surface> EglGbmLayerSurface::createSurface(con
     };
     std::sort(preferredFormats.begin(), preferredFormats.end(), sort);
     if (m_gpu && m_gpu->isDlink()) {
+        if (m_bufferTarget == BufferTarget::Dumb) {
+            if (const auto surface = testFormats(preferredFormats, MultiGpuImportMode::DumbBuffer)) {
+                return surface;
+            }
+        }
+        // Let evdi scan out the rendered GBM buffer directly. The dumb buffer path copies the
+        // whole frame on the CPU for every DisplayLink output, which is too expensive in clone
+        // mode and while playing video. Fall back to dumb buffers if the cross-GPU import fails.
+        if (const auto surface = testFormats(preferredFormats, MultiGpuImportMode::Dmabuf)) {
+            return surface;
+        }
         if (const auto surface = testFormats(preferredFormats, MultiGpuImportMode::DumbBuffer)) {
             return surface;
         }
@@ -310,6 +328,14 @@ std::optional<EglGbmLayerSurface::Surface> EglGbmLayerSurface::createSurface(con
     }
     std::sort(fallbackFormats.begin(), fallbackFormats.end(), sort);
     if (m_gpu && m_gpu->isDlink()) {
+        if (m_bufferTarget == BufferTarget::Dumb) {
+            if (const auto surface = testFormats(fallbackFormats, MultiGpuImportMode::DumbBuffer)) {
+                return surface;
+            }
+        }
+        if (const auto surface = testFormats(fallbackFormats, MultiGpuImportMode::Dmabuf)) {
+            return surface;
+        }
         if (const auto surface = testFormats(fallbackFormats, MultiGpuImportMode::DumbBuffer)) {
             return surface;
         }
@@ -414,7 +440,7 @@ std::shared_ptr<DrmFramebuffer> EglGbmLayerSurface::importBuffer(Surface &surfac
     if (m_bufferTarget == BufferTarget::Dumb || surface.importMode == MultiGpuImportMode::DumbBuffer) {
         return importWithCpu(surface, sourceBuffer.get(), true, nativeDamage);
     } else if (m_gpu != m_eglBackend->gpu()) {
-        return importDmabuf(sourceBuffer.get());
+        return importDmabuf(sourceBuffer);
     } else {
         const auto ret = DrmFramebuffer::createFramebuffer(sourceBuffer);
         if (!ret) {
@@ -424,7 +450,7 @@ std::shared_ptr<DrmFramebuffer> EglGbmLayerSurface::importBuffer(Surface &surfac
     }
 }
 
-std::shared_ptr<DrmFramebuffer> EglGbmLayerSurface::importDmabuf(GbmBuffer *sourceBuffer) const
+std::shared_ptr<DrmFramebuffer> EglGbmLayerSurface::importDmabuf(const std::shared_ptr<GbmBuffer> &sourceBuffer) const
 {
     const auto imported = GbmBuffer::importBuffer(m_gpu, sourceBuffer, sourceBuffer->flags() | GBM_BO_USE_SCANOUT);
     if (!imported) {
@@ -438,33 +464,42 @@ std::shared_ptr<DrmFramebuffer> EglGbmLayerSurface::importDmabuf(GbmBuffer *sour
     return ret;
 }
 
-static void copyRows(const char *srcBase, uint32_t srcStride, char *dstBase, uint32_t dstStride,
-                     int width, int height, const QRegion &region)
+static int bytesPerPixelForDrmFormat(uint32_t format)
 {
-    const QRect copyRect = region.boundingRect();
-    if (srcStride == dstStride && copyRect.top() == 0 && copyRect.bottom() == height - 1
-        && copyRect.left() == 0 && copyRect.right() == width - 1) {
-        memcpy(dstBase, srcBase, size_t(dstStride) * height);
-        return;
+    switch (format) {
+    case DRM_FORMAT_RGB888:
+    case DRM_FORMAT_BGR888:
+        return 3;
+    case DRM_FORMAT_ARGB16161616:
+    case DRM_FORMAT_ABGR16161616:
+    case DRM_FORMAT_XRGB16161616:
+    case DRM_FORMAT_XBGR16161616:
+    case DRM_FORMAT_ARGB16161616F:
+    case DRM_FORMAT_ABGR16161616F:
+    case DRM_FORMAT_XRGB16161616F:
+    case DRM_FORMAT_XBGR16161616F:
+        return 8;
+    default:
+        return 4;
     }
-    int y = copyRect.top();
-    while (y <= copyRect.bottom()) {
-        if (!region.intersects(QRect(0, y, width, 1))) {
-            y++;
+}
+
+static void copyRows(const char *srcBase, uint32_t srcStride, char *dstBase, uint32_t dstStride,
+                     int width, int height, int bytesPerPixel, const QRegion &region)
+{
+    const QRect fullRect(0, 0, width, height);
+    for (const QRect &rawRect : region) {
+        const QRect rect = rawRect.intersected(fullRect);
+        if (rect.isEmpty()) {
             continue;
         }
-        const int spanStart = y;
-        while (y <= copyRect.bottom() && region.intersects(QRect(0, y, width, 1))) {
-            y++;
-        }
-        const int rows = y - spanStart;
-        if (rows > 0) {
-            if (srcStride == dstStride) {
-                memcpy(dstBase + size_t(spanStart) * dstStride, srcBase + size_t(spanStart) * srcStride, size_t(dstStride) * rows);
-            } else {
-                for (int r = spanStart; r < y; r++) {
-                    memcpy(dstBase + size_t(r) * dstStride, srcBase + size_t(r) * srcStride, dstStride);
-                }
+        if (rect.width() == width && srcStride == dstStride) {
+            memcpy(dstBase + size_t(rect.top()) * dstStride, srcBase + size_t(rect.top()) * srcStride, size_t(dstStride) * rect.height());
+        } else {
+            const size_t offset = size_t(rect.left()) * bytesPerPixel;
+            const size_t bytes = size_t(rect.width()) * bytesPerPixel;
+            for (int y = rect.top(); y <= rect.bottom(); ++y) {
+                memcpy(dstBase + size_t(y) * dstStride + offset, srcBase + size_t(y) * srcStride + offset, bytes);
             }
         }
     }
@@ -497,9 +532,8 @@ std::shared_ptr<DrmFramebuffer> EglGbmLayerSurface::importWithCpu(Surface &surfa
     // the other buffer was being presented. Include the damage that accumulated since this
     // buffer was last presented (needsRepaint) so the presented frame is always complete.
     const QRegion copyRegion = nativeDamage.united(needsRepaint).intersected(QRect(0, 0, width, height));
-    const QRect copyRect = copyRegion.boundingRect();
     if (!copyRegion.isEmpty()) {
-        if (srcStride == dstStride && copyRect.top() == 0 && copyRect.bottom() == height - 1 && copyRect.left() == 0 && copyRect.right() == width - 1) {
+        if (srcStride == dstStride && copyRegion.rectCount() == 1 && copyRegion.boundingRect() == QRect(0, 0, width, height)) {
             // full frame copy in a single bulk memcpy
             memcpy(dstBase, srcBase, size_t(dstStride) * height);
         } else {
@@ -514,8 +548,9 @@ std::shared_ptr<DrmFramebuffer> EglGbmLayerSurface::importWithCpu(Surface &surfa
                 surface.cpuStaging = std::move(staging);
             }
             auto *stageBase = surface.cpuStaging->data.get();
-            copyRows(srcBase, srcStride, stageBase, dstStride, width, height, copyRegion);
-            copyRows(stageBase, dstStride, dstBase, dstStride, width, height, copyRegion);
+            const int bytesPerPixel = bytesPerPixelForDrmFormat(sourceBuffer->format());
+            copyRows(srcBase, srcStride, stageBase, dstStride, width, height, bytesPerPixel, copyRegion);
+            copyRows(stageBase, dstStride, dstBase, dstStride, width, height, bytesPerPixel, copyRegion);
         }
     }
     surface.importSwapchain->releaseBuffer(importBuffer, nativeDamage);

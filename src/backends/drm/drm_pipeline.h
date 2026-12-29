@@ -33,6 +33,7 @@ class DrmOverlayLayer;
 class DrmGammaRamp;
 class DrmCTM;
 class DrmColorMode;
+class DrmBlobFactory;
 
 class DrmPipeline
 {
@@ -67,7 +68,7 @@ public:
     bool needUpdateColorMode();
 
     bool setCursor(const QPoint &hotspot = QPoint());
-    bool moveCursor();
+    bool moveCursor(bool validate = true);
 
     DrmConnector *connector() const;
     DrmCrtc *currentCrtc() const;
@@ -76,6 +77,7 @@ public:
     void pageFlipped(std::chrono::nanoseconds timestamp);
     bool pageflipPending() const;
     bool modesetPresentPending() const;
+    bool isCursorOnly() const;
     void resetModesetPresentPending();
     void printDebugInfo() const;
     /**
@@ -155,7 +157,7 @@ private:
     void atomicCommitSuccessful();
     void atomicModesetSuccessful();
     void prepareAtomicModeset();
-    void prepareAtomicPresentation();
+    void prepareAtomicPresentation(CommitMode mode);
     void prepareAtomicDisable();
     static Error commitPipelinesAtomic(const QVector<DrmPipeline *> &pipelines, CommitMode mode, const QVector<DrmObject *> &unusedObjects);
 
@@ -171,6 +173,7 @@ private:
 
     bool m_pageflipPending = false;
     bool m_modesetPresentPending = false;
+    bool m_cursorOnly = false;
 
     struct State
     {
@@ -204,6 +207,8 @@ private:
     State m_next;
     // the state that is already committed
     State m_current;
+
+    std::shared_ptr<DrmBlobFactory> m_damageClipBlob;
 };
 
 }

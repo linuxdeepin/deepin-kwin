@@ -13,10 +13,12 @@
 
 #include "core/session.h"
 #include "drm_backend.h"
+#include "drm_blob.h"
 #include "drm_buffer.h"
 #include "drm_buffer_gbm.h"
 #include "drm_connector.h"
 #include "drm_crtc.h"
+#include "drm_damage.h"
 #include "drm_egl_backend.h"
 #include "drm_gpu.h"
 #include "drm_layer.h"
@@ -106,6 +108,7 @@ DrmPipeline::Error DrmPipeline::commitPipelinesAtomic(const QVector<DrmPipeline 
         return Error::OutofMemory;
     }
     for (const auto &pipeline : pipelines) {
+        pipeline->m_cursorOnly = false;
         pipeline->checkHardwareRotation();
         if (pipeline->activePending()) {
             if (!pipeline->m_pending.layer->checkTestBuffer()) {
@@ -113,7 +116,7 @@ DrmPipeline::Error DrmPipeline::commitPipelinesAtomic(const QVector<DrmPipeline 
                 failed();
                 return Error::TestBufferFailed;
             }
-            pipeline->prepareAtomicPresentation();
+            pipeline->prepareAtomicPresentation(mode);
             if (mode == CommitMode::TestAllowModeset || mode == CommitMode::CommitModeset) {
                 pipeline->prepareAtomicModeset();
             }
@@ -185,13 +188,30 @@ DrmPipeline::Error DrmPipeline::commitPipelinesAtomic(const QVector<DrmPipeline 
         return Error::None;
     }
     case CommitMode::Commit: {
-        bool commit = drmModeAtomicCommit(pipelines[0]->gpu()->fd(), req.get(), DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT, gpu) == 0;
+        const bool cursorOnly = pipelines.size() == 1 && pipelines[0]->m_cursorOnly;
+        // evdi completes cursor-only commits immediately and has no independent vblank; a
+        // synchronous commit without an event is fine there. Real display controllers (for
+        // example hisi) wait for vblank in a synchronous commit and do not send a page flip
+        // event when only the cursor plane changes, so keep those non-blocking and make sure the
+        // CRTC is part of the atomic state; the kernel then queues the page flip event for it.
+        const bool cursorOnlyWithoutEvent = cursorOnly && pipelines[0]->gpu()->isDlink();
+        if (cursorOnly && !cursorOnlyWithoutEvent) {
+            DrmCrtc *crtc = pipelines[0]->m_pending.crtc;
+            if (DrmProperty *active = crtc->getProp(DrmCrtc::PropertyIndex::Active)) {
+                drmModeAtomicAddProperty(req.get(), crtc->id(), active->propId(), active->pending());
+            }
+        }
+        const uint32_t flags = cursorOnlyWithoutEvent ? 0 : (DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT);
+        bool commit = drmModeAtomicCommit(pipelines[0]->gpu()->fd(), req.get(), flags, gpu) == 0;
         if (!commit) {
-            qCCritical(KWIN_DRM, "Atomic commit on GPU %s failed! %s", qPrintable(pipelines[0]->gpu()->devNode()), strerror(errno));
+            qCCritical(KWIN_DRM, "Atomic commit on GPU %s failed! %s (cursorOnly=%d flags=0x%x)", qPrintable(pipelines[0]->gpu()->devNode()), strerror(errno), cursorOnly, flags);
             failed();
             return errnoToError();
         }
         std::for_each(pipelines.begin(), pipelines.end(), std::mem_fn(&DrmPipeline::atomicCommitSuccessful));
+        if (cursorOnlyWithoutEvent) {
+            pipelines[0]->pageFlipped(std::chrono::steady_clock::now().time_since_epoch());
+        }
         Q_ASSERT(unusedObjects.isEmpty());
         return Error::None;
     }
@@ -224,7 +244,7 @@ static QRect centerBuffer(const QSize &bufferSize, const QSize &modeSize)
     }
 }
 
-void DrmPipeline::prepareAtomicPresentation()
+void DrmPipeline::prepareAtomicPresentation(CommitMode mode)
 {
     if (const auto contentType = m_connector->getProp(DrmConnector::PropertyIndex::ContentType)) {
         contentType->setEnum(m_pending.contentType);
@@ -233,8 +253,44 @@ void DrmPipeline::prepareAtomicPresentation()
     m_pending.crtc->setPending(DrmCrtc::PropertyIndex::VrrEnabled, m_pending.syncMode == RenderLoopPrivate::SyncMode::Adaptive || m_pending.syncMode == RenderLoopPrivate::SyncMode::AdaptiveAsync);
 
     const auto fb = m_pending.layer->currentBuffer().get();
-    m_pending.crtc->primaryPlane()->set(QPoint(0, 0), fb->buffer()->size(), centerBuffer(orientateSize(fb->buffer()->size(), m_pending.bufferOrientation), m_pending.mode->size()));
-    m_pending.crtc->primaryPlane()->setBuffer(fb);
+    const QRegion damage = m_pending.layer->currentDamage();
+    const auto primary = m_pending.crtc->primaryPlane();
+    const auto primaryFbIdProp = primary->getProp(DrmPlane::PropertyIndex::FbId);
+    // Cursor tests can reuse the primary plane too. Rebuilding its damage blob
+    // here would leave a pending primary plane update for the next cursor move.
+    const bool reusePrimary = mode != CommitMode::CommitModeset && m_output && m_output->usesHardwareCursor()
+        && damage.isEmpty()
+        && !m_pending.layer->hasDirectScanoutBuffer()
+        && m_pending.crtc == m_current.crtc && m_pending.mode == m_current.mode
+        && m_pending.bufferOrientation == m_current.bufferOrientation
+        && fb && primaryFbIdProp && primaryFbIdProp->current() == fb->framebufferId()
+        && !primary->needsCommit();
+    m_cursorOnly = mode == CommitMode::Commit && reusePrimary;
+
+    if (!reusePrimary) {
+        primary->set(QPoint(0, 0), fb->buffer()->size(), centerBuffer(orientateSize(fb->buffer()->size(), m_pending.bufferOrientation), m_pending.mode->size()));
+        primary->setBuffer(fb);
+
+        if (gpu()->isDlink()) {
+            const auto damageProp = primary->getProp(DrmPlane::PropertyIndex::FbDamageClips);
+            m_damageClipBlob.reset();
+            if (damageProp && !damage.isEmpty() && m_output) {
+                const QRegion nativeDamage = m_output->logicalToNativeRegion(damage)
+                    .intersected(QRect(QPoint(0, 0), fb->buffer()->size()));
+                const QVector<drm_mode_rect> rects = damageToRects(nativeDamage);
+                if (!rects.isEmpty()) {
+                    m_damageClipBlob = DrmBlobFactory::create(gpu(), rects.constData(), rects.size() * sizeof(drm_mode_rect));
+                }
+            }
+            if (damage.isEmpty() && damageProp) {
+                const drm_mode_rect emptyDamage{0, 0, 1, 1};
+                m_damageClipBlob = DrmBlobFactory::create(gpu(), &emptyDamage, sizeof(emptyDamage));
+            }
+            if (damageProp) {
+                damageProp->setPending(m_damageClipBlob ? m_damageClipBlob->blobId() : 0);
+            }
+        }
+    }
 
     if (m_pending.crtc->cursorPlane()) {
         const auto layer = cursorLayer();
@@ -441,7 +497,7 @@ bool DrmPipeline::setCursor(const QPoint &hotspot)
     m_pending.cursorHotspot = hotspot;
     // explicitly check for the cursor plane and not for AMS, as we might not always have one
     if (m_pending.crtc->cursorPlane()) {
-        result = commitPipelines({this}, CommitMode::Test) == Error::None;
+        result = commitPipelines({this}, CommitMode::TestAllowModeset) == Error::None;
         if (result && m_output) {
             m_output->renderLoop()->scheduleRepaint();
         }
@@ -456,26 +512,24 @@ bool DrmPipeline::setCursor(const QPoint &hotspot)
     return result;
 }
 
-bool DrmPipeline::moveCursor()
+bool DrmPipeline::moveCursor(bool validate)
 {
-    bool result;
-    // explicitly check for the cursor plane and not for AMS, as we might not always have one
-    if (m_pending.crtc->cursorPlane()) {
-        result = commitPipelines({this}, CommitMode::Test) == Error::None;
-    } else {
-        result = moveCursorLegacy();
+    if (!m_pending.crtc || !m_pending.crtc->cursorPlane()) {
+        return moveCursorLegacy();
     }
-    if (result) {
-        m_next = m_pending;
-        if (m_output) {
-            m_output->renderLoop()->scheduleRepaint();
+    if (validate) {
+        const bool result = commitPipelines({this}, CommitMode::TestAllowModeset) == Error::None;
+        if (!result) {
+            m_pending = m_next;
+            return false;
         }
-    } else {
-        m_pending = m_next;
+        m_next = m_pending;
     }
-    return result;
+    if (m_output) {
+        m_output->renderLoop()->scheduleRepaint();
+    }
+    return true;
 }
-
 void DrmPipeline::applyPendingChanges()
 {
     m_next = m_pending;
@@ -602,6 +656,11 @@ void DrmPipeline::revertPendingChanges()
 bool DrmPipeline::pageflipPending() const
 {
     return m_pageflipPending;
+}
+
+bool DrmPipeline::isCursorOnly() const
+{
+    return m_cursorOnly;
 }
 
 bool DrmPipeline::modesetPresentPending() const
