@@ -35,6 +35,7 @@ class Shadow;
 class ShadowItem;
 class ShadowTextureProvider;
 class SurfaceItem;
+class Window;
 class WindowItem;
 class WindowPaintData;
 class OpenGlContext;

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "scene/surfaceitem.h"
+#include "config-kwin.h"
 
 #include <unordered_map>
 

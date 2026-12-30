@@ -157,6 +157,17 @@ enum class SessionState {
 };
 Q_ENUM_NS(SessionState)
 
+/**
+ * This enum type specifies the latency level configured by the user.
+ */
+enum LatencyPolicy {
+    LatencyExtremelyLow,
+    LatencyLow,
+    LatencyMedium,
+    LatencyHigh,
+    LatencyExtremelyHigh,
+};
+
 enum class LED {
     NumLock = 1 << 0,
     CapsLock = 1 << 1,

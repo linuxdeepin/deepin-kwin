@@ -48,17 +48,6 @@ enum XwaylandCrashPolicy {
 };
 
 /**
- * This enum type specifies the latency level configured by the user.
- */
-enum LatencyPolicy {
-    LatencyExtremelyLow,
-    LatencyLow,
-    LatencyMedium,
-    LatencyHigh,
-    LatencyExtremelyHigh,
-};
-
-/**
  * This enum type specifies the method for estimating the expected render time.
  */
 enum RenderTimeEstimator {

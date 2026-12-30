@@ -7,7 +7,6 @@
 #pragma once
 
 #include "kwinglobals.h"
-#include "options.h"
 
 #include <QObject>
 

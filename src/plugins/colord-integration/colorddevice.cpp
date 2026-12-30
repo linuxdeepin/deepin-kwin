@@ -9,6 +9,7 @@
 #include "colordlogging.h"
 #include "colordprofileinterface.h"
 #include "colormanager.h"
+#include "main.h"
 #include "core/output.h"
 
 namespace KWin

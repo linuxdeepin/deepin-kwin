@@ -5,6 +5,7 @@
 */
 
 #include "renderloop.h"
+#include "options.h"
 #include "renderloop_p.h"
 #include "scene/surfaceitem.h"
 #include "scene/surfaceitem_wayland.h"

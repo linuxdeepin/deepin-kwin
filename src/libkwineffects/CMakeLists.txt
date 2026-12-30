@@ -76,8 +76,6 @@ add_library(kwinglutils SHARED ${kwin_GLUTILSLIB_SRCS})
 generate_export_header(kwinglutils BASE_NAME kwinglutils EXPORT_FILE_NAME kwinglutils_export.h)
 target_link_libraries(kwinglutils PUBLIC XCB::XCB KF${KF_MAJOR_VERSION}::CoreAddons KF${KF_MAJOR_VERSION}::ConfigCore KF${KF_MAJOR_VERSION}::WindowSystem epoxy::epoxy)
 target_include_directories(kwinglutils PRIVATE ${CMAKE_SOURCE_DIR}/src)
-# core/output.h pulls in options.h -> main.h (QApplication), so Qt Widgets headers are needed
-target_link_libraries(kwinglutils PRIVATE Qt${QT_MAJOR_VERSION}::Widgets)
 set_target_properties(kwinglutils PROPERTIES
     VERSION ${KWINEFFECTS_VERSION}
     SOVERSION ${KWINEFFECTS_SOVERSION}
