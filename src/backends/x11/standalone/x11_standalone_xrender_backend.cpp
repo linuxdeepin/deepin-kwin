@@ -147,7 +147,7 @@ OutputLayerBeginFrameInfo X11XRenderBackend::beginFrame()
         QRegion repaint = m_layer->repaints();
 
         return OutputLayerBeginFrameInfo{
-        .renderTarget = RenderTarget(&renderPicture),
+        .renderTarget = RenderTarget(&renderPicture, workspace()->geometry().size()),
         .repaint = repaint,
     };
 

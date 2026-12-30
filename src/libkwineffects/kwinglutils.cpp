@@ -8,6 +8,7 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 
+#include <cstdio>
 #include "kwinglutils.h"
 
 // need to call GLTexturePrivate::initStatic()
@@ -16,6 +17,9 @@
 #include "kwineffects.h"
 #include "kwinglplatform.h"
 #include "logging_p.h"
+
+#include "core/colorspace.h"
+#include "core/output.h"
 
 #include <epoxy/egl.h>
 #if HAVE_EPOXY_GLX
@@ -36,6 +40,7 @@
 #include <atomic>
 #include <cmath>
 #include <deque>
+#include <utility>
 
 #define DEBUG_GLFRAMEBUFFER 0
 
@@ -303,8 +308,7 @@ bool GLShader::loadFromFiles(const QString &vertexFile, const QString &fragmentF
 
 bool GLShader::link()
 {
-    // Be optimistic
-    mValid = true;
+    mValid = false;
 
     glLinkProgram(mProgram);
 
@@ -324,8 +328,11 @@ bool GLShader::link()
                                    << "\n"
                                    << log;
         mValid = false;
-    } else if (length > 0) {
-        qCDebug(LIBKWINGLUTILS) << "Shader link log:" << log;
+    } else {
+        mValid = true;
+        if (length > 0) {
+            qCDebug(LIBKWINGLUTILS) << "Shader link log:" << log;
+        }
     }
 
     return mValid;
@@ -336,9 +343,22 @@ const QByteArray GLShader::prepareSource(GLenum shaderType, const QByteArray &so
     // Prepare the source code
     QByteArray ba;
     if (GLPlatform::instance()->isGLES() && GLPlatform::instance()->glslVersion() < kVersionNumber(3, 0)) {
+        // ESSL1 has no default float precision, but a precision statement may not precede
+        // preprocessor directives, such as the #extension a generated shader may start with.
+        int offset = 0;
+        for (const QByteArray &line : source.split('\n')) {
+            const QByteArray trimmed = line.trimmed();
+            if (!trimmed.isEmpty() && !trimmed.startsWith('#')) {
+                break;
+            }
+            offset += line.size() + 1;
+        }
+        ba.append(source.left(offset));
         ba.append("precision highp float;\n");
+        ba.append(source.mid(offset));
+    } else {
+        ba.append(source);
     }
-    ba.append(source);
     if (GLPlatform::instance()->isGLES() && GLPlatform::instance()->glslVersion() >= kVersionNumber(3, 0)) {
         ba.replace("#version 140", "#version 300 es\n\nprecision highp float;\n");
     }
@@ -457,17 +477,22 @@ void GLShader::resolveLocations()
     mMatrixLocation[ModelViewProjectionMatrix] = uniformLocation("modelViewProjectionMatrix");
     mMatrixLocation[WindowTransformation] = uniformLocation("windowTransformation");
     mMatrixLocation[ScreenTransformation] = uniformLocation("screenTransformation");
+    mMatrixLocation[ColorimetryTransformation] = uniformLocation("colorimetryTransform");
 
     mVec2Location[Offset] = uniformLocation("offset");
 
     mVec4Location[ModulationConstant] = uniformLocation("modulation");
 
     mFloatLocation[Saturation] = uniformLocation("saturation");
+    mFloatLocation[SdrBrightness] = uniformLocation("sdrBrightness");
+    mFloatLocation[MaxHdrBrightness] = uniformLocation("maxHdrBrightness");
 
     mColorLocation[Color] = uniformLocation("geometryColor");
 
     mIntLocation[TextureWidth] = uniformLocation("textureWidth");
     mIntLocation[TextureHeight] = uniformLocation("textureHeight");
+    mIntLocation[SourceNamedTransferFunction] = uniformLocation("sourceNamedTransferFunction");
+    mIntLocation[DestinationNamedTransferFunction] = uniformLocation("destinationNamedTransferFunction");
 
     mLocationsResolved = true;
 }
@@ -518,6 +543,30 @@ bool GLShader::setUniform(GLShader::ColorUniform uniform, const QColor &value)
 {
     resolveLocations();
     return setUniform(mColorLocation[uniform], value);
+}
+
+bool GLShader::setColorspaceUniforms(const ColorDescription &src, const ColorDescription &dst)
+{
+    const auto &srcColorimetry = src.colorimetry() == NamedColorimetry::BT709 ? dst.sdrColorimetry() : src.colorimetry();
+    return setUniform(GLShader::MatrixUniform::ColorimetryTransformation, srcColorimetry.toOther(dst.colorimetry()))
+        && setUniform(GLShader::IntUniform::SourceNamedTransferFunction, int(src.transferFunction()))
+        && setUniform(GLShader::IntUniform::DestinationNamedTransferFunction, int(dst.transferFunction()))
+        && setUniform(FloatUniform::SdrBrightness, dst.sdrBrightness())
+        && setUniform(FloatUniform::MaxHdrBrightness, dst.maxHdrHighlightBrightness());
+}
+
+bool GLShader::setColorspaceUniformsFromSRGB(const ColorDescription &dst)
+{
+    return setColorspaceUniforms(ColorDescription::sRGB, dst);
+}
+
+bool GLShader::setColorspaceUniformsToSRGB(const ColorDescription &src)
+{
+    return setUniform(GLShader::MatrixUniform::ColorimetryTransformation, src.colorimetry().toOther(src.sdrColorimetry()))
+        && setUniform(GLShader::IntUniform::SourceNamedTransferFunction, int(src.transferFunction()))
+        && setUniform(GLShader::IntUniform::DestinationNamedTransferFunction, int(NamedTransferFunction::gamma22))
+        && setUniform(FloatUniform::SdrBrightness, src.sdrBrightness())
+        && setUniform(FloatUniform::MaxHdrBrightness, src.sdrBrightness());
 }
 
 bool GLShader::setUniform(const char *name, float value)
@@ -679,6 +728,19 @@ ShaderManager::~ShaderManager()
     }
 }
 
+// Requests to use an unknown extension are a compile error, so the shader generators check
+// availability first. ESSL3 shaders must ask for the essl3 spelling of the extension.
+static const char *externalTextureExtensionName()
+{
+    if (hasGLExtension(QByteArrayLiteral("GL_OES_EGL_image_external_essl3"))) {
+        return "GL_OES_EGL_image_external_essl3";
+    }
+    if (hasGLExtension(QByteArrayLiteral("GL_OES_EGL_image_external"))) {
+        return "GL_OES_EGL_image_external";
+    }
+    return nullptr;
+}
+
 QByteArray ShaderManager::generateVertexSource(ShaderTraits traits) const
 {
     QByteArray source;
@@ -708,7 +770,7 @@ QByteArray ShaderManager::generateVertexSource(ShaderTraits traits) const
     }
 
     stream << attribute << " vec4 position;\n";
-    if (traits & ShaderTrait::MapTexture) {
+    if (traits & (ShaderTrait::MapTexture | ShaderTrait::MapExternalTexture)) {
         stream << attribute << " vec4 texcoord;\n\n";
         stream << varying << " vec2 texcoord0;\n\n";
     } else {
@@ -718,7 +780,7 @@ QByteArray ShaderManager::generateVertexSource(ShaderTraits traits) const
     stream << "uniform mat4 modelViewProjectionMatrix;\n\n";
 
     stream << "void main()\n{\n";
-    if (traits & ShaderTrait::MapTexture) {
+    if (traits & (ShaderTrait::MapTexture | ShaderTrait::MapExternalTexture)) {
         stream << "    texcoord0 = texcoord.st;\n";
     }
 
@@ -728,6 +790,118 @@ QByteArray ShaderManager::generateVertexSource(ShaderTraits traits) const
     stream.flush();
     return source;
 }
+
+static const QByteArray s_colormanagementShader = QByteArrayLiteral(R"COLORSPACE(
+const int sRGB_EOTF = 0;
+const int linear_EOTF = 1;
+const int PQ_EOTF = 2;
+const int scRGB_EOTF = 3;
+const int gamma22_EOTF = 4;
+
+uniform mat4 colorimetryTransform;
+uniform int sourceNamedTransferFunction;
+uniform int destinationNamedTransferFunction;
+uniform float sdrBrightness;// in nits
+uniform float maxHdrBrightness; // in nits
+
+vec3 nitsToPq(vec3 nits) {
+    vec3 normalized = clamp(nits / 10000.0, vec3(0), vec3(1));
+    const float c1 = 0.8359375;
+    const float c2 = 18.8515625;
+    const float c3 = 18.6875;
+    const float m1 = 0.1593017578125;
+    const float m2 = 78.84375;
+    vec3 powed = pow(normalized, vec3(m1));
+    vec3 num = vec3(c1) + c2 * powed;
+    vec3 denum = vec3(1.0) + c3 * powed;
+    return pow(num / denum, vec3(m2));
+}
+vec3 pqToNits(vec3 pq) {
+    const float c1 = 0.8359375;
+    const float c2 = 18.8515625;
+    const float c3 = 18.6875;
+    const float m1_inv = 1.0 / 0.1593017578125;
+    const float m2_inv = 1.0 / 78.84375;
+    vec3 powed = pow(pq, vec3(m2_inv));
+    vec3 num = max(powed - c1, vec3(0.0));
+    vec3 den = c2 - c3 * powed;
+    return 10000.0 * pow(num / den, vec3(m1_inv));
+}
+vec3 srgbToLinear(vec3 color) {
+    bvec3 isLow = lessThanEqual(color, vec3(0.04045f));
+    vec3 loPart = color / 12.92f;
+    vec3 hiPart = pow((color + 0.055f) / 1.055f, vec3(12.0f / 5.0f));
+#if __VERSION__ >= 130
+    return mix(hiPart, loPart, isLow);
+#else
+    return mix(hiPart, loPart, vec3(isLow.r ? 1.0 : 0.0, isLow.g ? 1.0 : 0.0, isLow.b ? 1.0 : 0.0));
+#endif
+}
+
+vec3 linearToSrgb(vec3 color) {
+    bvec3 isLow = lessThanEqual(color, vec3(0.0031308f));
+    vec3 loPart = color * 12.92f;
+    vec3 hiPart = pow(color, vec3(5.0f / 12.0f)) * 1.055f - 0.055f;
+#if __VERSION__ >= 130
+    return mix(hiPart, loPart, isLow);
+#else
+    return mix(hiPart, loPart, vec3(isLow.r ? 1.0 : 0.0, isLow.g ? 1.0 : 0.0, isLow.b ? 1.0 : 0.0));
+#endif
+}
+
+vec3 doTonemapping(vec3 color, float maxBrightness) {
+    // TODO do something better here
+    return clamp(color.rgb, vec3(0.0), vec3(maxBrightness));
+}
+
+vec4 encodingToNits(vec4 color, int sourceTransferFunction) {
+    if (sourceTransferFunction == sRGB_EOTF) {
+        color.rgb /= max(color.a, 0.001);
+        color.rgb = sdrBrightness * srgbToLinear(color.rgb);
+        color.rgb *= color.a;
+    } else if (sourceTransferFunction == PQ_EOTF) {
+        color.rgb /= max(color.a, 0.001);
+        color.rgb = pqToNits(color.rgb);
+        color.rgb *= color.a;
+    } else if (sourceTransferFunction == scRGB_EOTF) {
+        color.rgb *= 80.0;
+    } else if (sourceTransferFunction == gamma22_EOTF) {
+        color.rgb /= max(color.a, 0.001);
+        color.rgb = sdrBrightness * pow(color.rgb, vec3(2.2));
+        color.rgb *= color.a;
+    }
+    return color;
+}
+
+vec4 sourceEncodingToNitsInDestinationColorspace(vec4 color) {
+    color = encodingToNits(color, sourceNamedTransferFunction);
+    color.rgb = (colorimetryTransform * vec4(color.rgb, 1.0)).rgb;
+    return vec4(doTonemapping(color.rgb, maxHdrBrightness), color.a);
+}
+
+vec4 nitsToEncoding(vec4 color, int destinationTransferFunction) {
+    if (destinationTransferFunction == sRGB_EOTF) {
+        color.rgb /= max(color.a, 0.001);
+        color.rgb = linearToSrgb(doTonemapping(color.rgb, sdrBrightness) / sdrBrightness);
+        color.rgb *= color.a;
+    } else if (destinationTransferFunction == PQ_EOTF) {
+        color.rgb /= max(color.a, 0.001);
+        color.rgb = nitsToPq(color.rgb);
+        color.rgb *= color.a;
+    } else if (destinationTransferFunction == scRGB_EOTF) {
+        color.rgb /= 80.0;
+    } else if (destinationTransferFunction == gamma22_EOTF) {
+        color.rgb /= max(color.a, 0.001);
+        color.rgb = pow(color.rgb / sdrBrightness, vec3(1.0 / 2.2));
+        color.rgb *= color.a;
+    }
+    return color;
+}
+
+vec4 nitsToDestinationEncoding(vec4 color) {
+    return nitsToEncoding(color, destinationNamedTransferFunction);
+}
+)COLORSPACE");
 
 QByteArray ShaderManager::generateFragmentSource(ShaderTraits traits) const
 {
@@ -744,6 +918,17 @@ QByteArray ShaderManager::generateFragmentSource(ShaderTraits traits) const
             stream << "#version 140\n\n";
         }
 
+        if (traits & ShaderTrait::MapExternalTexture) {
+            // A preprocessor directive must come before any other token, so it goes right after
+            // the version line. Requesting an extension the driver does not have is a compile
+            // error, so it is only requested when it is actually available.
+            if (const char *extension = externalTextureExtensionName()) {
+                stream << "#extension " << extension << " : require\n\n";
+            } else {
+                qCWarning(LIBKWINGLUTILS) << "The driver cannot sample external OES textures, the shader will fail to compile";
+            }
+        }
+
         varying = glsl_140 ? QByteArrayLiteral("in") : QByteArrayLiteral("varying");
         textureLookup = glsl_140 ? QByteArrayLiteral("texture") : QByteArrayLiteral("texture2D");
         output = glsl_140 ? QByteArrayLiteral("fragColor") : QByteArrayLiteral("gl_FragColor");
@@ -755,7 +940,13 @@ QByteArray ShaderManager::generateFragmentSource(ShaderTraits traits) const
         }
 
         if (traits & ShaderTrait::MapExternalTexture) {
-            stream << "#extension GL_OES_EGL_image_external : require\n";
+            // A preprocessor directive must come before any other token, so this cannot be next to
+            // the sampler declaration below.
+            if (const char *extension = externalTextureExtensionName()) {
+                stream << "#extension " << extension << " : require\n\n";
+            } else {
+                qCWarning(LIBKWINGLUTILS) << "The driver cannot sample external OES textures, the shader will fail to compile";
+            }
         }
 
         // From the GLSL ES specification:
@@ -769,12 +960,12 @@ QByteArray ShaderManager::generateFragmentSource(ShaderTraits traits) const
     }
 
 
-    if (traits & ShaderTrait::MapExternalTexture) {
-        stream << "uniform samplerExternalOES sampler;\n";
-    }
-
-    if (traits & ShaderTrait::MapTexture) {
-        stream << (traits & ShaderTrait::MapExternalTexture ? "" : "uniform sampler2D sampler;\n");
+    if (traits & (ShaderTrait::MapTexture | ShaderTrait::MapExternalTexture)) {
+        if (traits & ShaderTrait::MapExternalTexture) {
+            stream << "uniform samplerExternalOES sampler;\n";
+        } else {
+            stream << "uniform sampler2D sampler;\n";
+        }
 
         if (traits & ShaderTrait::Modulate) {
             stream << "uniform vec4 modulation;\n";
@@ -790,21 +981,32 @@ QByteArray ShaderManager::generateFragmentSource(ShaderTraits traits) const
         stream << "uniform vec4 geometryColor;\n";
     }
 
+    if (traits & ShaderTrait::TransformColorspace) {
+        stream << "\n" << s_colormanagementShader << "\n";
+    }
+
     if (output != QByteArrayLiteral("gl_FragColor")) {
         stream << "\nout vec4 " << output << ";\n";
     }
 
     stream << "\nvoid main(void)\n{\n";
-    if (traits & ShaderTrait::MapTexture) {
+    if (traits & (ShaderTrait::MapTexture | ShaderTrait::MapExternalTexture)) {
         stream << "vec2 texcoordC = texcoord0;\n";
 
-        if (traits & (ShaderTrait::Modulate | ShaderTrait::AdjustSaturation)) {
+        const bool transformColorspace = traits & ShaderTrait::TransformColorspace;
+        if (transformColorspace || (traits & (ShaderTrait::Modulate | ShaderTrait::AdjustSaturation))) {
             stream << "    vec4 texel = " << textureLookup << "(sampler, texcoordC);\n";
+            if (transformColorspace) {
+                stream << "    texel = sourceEncodingToNitsInDestinationColorspace(texel);\n";
+            }
             if (traits & ShaderTrait::Modulate) {
                 stream << "    texel *= modulation;\n";
             }
             if (traits & ShaderTrait::AdjustSaturation) {
                 stream << "    texel.rgb = mix(vec3(dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722))), texel.rgb, saturation);\n";
+            }
+            if (transformColorspace) {
+                stream << "    texel = nitsToDestinationEncoding(texel);\n";
             }
 
             stream << "    " << output << " = texel;\n";
@@ -839,7 +1041,13 @@ std::unique_ptr<GLShader> ShaderManager::generateCustomShader(ShaderTraits trait
 #endif
 
     std::unique_ptr<GLShader> shader{new GLShader(GLShader::ExplicitLinking)};
-    shader->load(vertex, fragment);
+    if (!shader->load(vertex, fragment)) {
+        // A stage failed to compile. Some drivers (Mesa) still report a successful link when only
+        // one stage was attached, which would make the shader look valid, so stop here and let the
+        // caller detect the failure through isValid().
+        qCWarning(LIBKWINGLUTILS) << "Failed to compile a shader for traits" << quint32(traits);
+        return shader;
+    }
 
     shader->bindAttributeLocation("position", VA_Position);
     shader->bindAttributeLocation("texcoord", VA_TexCoord);
@@ -931,6 +1139,18 @@ GLShader *ShaderManager::pushShader(ShaderTraits traits)
 
 void ShaderManager::pushShader(GLShader *shader)
 {
+    if (!shader) {
+        qCWarning(LIBKWINGLUTILS) << "Cannot push a null shader";
+        return;
+    }
+    // A shader that failed to compile stays cached so the failure is not retried every frame, but
+    // a program that was never linked must not be bound. It is still pushed so that the pop/shader
+    // stack stays balanced for the caller.
+    if (!shader->isValid()) {
+        qCWarning(LIBKWINGLUTILS) << "Cannot push an invalid shader";
+        m_boundShaders.push(shader);
+        return;
+    }
     // only bind shader if it is not already bound
     if (shader != getBoundShader()) {
         shader->bind();
@@ -1178,7 +1398,7 @@ void GLFramebuffer::initFBO(GLTexture *colorAttachment)
     mValid = true;
 }
 
-void GLFramebuffer::blitFromFramebuffer(const QRect &source, const QRect &destination, GLenum filter)
+void GLFramebuffer::blitFromFramebuffer(const QRect &source, const QRect &destination, GLenum filter, bool flipX, bool flipY)
 {
     if (!valid()) {
         return;
@@ -1193,10 +1413,16 @@ void GLFramebuffer::blitFromFramebuffer(const QRect &source, const QRect &destin
     const QRect s = source.isNull() ? QRect(QPoint(0, 0), top->size()) : source;
     const QRect d = destination.isNull() ? QRect(QPoint(0, 0), size()) : destination;
 
-    const GLuint srcX0 = s.x();
-    const GLuint srcY0 = top->size().height() - (s.y() + s.height());
-    const GLuint srcX1 = s.x() + s.width();
-    const GLuint srcY1 = top->size().height() - s.y();
+    GLuint srcX0 = s.x();
+    GLuint srcY0 = top->size().height() - (s.y() + s.height());
+    GLuint srcX1 = s.x() + s.width();
+    GLuint srcY1 = top->size().height() - s.y();
+    if (flipX) {
+        std::swap(srcX0, srcX1);
+    }
+    if (flipY) {
+        std::swap(srcY0, srcY1);
+    }
 
     const GLuint dstX0 = d.x();
     const GLuint dstY0 = mSize.height() - (d.y() + d.height());
@@ -1207,6 +1433,7 @@ void GLFramebuffer::blitFromFramebuffer(const QRect &source, const QRect &destin
 
     GLFramebuffer::popFramebuffer();
 }
+
 
 GLTexture *GLFramebuffer::colorAttachment() const
 {
@@ -1781,7 +2008,6 @@ void GLVertexBufferPrivate::bindArrays()
         GLShader *shader = ShaderManager::instance()->getBoundShader();
         shader->setUniform(GLShader::Color, color);
     }
-
     glBindBuffer(GL_ARRAY_BUFFER, buffer);
 
     BitfieldIterator it(enabledArrays);

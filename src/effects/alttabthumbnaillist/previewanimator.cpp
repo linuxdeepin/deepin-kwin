@@ -5,6 +5,8 @@
 
 #include "effects.h"
 #include "scene/itemrenderer.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "scene/shadowitem.h"
 #include "scene/windowitem.h"
 #include "window.h"
@@ -82,15 +84,17 @@ std::unique_ptr<GLTexture> captureItemTexture(ItemRenderer *renderer, qreal targ
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    WindowPaintData paintData(captureProjection(geometry, targetScale));
+    RenderTarget renderTarget(&framebuffer);
+    RenderViewport viewport(geometry, targetScale, renderTarget);
+    WindowPaintData paintData(viewport.projectionMatrix());
     // renderItem() 将传入项视为坐标树根节点；捕获子项时需补回其祖先的场景位移。
-    const QPointF parentPosition = item->rootPosition() - item->position();
+    QPointF parentPosition;
+    for (Item *parent = item->parentItem(); parent; parent = parent->parentItem()) {
+        parentPosition += parent->position();
+    }
     paintData.setXTranslation(parentPosition.x());
     paintData.setYTranslation(parentPosition.y());
-    // renderItem() 会覆盖根 Item 的 transform；快照捕获不得污染常态场景状态。
-    const QMatrix4x4 originalTransform = item->transform();
-    renderer->renderItem(item, Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), paintData);
-    item->setTransform(originalTransform);
+    renderer->renderItem(renderTarget, viewport, item, Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), paintData);
 
     return texture;
 }
@@ -416,7 +420,7 @@ void PreviewAnimator::prePaint(EffectWindow *window, WindowPrePaintData &data)
     }
 }
 
-bool PreviewAnimator::paint(EffectWindow *window, int mask, QRegion region, WindowPaintData &data)
+bool PreviewAnimator::paint(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *window, int mask, const QRegion &region, WindowPaintData &data)
 {
     WindowTrack *track = find(window);
     if (!track) {
@@ -440,7 +444,7 @@ bool PreviewAnimator::paint(EffectWindow *window, int mask, QRegion region, Wind
         paintData.setOpacity(paintData.opacity() * state.opacity);
         paintData.setScale(QVector2D(qreal(state.geometry.width()) / window->width(), qreal(state.geometry.height()) / window->height()));
         paintData += QPoint(state.geometry.x() - window->x(), state.geometry.y() - window->y());
-        effects->paintWindow(window, mask, region, paintData);
+        effects->paintWindow(renderTarget, viewport, window, mask, region, paintData);
     };
     const bool drawOriginal = m_gather.running && track->gather.isValid();
     const bool previewHidden = track->from.opacity == 0 && track->to.opacity == 0;
@@ -521,7 +525,7 @@ PreviewAnimator::VisualState PreviewAnimator::sample(const WindowTrack &track, q
             track.from.opacity + (track.to.opacity - track.from.opacity) * progress};
 }
 
-void PreviewAnimator::paintClosingSnapshot(ScreenPaintData &data)
+void PreviewAnimator::paintClosingSnapshot(const RenderViewport &viewport)
 {
     if (m_state != State::Closing || !m_snapshot.canPaint()) {
         return;
@@ -540,8 +544,8 @@ void PreviewAnimator::paintClosingSnapshot(ScreenPaintData &data)
     }
 
     m_snapshot.captureActiveShadowIfReady();
-    m_snapshot.paintShadow(data, state, progress);
-    m_snapshot.paintContent(data, state);
+    m_snapshot.paintShadow(viewport, state, progress);
+    m_snapshot.paintContent(viewport, state);
 }
 
 void PreviewAnimator::restore(const WindowTrack &track)
@@ -602,11 +606,11 @@ void PreviewAnimator::ClosingSnapshot::capture(EffectWindow *target)
     }
 
     ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-    const qreal targetScale = renderer->renderTargetScale();
+    const qreal targetScale = target->screen() ? target->screen()->devicePixelRatio() : 1.0;
 
     WindowItem *windowItem = static_cast<EffectWindowImpl *>(target)->windowItem();
     ShadowItem *shadowItem = windowItem->shadowItem();
-    const QRectF shadowGeometry = shadowItem ? shadowItem->mapToGlobal(shadowItem->boundingRect()) : QRectF();
+    const QRectF shadowGeometry = shadowItem ? shadowItem->mapToScene(shadowItem->boundingRect()) : QRectF();
 
     if (shaderFailed || !effects->makeOpenGLContextCurrent()) {
         return;
@@ -660,8 +664,8 @@ void PreviewAnimator::ClosingSnapshot::captureActiveShadowIfReady()
     const QPoint moved = window->frameGeometry().toAlignedRect().topLeft() - frameGeometry.topLeft();
     const QRectF inactive = shadowGeometry;
     // 两态边距可能不同。在同一窗口坐标系混合，避免把新阴影拉伸到旧边界。
-    const QRectF bounds = inactive.united(shadow->mapToGlobal(shadow->boundingRect()).translated(-moved));
-    activeShadowTexture = captureItemTexture(renderer, renderer->renderTargetScale(), shadow, bounds.translated(moved));
+    const QRectF bounds = inactive.united(shadow->mapToScene(shadow->boundingRect()).translated(-moved));
+    activeShadowTexture = captureItemTexture(renderer, window && window->screen() ? window->screen()->devicePixelRatio() : 1.0, shadow, bounds.translated(moved));
     if (activeShadowTexture) {
         inactiveShadowUV = QVector4D(bounds.width() / inactive.width(), bounds.height() / inactive.height(),
                                      (bounds.x() - inactive.x()) / inactive.width(), (bounds.y() - inactive.y()) / inactive.height());
@@ -669,7 +673,7 @@ void PreviewAnimator::ClosingSnapshot::captureActiveShadowIfReady()
     }
 }
 
-void PreviewAnimator::ClosingSnapshot::paintShadow(const ScreenPaintData &screen, const VisualState &state, qreal progress) const
+void PreviewAnimator::ClosingSnapshot::paintShadow(const RenderViewport &viewport, const VisualState &state, qreal progress) const
 {
     if (!shadowTexture || !frameGeometry.isValid() || !shadowGeometry.isValid()) {
         return;
@@ -695,11 +699,11 @@ void PreviewAnimator::ClosingSnapshot::paintShadow(const ScreenPaintData &screen
     } else {
         shadowShader->setUniform(GLShader::ModulationConstant, QVector4D(opacity, opacity, opacity, opacity));
     }
-    shadowShader->setUniform(GLShader::ModelViewProjectionMatrix, textureProjection(screen, targetShadowRect));
+    shadowShader->setUniform(GLShader::ModelViewProjectionMatrix, textureProjection(viewport, targetShadowRect));
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     shadowTexture->bind();
-    shadowTexture->render(targetShadowRect, effects->renderTargetScale());
+    shadowTexture->render(targetShadowRect, viewport.scale());
     shadowTexture->unbind();
     if (activeShadowTexture) {
         glActiveTexture(GL_TEXTURE1);
@@ -709,15 +713,15 @@ void PreviewAnimator::ClosingSnapshot::paintShadow(const ScreenPaintData &screen
     glDisable(GL_BLEND);
 }
 
-void PreviewAnimator::ClosingSnapshot::paintContent(const ScreenPaintData &screen, const VisualState &state) const
+void PreviewAnimator::ClosingSnapshot::paintContent(const RenderViewport &viewport, const VisualState &state) const
 {
     const QRect &rect = state.geometry;
     const ShaderBinder binder(shader.get());
-    shader->setUniform(GLShader::ModelViewProjectionMatrix, textureProjection(screen, rect));
+    shader->setUniform(GLShader::ModelViewProjectionMatrix, textureProjection(viewport, rect));
     const qreal scaledRadius = frameGeometry.width() > 0
-        ? radius * qreal(rect.width()) / frameGeometry.width() * effects->renderTargetScale()
+        ? radius * qreal(rect.width()) / frameGeometry.width() * viewport.scale()
         : 0;
-    shader->setUniform("size", QVector2D(rect.width() * effects->renderTargetScale(), rect.height() * effects->renderTargetScale()));
+    shader->setUniform("size", QVector2D(rect.width() * viewport.scale(), rect.height() * viewport.scale()));
     shader->setUniform("radius", float(scaledRadius));
     shader->setUniform("shadowProgress", -1.0f);
     shader->setUniform("opacity", float(state.opacity));
@@ -725,7 +729,7 @@ void PreviewAnimator::ClosingSnapshot::paintContent(const ScreenPaintData &scree
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     texture->bind();
-    texture->render(rect, effects->renderTargetScale());
+    texture->render(rect, viewport.scale());
     texture->unbind();
     glDisable(GL_BLEND);
 }

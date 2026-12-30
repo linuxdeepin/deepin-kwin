@@ -38,11 +38,11 @@
 #include <QDebug>
 #include <QPainter>
 #include <QtMath>
+#include <algorithm>
 
 namespace KWin
 {
 
-// ScreenPaintData WorkspaceSceneXRender::screen_paint;
 
 #define DOUBLE_TO_FIXED(d) ((xcb_render_fixed_t) ((d) * 65536))
 #define FIXED_TO_DOUBLE(f) ((double) ((f) / 65536.0))
@@ -66,9 +66,83 @@ std::unique_ptr<Shadow> WorkspaceSceneXRender::createShadow(Window *window)
     return std::make_unique<SceneXRenderShadow>(window);
 }
 
-DecorationRenderer *WorkspaceSceneXRender::createDecorationRenderer(Decoration::DecoratedClientImpl *impl)
+std::unique_ptr<ShadowTextureProvider> WorkspaceSceneXRender::createShadowTextureProvider(Shadow *shadow)
 {
-    return new SceneXRenderDecorationRenderer(impl);
+    return std::make_unique<SceneXRenderShadowTextureProvider>(shadow);
+}
+
+SceneXRenderShadowTextureProvider::SceneXRenderShadowTextureProvider(Shadow *shadow)
+    : ShadowTextureProvider(shadow)
+{
+}
+
+SceneXRenderShadowTextureProvider::~SceneXRenderShadowTextureProvider()
+{
+    delete m_picture;
+}
+
+xcb_render_picture_t SceneXRenderShadowTextureProvider::picture() const
+{
+    if (!m_picture) {
+        return XCB_RENDER_PICTURE_NONE;
+    }
+    return *m_picture;
+}
+
+void SceneXRenderShadowTextureProvider::update()
+{
+    delete m_picture;
+    m_picture = nullptr;
+
+    QImage image;
+    if (m_shadow->hasDecorationShadow()) {
+        image = m_shadow->decorationShadowImage();
+    } else {
+        const QSize top(m_shadow->shadowElement(Shadow::ShadowElementTop).size());
+        const QSize topRight(m_shadow->shadowElement(Shadow::ShadowElementTopRight).size());
+        const QSize right(m_shadow->shadowElement(Shadow::ShadowElementRight).size());
+        const QSize bottom(m_shadow->shadowElement(Shadow::ShadowElementBottom).size());
+        const QSize bottomLeft(m_shadow->shadowElement(Shadow::ShadowElementBottomLeft).size());
+        const QSize left(m_shadow->shadowElement(Shadow::ShadowElementLeft).size());
+        const QSize topLeft(m_shadow->shadowElement(Shadow::ShadowElementTopLeft).size());
+        const QSize bottomRight(m_shadow->shadowElement(Shadow::ShadowElementBottomRight).size());
+
+        const int width = std::max({topLeft.width(), left.width(), bottomLeft.width()}) + std::max(top.width(), bottom.width()) + std::max({topRight.width(), right.width(), bottomRight.width()});
+        const int height = std::max({topLeft.height(), top.height(), topRight.height()}) + std::max(left.height(), right.height()) + std::max({bottomLeft.height(), bottom.height(), bottomRight.height()});
+        if (width == 0 || height == 0) {
+            return;
+        }
+
+        image = QImage(width, height, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+
+        const int innerRectTop = std::max({topLeft.height(), top.height(), topRight.height()});
+        const int innerRectLeft = std::max({topLeft.width(), left.width(), bottomLeft.width()});
+
+        QPainter p(&image);
+        p.drawImage(QRectF(0, 0, topLeft.width(), topLeft.height()), m_shadow->shadowElement(Shadow::ShadowElementTopLeft));
+        p.drawImage(QRectF(innerRectLeft, 0, top.width(), top.height()), m_shadow->shadowElement(Shadow::ShadowElementTop));
+        p.drawImage(QRectF(width - topRight.width(), 0, topRight.width(), topRight.height()), m_shadow->shadowElement(Shadow::ShadowElementTopRight));
+        p.drawImage(QRectF(0, innerRectTop, left.width(), left.height()), m_shadow->shadowElement(Shadow::ShadowElementLeft));
+        p.drawImage(QRectF(width - right.width(), innerRectTop, right.width(), right.height()), m_shadow->shadowElement(Shadow::ShadowElementRight));
+        p.drawImage(QRectF(0, height - bottomLeft.height(), bottomLeft.width(), bottomLeft.height()), m_shadow->shadowElement(Shadow::ShadowElementBottomLeft));
+        p.drawImage(QRectF(innerRectLeft, height - bottom.height(), bottom.width(), bottom.height()), m_shadow->shadowElement(Shadow::ShadowElementBottom));
+        p.drawImage(QRectF(width - bottomRight.width(), height - bottomRight.height(), bottomRight.width(), bottomRight.height()), m_shadow->shadowElement(Shadow::ShadowElementBottomRight));
+        p.end();
+    }
+
+    if (image.isNull()) {
+        return;
+    }
+    if (image.format() != QImage::Format_ARGB32_Premultiplied) {
+        image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    }
+    m_picture = new XRenderPicture(image);
+}
+
+std::unique_ptr<DecorationRenderer> WorkspaceSceneXRender::createDecorationRenderer(Decoration::DecoratedClientImpl *impl)
+{
+    return std::make_unique<SceneXRenderDecorationRenderer>(impl);
 }
 
 
@@ -209,3 +283,4 @@ void SceneXRenderDecorationRenderer::resizePixmaps()
 }
 
 }
+

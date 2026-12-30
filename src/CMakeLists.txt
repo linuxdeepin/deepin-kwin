@@ -1,4 +1,5 @@
 # for things that are also used by kwin libraries
+set(KWIN_BUILD_X11 1)
 configure_file(libkwineffects/kwinconfig.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/libkwineffects/kwinconfig.h)
 configure_file(config-kwin.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config-kwin.h)
 
@@ -72,14 +73,11 @@ target_sources(kwin PRIVATE
     core/renderlayer.cpp
     core/renderlayerdelegate.cpp
     core/renderloop.cpp
-    core/rendertarget.cpp
     core/session.cpp
     core/session_consolekit.cpp
     core/session_logind.cpp
     core/session_noop.cpp
     cursor.cpp
-    cursordelegate_opengl.cpp
-    cursordelegate_qpainter.cpp
     cursorsource.cpp
     dbusinterface.cpp
     debug_console.cpp
@@ -146,6 +144,9 @@ target_sources(kwin PRIVATE
     rootinfo_filter.cpp
     rulebooksettings.cpp
     rules.cpp
+    scene/rootitem.cpp
+    scene/cursordelegate_opengl.cpp
+    scene/cursordelegate_qpainter.cpp
     scene/cursoritem.cpp
     scene/cursorscene.cpp
     scene/backgroundeffectitem.cpp
@@ -494,6 +495,7 @@ install(
         ${KDE_INSTALL_DBUSINTERFACEDIR}
 )
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kwin_export.h DESTINATION ${KDE_INSTALL_INCLUDEDIR} COMPONENT Devel)
+
 
 # Install the KWin/Script service type
 if (KF_MAJOR_VERSION EQUAL "5")

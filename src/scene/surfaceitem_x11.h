@@ -15,6 +15,7 @@ namespace KWin
 {
 
 class Deleted;
+class Window;
 
 /**
  * The SurfaceItemX11 class represents an X11 surface in the scene.
@@ -24,7 +25,7 @@ class KWIN_EXPORT SurfaceItemX11 : public SurfaceItem
     Q_OBJECT
 
 public:
-    explicit SurfaceItemX11(Window *window, Scene *scene, Item *parent = nullptr);
+    explicit SurfaceItemX11(Window *window, Item *parent = nullptr);
     ~SurfaceItemX11() override;
 
     Window *window() const;
@@ -37,12 +38,12 @@ public:
     void forgetDamage();
     void destroyDamage();
 
-    QVector<QRectF> shape() const override;
+    QList<QRectF> shape() const override;
     QRegion opaque() const override;
 
 private Q_SLOTS:
-    void handleBufferGeometryChanged(Window *window, const QRectF &old);
-    void handleGeometryShapeChanged();
+    void handleBufferGeometryChanged(Window *window, const QRectF &oldGeometry);
+    void handleShapeChanged();
     void handleWindowClosed(Window *original, Deleted *deleted);
 
 protected:
@@ -75,4 +76,4 @@ private:
     xcb_pixmap_t m_pixmap = XCB_PIXMAP_NONE;
 };
 
-} // namespace KWaylandServer
+} // namespace KWin

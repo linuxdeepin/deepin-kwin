@@ -99,6 +99,8 @@ private:
     EGLDisplay m_display = EGL_NO_DISPLAY;
     EGLSurface m_surface = EGL_NO_SURFACE;
     EGLContext m_context = EGL_NO_CONTEXT;
+    GLuint m_vao = 0;
+    bool m_vaoChecked = false;
     EGLConfig m_config = nullptr;
     // note: m_dmaBuf is nullptr if this is not the primary backend
     EglDmabuf *m_dmaBuf = nullptr;

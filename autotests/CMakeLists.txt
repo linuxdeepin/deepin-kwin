@@ -338,3 +338,47 @@ target_link_libraries(testHaloGeometry
 )
 add_test(NAME kwin-testHaloGeometry COMMAND testHaloGeometry)
 ecm_mark_as_test(testHaloGeometry)
+
+########################################################
+# Test Xwayland display name parsing and socket selection
+########################################################
+add_executable(testXwaylandDisplay test_xwayland_display.cpp)
+target_link_libraries(testXwaylandDisplay
+    Qt${QT_MAJOR_VERSION}::Test
+    KWinXwaylandCommon
+)
+add_test(NAME kwin-testXwaylandDisplay COMMAND testXwaylandDisplay)
+ecm_mark_as_test(testXwaylandDisplay)
+
+########################################################
+# Test virtual backend dmabuf creation
+########################################################
+add_executable(testVirtualBackendDmabuf test_virtual_backend_dmabuf.cpp)
+target_link_libraries(testVirtualBackendDmabuf
+    Qt${QT_MAJOR_VERSION}::Test
+    kwin
+)
+add_test(NAME kwin-testVirtualBackendDmabuf COMMAND testVirtualBackendDmabuf)
+ecm_mark_as_test(testVirtualBackendDmabuf)
+
+########################################################
+# Test OutputTransform
+########################################################
+add_executable(testOutputTransform output_transform_test.cpp)
+target_link_libraries(testOutputTransform
+    Qt${QT_MAJOR_VERSION}::Test
+    kwin
+)
+add_test(NAME kwin-testOutputTransform COMMAND testOutputTransform)
+ecm_mark_as_test(testOutputTransform)
+
+########################################################
+# Test Colorspaces
+########################################################
+add_executable(testColorspaces test_colorspaces.cpp)
+target_link_libraries(testColorspaces
+    Qt${QT_MAJOR_VERSION}::Test
+    kwin
+)
+add_test(NAME kwin-testColorspaces COMMAND testColorspaces)
+ecm_mark_as_test(testColorspaces)

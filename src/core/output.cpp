@@ -608,4 +608,5 @@ void Output::setPosition(QPoint pos)
     Q_EMIT geometryChanged();
 }
 
+
 } // namespace KWin

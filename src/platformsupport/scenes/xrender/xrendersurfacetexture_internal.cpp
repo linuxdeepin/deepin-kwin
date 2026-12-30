@@ -15,4 +15,13 @@ XRenderSurfaceTextureInternal::XRenderSurfaceTextureInternal(XRenderBackend *bac
 {
 }
 
+bool XRenderSurfaceTextureInternal::create()
+{
+    return false;
+}
+
+void XRenderSurfaceTextureInternal::update(const QRegion &region)
+{
+}
+
 } // namespace KWin

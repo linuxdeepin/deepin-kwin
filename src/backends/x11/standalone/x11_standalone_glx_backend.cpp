@@ -154,6 +154,12 @@ GlxBackend::~GlxBackend()
     }
     // TODO: cleanup in error case
     // do cleanup after initBuffer()
+    if (m_vao != 0) {
+        if (!hasDetectedGraphicsReset() && makeCurrent()) {
+            glDeleteVertexArrays(1, &m_vao);
+        }
+        m_vao = 0;
+    }
     cleanupGL();
     doneCurrent();
 
@@ -856,6 +862,23 @@ bool GlxBackend::makeCurrent()
         context->doneCurrent();
     }
     const bool current = glXMakeCurrent(display(), glxWindow, ctx);
+    if (current && !GLPlatform::instance()->isGLES()) {
+        // Core profile contexts require a vertex array object to be bound for vertex array
+        // operations like glVertexAttribPointer. Bind a single dummy VAO for everything.
+        if (!m_vaoChecked) {
+            m_vaoChecked = true;
+            while (glGetError() != GL_NO_ERROR) {
+            }
+            glGenVertexArrays(1, &m_vao);
+            if (glGetError() != GL_NO_ERROR) {
+                qCWarning(KWIN_X11STANDALONE) << "Vertex array objects are not supported, rendering may fail.";
+                m_vao = 0;
+            }
+        }
+        if (m_vao != 0) {
+            glBindVertexArray(m_vao);
+        }
+    }
     return current;
 }
 
@@ -969,6 +992,7 @@ bool GlxPixmapTexturePrivate::create(SurfacePixmapX11 *texture)
     }
     m_size = texture->size();
     m_yInverted = info.y_inverted ? true : false;
+    m_textureToBufferTransform = info.y_inverted ? OutputTransform::FlipY : OutputTransform::Normal;
     m_canUseMipmaps = false;
 
     glGenTextures(1, &m_texture);

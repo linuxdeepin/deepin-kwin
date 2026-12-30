@@ -64,6 +64,7 @@ class Shadow;
 class SurfaceItem;
 class VirtualDesktop;
 class WindowItem;
+class Item;
 class DecorationStyle;
 
 /**
@@ -1089,7 +1090,11 @@ public:
     void setShortcut(const QString &cut);
     bool performMouseCommand(Options::MouseCommand, const QPointF &globalPos);
     void setOnAllDesktops(bool set);
+    // 0xFFFFFFFE in _NET_WM_DESKTOP: pin the window to the trailing desktop.
+    static constexpr int PinnedToLastDesktop = -2;
     void setDesktop(int);
+    bool isPinnedToLastDesktop() const;
+    void setPinnedToLastDesktop(bool pinned);
     void enterDesktop(VirtualDesktop *desktop);
     void leaveDesktop(VirtualDesktop *desktop);
 
@@ -1754,7 +1759,7 @@ protected:
     void getWmOpaqueRegion();
     void discardShapeRegion();
 
-    virtual std::unique_ptr<WindowItem> createItem(Scene *scene) = 0;
+    virtual std::unique_ptr<WindowItem> createItem(Item *parentItem) = 0;
 
     void getResourceClass();
     void setResourceClass(const QString &name, const QString &className = QString());

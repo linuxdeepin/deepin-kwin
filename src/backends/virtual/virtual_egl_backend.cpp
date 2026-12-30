@@ -17,6 +17,8 @@
 // kwin libs
 #include <kwinglutils.h>
 
+#include <gbm.h>
+
 #ifndef EGL_PLATFORM_SURFACELESS_MESA
 #define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
 #endif
@@ -66,12 +68,15 @@ VirtualEglBackend::VirtualEglBackend(VirtualBackend *b)
 {
     // Egl is always direct rendering
     setIsDirectRendering(true);
+
+    b->setEglBackend(this);
 }
 
 VirtualEglBackend::~VirtualEglBackend()
 {
     m_outputs.clear();
     cleanup();
+    m_backend->setEglBackend(nullptr);
 }
 
 bool VirtualEglBackend::initializeEgl()
@@ -81,6 +86,26 @@ bool VirtualEglBackend::initializeEgl()
 
     // Use eglGetPlatformDisplayEXT() to get the display pointer
     // if the implementation supports it.
+    if (display == EGL_NO_DISPLAY) {
+        const bool hasMesaGBM = hasClientExtension(QByteArrayLiteral("EGL_MESA_platform_gbm"));
+        const bool hasKhrGBM = hasClientExtension(QByteArrayLiteral("EGL_KHR_platform_gbm"));
+        if (hasClientExtension(QByteArrayLiteral("EGL_EXT_platform_base")) && (hasMesaGBM || hasKhrGBM)) {
+            if (gbm_device *device = m_backend->gbmDevice()) {
+                display = eglGetPlatformDisplayEXT(hasMesaGBM ? EGL_PLATFORM_GBM_MESA : EGL_PLATFORM_GBM_KHR, device, nullptr);
+                if (display != EGL_NO_DISPLAY) {
+                    setEglDisplay(display);
+                    if (initEglAPI()) {
+                        return true;
+                    }
+                    qCWarning(KWIN_VIRTUAL) << "Failed to initialize EGL on the gbm device, falling back to surfaceless";
+                    eglTerminate(display);
+                    setEglDisplay(EGL_NO_DISPLAY);
+                    display = EGL_NO_DISPLAY;
+                }
+            }
+        }
+    }
+
     if (display == EGL_NO_DISPLAY) {
         // first try surfaceless
         if (hasClientExtension(QByteArrayLiteral("EGL_MESA_platform_surfaceless"))) {

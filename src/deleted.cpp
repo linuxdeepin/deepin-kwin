@@ -52,7 +52,7 @@ Deleted::~Deleted()
     }
 }
 
-std::unique_ptr<WindowItem> Deleted::createItem(Scene *scene)
+std::unique_ptr<WindowItem> Deleted::createItem(Item *parentItem)
 {
     Q_UNREACHABLE();
 }

@@ -18,37 +18,41 @@ RenderTarget::RenderTarget()
 {
 }
 
-RenderTarget::RenderTarget(GLFramebuffer *fbo)
+RenderTarget::RenderTarget(GLFramebuffer *fbo, const ColorDescription &colorDescription)
     : m_nativeHandle(fbo)
+    , m_transform(fbo && fbo->colorAttachment() ? fbo->colorAttachment()->contentTransform() : OutputTransform())
+    , m_colorDescription(colorDescription)
 {
 }
 
-RenderTarget::RenderTarget(QImage *image)
+RenderTarget::RenderTarget(QImage *image, const ColorDescription &colorDescription)
     : m_nativeHandle(image)
+    , m_colorDescription(colorDescription)
 {
 }
 
-RenderTarget::RenderTarget(xcb_render_picture_t *renderPicture)
+RenderTarget::RenderTarget(xcb_render_picture_t *renderPicture, const QSize &size, const ColorDescription &colorDescription)
     : m_nativeHandle(renderPicture)
+    , m_colorDescription(colorDescription)
+    , m_size(size)
 {
 }
 
+RenderTarget::RenderTarget(xcb_render_picture_t *renderPicture, const ColorDescription &colorDescription)
+    : m_nativeHandle(renderPicture)
+    , m_colorDescription(colorDescription)
+{
+}
 
 QSize RenderTarget::size() const
 {
     if (auto fbo = std::get_if<GLFramebuffer *>(&m_nativeHandle)) {
-        return (*fbo)->size();
+        return *fbo ? (*fbo)->size() : QSize();
     } else if (auto image = std::get_if<QImage *>(&m_nativeHandle)) {
-        return (*image)->size();
-    }
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    else if (auto renderPicture = std::get_if<xcb_render_picture_t *>(&m_nativeHandle)) {
-        QDesktopWidget desktopWidget;
-        QRect screenRect = desktopWidget.screenGeometry();
-        return QSize(screenRect.width(), screenRect.height());
-    }
-#endif
-    else {
+        return *image ? (*image)->size() : QSize();
+    } else if (auto renderPicture = std::get_if<xcb_render_picture_t *>(&m_nativeHandle)) {
+        return m_size;
+    } else {
         Q_UNREACHABLE();
     }
 }
@@ -56,6 +60,33 @@ QSize RenderTarget::size() const
 RenderTarget::NativeHandle RenderTarget::nativeHandle() const
 {
     return m_nativeHandle;
+}
+
+OutputTransform RenderTarget::transform() const
+{
+    return m_transform;
+}
+
+const ColorDescription &RenderTarget::colorDescription() const
+{
+    return m_colorDescription;
+}
+
+GLFramebuffer *RenderTarget::framebuffer() const
+{
+    if (auto fbo = std::get_if<GLFramebuffer *>(&m_nativeHandle)) {
+        return *fbo;
+    }
+    return nullptr;
+}
+
+
+QImage *RenderTarget::image() const
+{
+    if (auto image = std::get_if<QImage *>(&m_nativeHandle)) {
+        return *image;
+    }
+    return nullptr;
 }
 
 void RenderTarget::setDevicePixelRatio(qreal ratio)

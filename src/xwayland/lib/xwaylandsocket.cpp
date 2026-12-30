@@ -9,6 +9,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QStringView>
 
 #if (QT_VERSION > QT_VERSION_CHECK(5, 11, 3))
 #include <QScopeGuard>
@@ -168,13 +169,45 @@ static bool checkSocketsDirectory()
     return true;
 }
 
-XwaylandSocket::XwaylandSocket(OperationMode mode)
+int xwaylandDisplayNumber(const QString &displayName)
+{
+    if (!displayName.startsWith(QLatin1Char(':'))) {
+        return -1;
+    }
+    const QStringView number = QStringView(displayName).mid(1);
+    if (number.isEmpty()) {
+        return -1;
+    }
+    for (const QChar character : number) {
+        if (!character.isDigit()) {
+            return -1;
+        }
+    }
+    bool ok = false;
+    const int display = number.toInt(&ok);
+    if (!ok || display < 0 || display > 65535) {
+        return -1;
+    }
+    return display;
+}
+
+XwaylandSocket::XwaylandSocket(OperationMode mode, int preferredDisplay)
 {
     if (!checkSocketsDirectory()) {
         return;
     }
 
+    QVector<int> candidates;
+    if (preferredDisplay >= 0) {
+        candidates << preferredDisplay;
+    }
     for (int display = 0; display < 100; ++display) {
+        if (display != preferredDisplay) {
+            candidates << display;
+        }
+    }
+
+    for (int display : candidates) {
         const QString socketFilePath = socketFileNameForDisplay(display);
         const QString lockFilePath = lockFileNameForDisplay(display);
 

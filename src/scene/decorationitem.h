@@ -37,9 +37,12 @@ public:
     QRegion damage() const;
     void addDamage(const QRegion &region);
     void resetDamage();
+    // True once the decorated client was destroyed, e.g. while the window is closing.
+    bool isClientGone() const;
 
     qreal effectiveDevicePixelRatio() const;
     qreal devicePixelRatio() const;
+    QImage renderToImage(const QRect &geo);
     void setDevicePixelRatio(qreal dpr);
 
     // Reserve some space for padding. We pad decoration parts to avoid texture bleeding.
@@ -61,7 +64,6 @@ protected:
     {
         m_imageSizesDirty = false;
     }
-    QImage renderToImage(const QRect &geo);
     void renderToPainter(QPainter *painter, const QRect &rect);
 
 private:
@@ -79,16 +81,16 @@ class KWIN_EXPORT DecorationItem : public Item
     Q_OBJECT
 
 public:
-    explicit DecorationItem(KDecoration2::Decoration *decoration, Window *window, Scene *scene, Item *parent = nullptr);
+    explicit DecorationItem(KDecoration2::Decoration *decoration, Window *window, Item *parent = nullptr);
 
     DecorationRenderer *renderer() const;
     Window *window() const;
 
-    QVector<QRectF> shape() const override final;
+    QList<QRectF> shape() const override final;
     QRegion opaque() const override final;
 
 private Q_SLOTS:
-    void handleFrameGeometryChanged();
+    void handleDecorationGeometryChanged();
     void handleWindowClosed(Window *original, Deleted *deleted);
     void handleOutputChanged();
     void handleOutputScaleChanged();
@@ -102,7 +104,6 @@ private:
     QPointer<Output> m_output;
     QPointer<KDecoration2::Decoration> m_decoration;
     std::unique_ptr<DecorationRenderer> m_renderer;
-    bool isExisted = true;
 };
 
 } // namespace KWin

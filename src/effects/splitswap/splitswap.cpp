@@ -7,6 +7,7 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 #include "splitswap.h"
+#include "core/renderviewport.h"
 #include "workspace.h"
 
 #include <QDBusReply>
@@ -62,9 +63,9 @@ void SplitSwapEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::mill
     effects->prePaintScreen(data, presentTime);
 }
 
-void SplitSwapEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void SplitSwapEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 }
 
 void SplitSwapEffect::postPaintScreen()
@@ -102,28 +103,28 @@ void SplitSwapEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, 
     effects->prePaintWindow(w, data, presentTime);
 }
 
-void SplitSwapEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void SplitSwapEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (!isActive() || w->screen() != m_dragScreen) {
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
 
     if (w->isDesktop()) {
         auto m_bkBlurShader = ShaderManager::instance()->pushShader(ShaderTrait::MapTexture);
-        const QRectF rect = scaledRect(w->frameGeometry(), effects->renderTargetScale());
-        QMatrix4x4 mvp(data.projectionMatrix());
+        const QRectF rect = scaledRect(w->frameGeometry(), viewport.scale());
+        QMatrix4x4 mvp(viewport.projectionMatrix());
         mvp.translate(rect.x(), rect.y());
         m_bkBlurShader->setUniform(GLShader::ModelViewProjectionMatrix, mvp);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         QString screenName = w->screen()->name();
         if (!m_bgTextures[screenName]) {
-            effects->paintWindow(w, mask, region, data);
+            effects->paintWindow(renderTarget, viewport, w, mask, region, data);
             return ;
         }
         m_bgTextures[screenName]->bind();
-        m_bgTextures[screenName]->render(infiniteRegion(), w->frameGeometry().toRect(), effects->renderTargetScale());
+        m_bgTextures[screenName]->render(infiniteRegion(), w->frameGeometry().toRect(), viewport.scale());
         m_bgTextures[screenName]->unbind();
         glDisable(GL_BLEND);
         ShaderManager::instance()->popShader();
@@ -159,7 +160,7 @@ void SplitSwapEffect::paintWindow(EffectWindow *w, int mask, QRegion region, Win
             data += QPoint(xPos - w->x(), m_workarea.y() - w->y());
         }
     }
-    effects->paintWindow(w, mask, region, data);
+    effects->paintWindow(renderTarget, viewport, w, mask, region, data);
 }
 
 static QString toRealPath(const QString &path)

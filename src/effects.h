@@ -12,8 +12,11 @@
 
 #include "kwineffectsex.h"
 
+#include "core/output.h"
 #include "kwinoffscreenquickview.h"
+#include "main.h"
 #include "scene/workspacescene.h"
+#include "window.h"
 
 #include <QFont>
 #include <QHash>
@@ -43,6 +46,9 @@ class WindowPropertyNotifyX11Filter;
 class TabletEvent;
 class TabletPadId;
 class TabletToolId;
+class Output;
+class RenderTarget;
+class RenderViewport;
 
 class KWIN_EXPORT EffectsHandlerImpl : public EffectsHandlerEx
 {
@@ -55,16 +61,16 @@ public:
     EffectsHandlerImpl(Compositor *compositor, WorkspaceScene *scene);
     ~EffectsHandlerImpl() override;
     void prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime) override;
-    void paintScreen(int mask, const QRegion &region, ScreenPaintData &data) override;
+    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen) override;
+    void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
     void postPaintScreen() override;
     void prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::chrono::milliseconds presentTime) override;
-    void paintWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
     void postPaintWindow(EffectWindow *w) override;
 
     Effect *provides(Effect::Feature ef);
 
-    void drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
-    void renderWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
+    void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
+    void renderWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
 
     QString getActiveColor() override;
 
@@ -264,7 +270,7 @@ public:
 
     EffectType effectType() const override;
 
-    void renderOffscreenQuickView(OffscreenQuickView *effectQuickView) const override;
+    void renderOffscreenQuickView(const RenderTarget &renderTarget, const RenderViewport &viewport, OffscreenQuickView *effectQuickView) const override;
 
     SessionState sessionState() const override;
     QList<EffectScreen *> screens() const override;
@@ -274,8 +280,6 @@ public:
     EffectScreen *findScreen(Output *output) const override;
     void renderScreen(EffectScreen *screen) override;
     bool isCursorHidden() const override;
-    QRect renderTargetRect() const override;
-    qreal renderTargetScale() const override;
     void enableEffect(const QString& name, bool enable);
 
     KWin::EffectWindow *inputPanel() const override;
@@ -720,8 +724,8 @@ public:
     ~EffectFrameImpl() override;
 
     void free() override;
-    void render(const QRegion &region = infiniteRegion(), double opacity = 1.0, double frameOpacity = 1.0) override;
-    void renderPixmap(const QRegion &region = infiniteRegion(), double opacity = 1.0) override;
+    void render(const RenderTarget &renderTarget, const RenderViewport &viewport, const QRegion &region = infiniteRegion(), double opacity = 1.0, double frameOpacity = 1.0) override;
+    void renderPixmap(const RenderTarget &renderTarget, const RenderViewport &viewport, const QRegion &region = infiniteRegion(), double opacity = 1.0) override;
     Qt::Alignment alignment() const override;
     void setAlignment(Qt::Alignment alignment) override;
     const QFont &font() const override;

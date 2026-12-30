@@ -154,10 +154,10 @@ void HaloEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::
     m_frameDamage |= belowDamage;
 }
 
-void HaloEffect::drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+void HaloEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
-    drawHalo(w, mask, region, data);
-    effects->drawWindow(w, mask, region, data);
+    drawHalo(viewport, w, mask, region, data);
+    effects->drawWindow(renderTarget, viewport, w, mask, region, data);
 }
 
 void HaloEffect::slotWindowDeleted(EffectWindow *w)
@@ -209,7 +209,7 @@ void HaloEffect::prePaintHalo(EffectWindow *w, WindowPrePaintData &data)
         if (!windowItem) {
             return;
         }
-        halo.geometryItem = std::make_unique<Item>(windowItem->scene(), windowItem);
+        halo.geometryItem = std::make_unique<Item>(windowItem);
         // Invisible geometry-only item: widens the window item's bounding rect
         // so damage clipping does not drop the halo paint outside the frame.
         halo.geometryItem->setVisible(false);
@@ -240,7 +240,7 @@ void HaloEffect::prePaintHalo(EffectWindow *w, WindowPrePaintData &data)
     }
 }
 
-void HaloEffect::drawHalo(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+void HaloEffect::drawHalo(const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     auto it = m_halos.find(w);
     if (it == m_halos.end() || it->second.geometry.haloRect.isNull()) {
@@ -265,7 +265,7 @@ void HaloEffect::drawHalo(EffectWindow *w, int mask, const QRegion &region, Wind
         return;
     }
 
-    const qreal scale = effects->renderTargetScale();
+    const qreal scale = viewport.scale();
     const QRect deviceHaloRect = scaledRect(QRectF(halo.geometry.haloRect), scale).toRect();
     const QSize textureSize = deviceHaloRect.size();
     if (textureSize.isEmpty()) {
@@ -321,7 +321,7 @@ void HaloEffect::drawHalo(EffectWindow *w, int mask, const QRegion &region, Wind
                 continue;
             }
             const QRect source = haloScaleRect(QRectF(destination), 1.0 / textureScaleX, 1.0 / textureScaleY).translated(halo.geometry.haloRect.topLeft()) & halo.geometry.haloRect;
-            halo.framebuffer->blitFromFramebuffer(effects->mapToRenderTarget(QRectF(source)).toRect(), destination);
+            halo.framebuffer->blitFromFramebuffer(viewport.mapToRenderTarget(QRectF(source)).toRect(), destination);
         }
 
         // 3. Separable Gaussian: horizontal texture -> intermediate, vertical
@@ -387,7 +387,7 @@ void HaloEffect::drawHalo(EffectWindow *w, int mask, const QRegion &region, Wind
     vbo->bindArrays();
     ShaderManager::instance()->pushShader(m_compositePass.shader.get());
 
-    QMatrix4x4 projectionMatrix = data.projectionMatrix();
+    QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
     projectionMatrix.translate(deviceHaloRect.x(), deviceHaloRect.y());
 
     const QRectF visibleFrame = haloVisibleFrame(w->frameGeometry(), w->isManaged(), w->clientFrameExtents());

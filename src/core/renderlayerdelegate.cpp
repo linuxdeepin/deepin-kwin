@@ -24,8 +24,9 @@ QRegion RenderLayerDelegate::repaints() const
     return QRegion();
 }
 
-void RenderLayerDelegate::prePaint()
+QRegion RenderLayerDelegate::prePaint()
 {
+    return QRegion();
 }
 
 void RenderLayerDelegate::postPaint()

@@ -203,6 +203,11 @@ public:
     QSize bufferSize() const;
 
     /**
+     * Returns the source rectangle in buffer coordinates.
+     */
+    QRectF bufferSourceBox() const;
+
+    /**
      * @returns The SubSurface for this Surface in case there is one.
      */
     SubSurfaceInterface *subSurface() const;

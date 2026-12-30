@@ -36,6 +36,7 @@ namespace KWin
 
 class GLVertexBuffer;
 class GLVertexBufferPrivate;
+class ColorDescription;
 
 // Initializes OpenGL stuff. This includes resolving function pointers as
 //  well as checking for GL version and extensions
@@ -112,6 +113,7 @@ public:
         ModelViewProjectionMatrix,
         WindowTransformation,
         ScreenTransformation,
+        ColorimetryTransformation,
         MatrixCount
     };
 
@@ -127,6 +129,8 @@ public:
 
     enum FloatUniform {
         Saturation,
+        SdrBrightness,
+        MaxHdrBrightness,
         FloatUniformCount
     };
 
@@ -134,6 +138,8 @@ public:
         AlphaToOne, ///< @deprecated no longer used
         TextureWidth,
         TextureHeight,
+        SourceNamedTransferFunction,
+        DestinationNamedTransferFunction,
         IntUniformCount
     };
 
@@ -149,6 +155,10 @@ public:
     bool setUniform(IntUniform uniform, int value);
     bool setUniform(ColorUniform uniform, const QVector4D &value);
     bool setUniform(ColorUniform uniform, const QColor &value);
+
+    bool setColorspaceUniforms(const ColorDescription &src, const ColorDescription &dst);
+    bool setColorspaceUniformsFromSRGB(const ColorDescription &dst);
+    bool setColorspaceUniformsToSRGB(const ColorDescription &src);
 
 protected:
     GLShader(unsigned int flags = NoFlags);
@@ -181,6 +191,7 @@ enum class ShaderTrait {
     Modulate = (1 << 2),
     AdjustSaturation = (1 << 3),
     MapExternalTexture = (1 << 4),
+    TransformColorspace = (1 << 5),
 };
 
 Q_DECLARE_FLAGS(ShaderTraits, ShaderTrait)
@@ -467,7 +478,8 @@ public:
      * @see blitSupported
      * @since 4.8
      */
-    void blitFromFramebuffer(const QRect &source = QRect(), const QRect &destination = QRect(), GLenum filter = GL_LINEAR);
+    void blitFromFramebuffer(const QRect &source = QRect(), const QRect &destination = QRect(), GLenum filter = GL_LINEAR, bool flipX = false, bool flipY = false);
+
 
     /**
      * @returns the color attachment of this fbo. May be nullptr

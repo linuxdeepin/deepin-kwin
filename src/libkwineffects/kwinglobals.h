@@ -55,6 +55,12 @@ enum OpenGLPlatformInterface {
     EglPlatformInterface,
 };
 
+enum class PresentationModeHint {
+    VSync,
+    Async,
+};
+Q_ENUM_NS(PresentationModeHint)
+
 enum clientAreaOption {
     PlacementArea, // geometry where a window will be initially placed after being mapped
     MovementArea, // ???  window movement snapping area?  ignore struts
@@ -150,6 +156,17 @@ enum class SessionState {
     Quitting,
 };
 Q_ENUM_NS(SessionState)
+
+/**
+ * This enum type specifies the latency level configured by the user.
+ */
+enum LatencyPolicy {
+    LatencyExtremelyLow,
+    LatencyLow,
+    LatencyMedium,
+    LatencyHigh,
+    LatencyExtremelyHigh,
+};
 
 enum class LED {
     NumLock = 1 << 0,

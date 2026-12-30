@@ -21,7 +21,7 @@
 #include <chrono>
 #include <memory>
 #include <optional>
-#include <QDateTime>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QRect>
 
@@ -134,7 +134,7 @@ private:
     bool m_hasDmaBuf = false;
     bool m_waitForNewBuffers = false;
 
-    QDateTime m_lastSent;
+    QElapsedTimer m_lastSent;
 
 };
 

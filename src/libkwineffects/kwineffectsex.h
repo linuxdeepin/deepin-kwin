@@ -42,7 +42,7 @@ public:
     explicit EffectFrameEx();
     virtual ~EffectFrameEx();
 
-    virtual void renderPixmap(const QRegion &region = infiniteRegion(), double opacity = 1.0) = 0;
+    virtual void renderPixmap(const RenderTarget &renderTarget, const RenderViewport &viewport, const QRegion &region = infiniteRegion(), double opacity = 1.0) = 0;
 
     virtual void  setColor(const QColor &color) = 0;
     virtual const QColor &color() const = 0;

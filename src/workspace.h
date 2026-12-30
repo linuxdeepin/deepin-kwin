@@ -822,6 +822,7 @@ private Q_SLOTS:
     void slotCurrentDesktopChanged(uint oldDesktop, uint newDesktop);
     void slotCurrentDesktopChanging(uint currentDesktop, QPointF delta);
     void slotCurrentDesktopChangingCancelled();
+    void movePinnedWindowsToLastDesktop();
     void slotDesktopAdded(VirtualDesktop *desktop);
     void slotDesktopRemoved(VirtualDesktop *desktop);
     void slotOutputBackendOutputsQueried();

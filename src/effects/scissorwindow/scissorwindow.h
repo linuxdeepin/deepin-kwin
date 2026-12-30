@@ -1,10 +1,12 @@
-// SPDX-FileCopyrightText: 2018 - 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2018-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef SCISSORWINDOW_H
 #define SCISSORWINDOW_H
 
 #include <kwineffects.h>
+#include "core/renderviewport.h"
+#include "core/rendertarget.h"
 #include <kwinglutils.h>
 
 #include <QPainterPath>
@@ -51,7 +53,7 @@ public:
 
     void prePaintWindow(EffectWindow* w, WindowPrePaintData& data, std::chrono::milliseconds time) override;
 
-    void drawWindow(EffectWindow* w, int mask, const QRegion& region, WindowPaintData& data) override;
+    void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow* w, int mask, const QRegion& region, WindowPaintData& data) override;
 
 protected Q_SLOTS:
     void windowDeleted(EffectWindow *window);

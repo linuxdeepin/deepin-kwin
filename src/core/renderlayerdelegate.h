@@ -37,7 +37,7 @@ public:
      * This function is called by the compositor before starting compositing. Reimplement
      * this function to do frame initialization.
      */
-    virtual void prePaint();
+    virtual QRegion prePaint();
 
     /**
      * This function is called by the compositor after finishing compositing. Reimplement
@@ -55,7 +55,7 @@ public:
      * This function is called when the compositor wants the render layer delegate
      * to repaint its contents.
      */
-    virtual void paint(RenderTarget *renderTarget, const QRegion &region) = 0;
+    virtual void paint(const RenderTarget &renderTarget, const QRegion &region) = 0;
 
 private:
     RenderLayer *m_layer = nullptr;

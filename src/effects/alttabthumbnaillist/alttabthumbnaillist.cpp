@@ -119,7 +119,7 @@ void AltTabThumbnailListEffect::prePaintWindow(EffectWindow *window, WindowPrePa
     effects->prePaintWindow(window, data, time);
 }
 
-void AltTabThumbnailListEffect::paintWindow(EffectWindow *window, int mask, QRegion region, WindowPaintData &data)
+void AltTabThumbnailListEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *window, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (window->isDesktop()) {
         data.setBrightness(m_previewAnimator->active() ? m_previewAnimator->brightness() : 1);
@@ -128,8 +128,8 @@ void AltTabThumbnailListEffect::paintWindow(EffectWindow *window, int mask, QReg
         return;
     }
 
-    if (!m_previewAnimator->paint(window, mask, region, data)) {
-        effects->paintWindow(window, mask, region, data);
+    if (!m_previewAnimator->paint(renderTarget, viewport, window, mask, region, data)) {
+        effects->paintWindow(renderTarget, viewport, window, mask, region, data);
     }
 }
 
@@ -152,20 +152,19 @@ void AltTabThumbnailListEffect::prePaintScreen(ScreenPrePaintData &data, std::ch
     effects->prePaintScreen(data, time);
 }
 
-void AltTabThumbnailListEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void AltTabThumbnailListEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
-    m_previewAnimator->paintClosingSnapshot(data);
-    m_thumbnailStrip->paint(data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
+    m_previewAnimator->paintClosingSnapshot(viewport);
+    m_thumbnailStrip->paint(viewport);
     if (m_waterMarkWindow && m_thumbnailStrip->active()) {
         m_paintingWaterMark = true;
-        ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-        WindowPaintData watermark(renderer->renderTargetProjectionMatrix());
+        WindowPaintData watermark(viewport.projectionMatrix());
 
         watermark.setOpacity(m_thumbnailStrip->opacity());
         watermark.translate(0, m_thumbnailStrip->offset());
 
-        effects->paintWindow(m_waterMarkWindow, 0, region, watermark);
+        effects->paintWindow(renderTarget, viewport, m_waterMarkWindow, 0, region, watermark);
         m_paintingWaterMark = false;
     }
 }

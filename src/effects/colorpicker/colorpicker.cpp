@@ -12,6 +12,7 @@
 #include <QDBusMetaType>
 #include <kwinglutils.h>
 #include <kwinglutils_funcs.h>
+#include "core/renderviewport.h"
 
 Q_DECLARE_METATYPE(QColor)
 
@@ -50,16 +51,16 @@ ColorPickerEffect::ColorPickerEffect()
 
 ColorPickerEffect::~ColorPickerEffect() = default;
 
-void ColorPickerEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void ColorPickerEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 
-    const QRect geo = effects->renderTargetRect();
+    const QRect geo = viewport.renderRect().toRect();
     if (m_scheduledPosition != QPoint(-1, -1) && geo.contains(m_scheduledPosition)) {
         uint8_t data[4];
         constexpr GLsizei PIXEL_SIZE = 1;
         const QPoint screenPosition(m_scheduledPosition.x() - geo.x(), m_scheduledPosition.y() - geo.y());
-        const QPoint texturePosition(screenPosition.x() * effects->renderTargetScale(), (geo.height() - screenPosition.y() - PIXEL_SIZE) * effects->renderTargetScale());
+        const QPoint texturePosition(screenPosition.x() * viewport.scale(), (geo.height() - screenPosition.y() - PIXEL_SIZE) * viewport.scale());
 
         glReadnPixels(texturePosition.x(), texturePosition.y(), PIXEL_SIZE, PIXEL_SIZE, GL_RGBA, GL_UNSIGNED_BYTE, 4, data);
         QDBusConnection::sessionBus().send(m_replyMessage.createReply(QColor(data[0], data[1], data[2])));

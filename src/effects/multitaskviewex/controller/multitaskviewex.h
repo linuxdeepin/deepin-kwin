@@ -92,7 +92,7 @@ public:
      * @param region Damaged region.
      * @param data Screen paint data.
      */
-    void paintScreen(int mask, const QRegion &region, ScreenPaintData &data) override;
+    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen) override;
 
     /**
      * @brief Finalizes painting and requests the next frame if needed.
@@ -125,7 +125,7 @@ public:
      * @param region Damaged region.
      * @param data Window paint data.
      */
-    void drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
+    void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
 
 public Q_SLOTS:
     /**
@@ -182,7 +182,7 @@ private:
     QVector<ScreenView *> paintTargetViews(const QRectF &renderTargetRect) const;
     ScreenView *viewAtGlobal(const QPointF &globalPos) const;
     bool inDockArea(const QPointF &pos) const;
-    void paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data) override;
+    void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
     void windowInputMouseEvent(QEvent *event) override;
     void pointerEvent(MouseEvent *event) override;
     ScreenView *dragView() const

@@ -10,8 +10,6 @@
 
 #include <QObject>
 
-#include <xcb/render.h>
-
 #include <memory>
 
 namespace KWin
@@ -29,13 +27,13 @@ public:
     ~SceneDelegate() override;
 
     Output *output() const;
+    qreal scale() const;
     QRect viewport() const;
 
-    QRegion repaints() const override;
     SurfaceItem *scanoutCandidate() const override;
-    void prePaint() override;
+    QRegion prePaint() override;
     void postPaint() override;
-    void paint(RenderTarget *renderTarget, const QRegion &region) override;
+    void paint(const RenderTarget &renderTarget, const QRegion &region) override;
 
 private:
     Scene *m_scene;
@@ -64,8 +62,6 @@ public:
         PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS = 1 << 5,
         // Clear whole background as the very first step, without optimizing it
         PAINT_SCREEN_BACKGROUND_FIRST = 1 << 6,
-        // Do not render the desktop background at all
-        PAINT_SCREEN_NO_BACKGROUND = 1 << 7,
     };
 
     explicit Scene(std::unique_ptr<ItemRenderer> &&renderer);
@@ -86,15 +82,9 @@ public:
     void removeDelegate(SceneDelegate *delegate);
 
     virtual SurfaceItem *scanoutCandidate() const;
-    virtual void prePaint(SceneDelegate *delegate) = 0;
+    virtual QRegion prePaint(SceneDelegate *delegate) = 0;
     virtual void postPaint() = 0;
-    virtual void paint(RenderTarget *renderTarget, const QRegion &region) = 0;
-
-    /**
-     * The render buffer used by an XRender based compositor scene.
-     * Default implementation returns XCB_RENDER_PICTURE_NONE
-     */
-    virtual xcb_render_picture_t xrenderBufferPicture() const;
+    virtual void paint(const RenderTarget &renderTarget, const QRegion &region) = 0;
 
 Q_SIGNALS:
     void delegateRemoved(SceneDelegate *delegate);

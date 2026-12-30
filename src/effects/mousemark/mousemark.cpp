@@ -22,6 +22,7 @@
 #include <QPainter>
 
 #include <cmath>
+#include "core/renderviewport.h"
 
 namespace KWin
 {
@@ -69,9 +70,9 @@ void MouseMarkEffect::reconfigure(ReconfigureFlags)
     color.setAlphaF(1.0);
 }
 
-void MouseMarkEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void MouseMarkEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data); // paint normal screen
+    effects->paintScreen(renderTarget, viewport, mask, region, screen); // paint normal screen
     if (marks.isEmpty() && drawing.isEmpty()) {
         return;
     }
@@ -88,9 +89,9 @@ void MouseMarkEffect::paintScreen(int mask, const QRegion &region, ScreenPaintDa
         vbo->reset();
         vbo->setUseColor(true);
         vbo->setColor(color);
-        const auto scale = effects->renderTargetScale();
+        const auto scale = viewport.scale();
         ShaderBinder binder(ShaderTrait::UniformColor);
-        binder.shader()->setUniform(GLShader::ModelViewProjectionMatrix, data.projectionMatrix());
+        binder.shader()->setUniform(GLShader::ModelViewProjectionMatrix, viewport.projectionMatrix());
         QVector<float> verts;
         for (const Mark &mark : std::as_const(marks)) {
             verts.clear();

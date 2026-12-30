@@ -8,6 +8,9 @@
 */
 // own
 #include "screentransform.h"
+#include "core/renderviewport.h"
+#include "core/output.h"
+#include <kwineffectsex.h>
 #include "kwinglutils.h"
 
 #include <QDebug>
@@ -176,37 +179,36 @@ static QRectF lerp(const QRectF &a, const QRectF &b, qreal t)
     return ret;
 }
 
-void ScreenTransformEffect::paintScreen(int mask, const QRegion &region, KWin::ScreenPaintData &data)
+void ScreenTransformEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    EffectScreen *screen = data.screen();
-
-    auto it = m_states.find(screen);
+    EffectScreen *effectScreen = effectsEx->findScreen(screen);
+    auto it = m_states.find(effectScreen);
     // The transition snapshots contain display pixels, not protected capture pixels.
     if (effects->captureFrameGeneration() || it == m_states.end() || !it->m_captured) {
-        effects->paintScreen(mask, region, data);
+        effects->paintScreen(renderTarget, viewport, mask, region, screen);
         return;
     }
 
     // Render the screen in an offscreen texture.
-    const QSize nativeSize = screen->geometry().size() * screen->devicePixelRatio();
+    const QSize nativeSize = effectScreen->geometry().size() * effectScreen->devicePixelRatio();
     if (!it->m_current.texture || it->m_current.texture->size() != nativeSize) {
         it->m_current.texture.reset(new GLTexture(GL_RGBA8, nativeSize));
         it->m_current.framebuffer.reset(new GLFramebuffer(it->m_current.texture.get()));
     }
 
     GLFramebuffer::pushFramebuffer(it->m_current.framebuffer.get());
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
     GLFramebuffer::popFramebuffer();
 
     const qreal blendFactor = it->m_timeLine.value();
     const QRectF screenRect = screen->geometry();
     const qreal angle = it->m_angle * (1 - blendFactor);
 
-    const auto scale = effects->renderTargetScale();
+    const auto scale = viewport.scale();
 
     // Projection matrix + rotate transform.
     const QVector3D transformOrigin(screenRect.center());
-    QMatrix4x4 modelViewProjectionMatrix(data.projectionMatrix());
+    QMatrix4x4 modelViewProjectionMatrix(viewport.projectionMatrix());
     modelViewProjectionMatrix.translate(transformOrigin * scale);
     modelViewProjectionMatrix.rotate(angle, 0, 0, 1);
     modelViewProjectionMatrix.translate(-transformOrigin * scale);

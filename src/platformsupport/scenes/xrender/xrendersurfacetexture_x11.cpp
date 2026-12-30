@@ -36,6 +36,13 @@ xcb_render_picture_t XRenderSurfaceTextureX11::picture() const
     return m_picture;
 }
 
+void XRenderSurfaceTextureX11::update(const QRegion &region)
+{
+    if (m_picture == XCB_RENDER_PICTURE_NONE) {
+        create();
+    }
+}
+
 bool XRenderSurfaceTextureX11::create()
 {
     if (m_picture != XCB_RENDER_PICTURE_NONE) {

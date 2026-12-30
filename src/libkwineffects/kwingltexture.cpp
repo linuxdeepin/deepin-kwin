@@ -18,6 +18,8 @@
 
 #include "kwingltexture_p.h"
 
+#include "core/output.h"
+
 #include <QImage>
 #include <QPixmap>
 #include <QVector2D>
@@ -95,6 +97,25 @@ GLTexture::GLTexture(GLTexturePrivate &dd)
 {
 }
 
+GLTexture::GLTexture(GLenum target, GLuint textureId, GLenum internalFormat, const QSize &size, int levels, bool owning, OutputTransform transform)
+    : d_ptr(new GLTexturePrivate())
+{
+    Q_D(GLTexture);
+    d->m_foreign = !owning;
+    d->m_texture = textureId;
+    d->m_target = target;
+    d->m_scale.setWidth(1.0 / size.width());
+    d->m_scale.setHeight(1.0 / size.height());
+    d->m_size = size;
+    d->m_canUseMipmaps = levels > 1;
+    d->m_mipLevels = levels;
+    d->m_filter = levels > 1 ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST;
+    d->m_internalFormat = internalFormat;
+    d->m_textureToBufferTransform = transform;
+
+    d->updateMatrix();
+}
+
 GLTexture::GLTexture(const GLTexture &tex)
     : d_ptr(tex.d_ptr)
 {
@@ -121,6 +142,7 @@ GLTexture::GLTexture(const QImage &image, GLenum target)
 
     d->m_size = image.size();
     d->m_yInverted = true;
+    d->m_textureToBufferTransform = OutputTransform::FlipY;
     d->m_canUseMipmaps = false;
     d->m_mipLevels = 1;
 
@@ -529,8 +551,10 @@ void GLTexture::render(const QRegion &region, const QRect &rect, qreal scale, bo
     }
 
     QRect destinationRect = scaledRect(rect, scale).toRect();
-    if (destinationRect.size() != d->m_cachedSize) {
+    if (destinationRect.size() != d->m_cachedSize || !d->m_cachedLegacy || d->m_cachedContentTransform != d->m_textureToBufferTransform) {
+        d->m_cachedLegacy = true;
         d->m_cachedSize = destinationRect.size();
+        d->m_cachedContentTransform = d->m_textureToBufferTransform;
         QRect r(destinationRect);
         r.moveTo(0, 0);
         if (!d->m_vbo) {
@@ -556,6 +580,53 @@ void GLTexture::render(const QRegion &region, const QRect &rect, qreal scale, bo
         d->m_vbo->setData(4, 2, verts, texcoords);
     }
     d->m_vbo->render(region, GL_TRIANGLE_STRIP, hardwareClipping);
+}
+
+
+void GLTexture::setContentTransform(OutputTransform transform)
+{
+    Q_D(GLTexture);
+    if (d->m_textureToBufferTransform != transform) {
+        d->m_textureToBufferTransform = transform;
+        d->m_yInverted = transform == OutputTransform::FlipY;
+        d->updateMatrix();
+    }
+}
+
+OutputTransform GLTexture::contentTransform() const
+{
+    Q_D(const GLTexture);
+    return d->m_textureToBufferTransform;
+}
+
+std::unique_ptr<GLTexture> GLTexture::allocate(GLenum internalFormat, const QSize &size, int levels)
+{
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    if (texture == 0) {
+        qCWarning(LIBKWINGLTEXTURE) << "generating OpenGL texture handle failed";
+        return nullptr;
+    }
+    glBindTexture(GL_TEXTURE_2D, texture);
+
+    if (!GLPlatform::instance()->isGLES()) {
+        if (GLTexturePrivate::s_supportsTextureStorage) {
+            glTexStorage2D(GL_TEXTURE_2D, levels, internalFormat, size.width(), size.height());
+        } else {
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
+            glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, size.width(), size.height(), 0,
+                         GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, nullptr);
+        }
+    } else {
+        // The format parameter in glTexSubImage() must match the internal format
+        // of the texture, so it's important that we allocate the texture with
+        // the format that will be used in update() and clear().
+        const GLenum format = GLTexturePrivate::s_supportsARGB32 ? GL_BGRA_EXT : GL_RGBA;
+        glTexImage2D(GL_TEXTURE_2D, 0, format, size.width(), size.height(), 0,
+                     format, GL_UNSIGNED_BYTE, nullptr);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return std::unique_ptr<GLTexture>(new GLTexture(GL_TEXTURE_2D, texture, internalFormat, size, levels, true, OutputTransform{}));
 }
 
 GLuint GLTexture::texture() const
@@ -663,6 +734,8 @@ void GLTexture::setDirty()
 
 void GLTexturePrivate::updateMatrix()
 {
+    const QMatrix4x4 textureToBufferMatrix = m_textureToBufferTransform.toMatrix();
+
     m_matrix[NormalizedCoordinates].setToIdentity();
     m_matrix[UnnormalizedCoordinates].setToIdentity();
 
@@ -672,13 +745,16 @@ void GLTexturePrivate::updateMatrix()
         m_matrix[UnnormalizedCoordinates].scale(1.0 / m_size.width(), 1.0 / m_size.height());
     }
 
-    if (!m_yInverted) {
-        m_matrix[NormalizedCoordinates].translate(0.0, 1.0);
-        m_matrix[NormalizedCoordinates].scale(1.0, -1.0);
+    m_matrix[NormalizedCoordinates].translate(0.5, 0.5);
+    // our Y axis is flipped vs OpenGL
+    m_matrix[NormalizedCoordinates].scale(1, -1);
+    m_matrix[NormalizedCoordinates] *= textureToBufferMatrix;
+    m_matrix[NormalizedCoordinates].translate(-0.5, -0.5);
 
-        m_matrix[UnnormalizedCoordinates].translate(0.0, m_size.height());
-        m_matrix[UnnormalizedCoordinates].scale(1.0, -1.0);
-    }
+    m_matrix[UnnormalizedCoordinates].translate(m_size.width() / 2, m_size.height() / 2);
+    m_matrix[UnnormalizedCoordinates].scale(1, -1);
+    m_matrix[UnnormalizedCoordinates] *= textureToBufferMatrix;
+    m_matrix[UnnormalizedCoordinates].translate(-m_size.width() / 2, -m_size.height() / 2);
 }
 
 bool GLTexture::isYInverted() const
@@ -695,6 +771,7 @@ void GLTexture::setYInverted(bool inverted)
     }
 
     d->m_yInverted = inverted;
+    d->m_textureToBufferTransform = inverted ? OutputTransform::FlipY : OutputTransform::Normal;
     d->updateMatrix();
 }
 

@@ -131,11 +131,44 @@ std::unique_ptr<LogindSession> LogindSession::create()
     }
 
     std::unique_ptr<LogindSession> session{new LogindSession(sessionPath)};
+    session->m_hasControl = true;
     if (session->initialize()) {
         return session;
     } else {
         return nullptr;
     }
+}
+
+std::unique_ptr<LogindSession> LogindSession::createVirtualInput()
+{
+    if (!QDBusConnection::systemBus().interface()->isServiceRegistered(s_serviceName)) {
+        return nullptr;
+    }
+
+    const QString sessionPath = findProcessSessionPath();
+    if (sessionPath.isEmpty()) {
+        qCWarning(KWIN_CORE) << "Could not determine the session for virtual input";
+        return nullptr;
+    }
+
+    std::unique_ptr<LogindSession> session{new LogindSession(sessionPath, true)};
+    if (!session->initialize()) {
+        return nullptr;
+    }
+    if (session->seat().isEmpty() || session->seat() == QLatin1String("seat0")) {
+        qCWarning(KWIN_CORE, "Refusing to use session %s on seat %s for virtual input", qPrintable(sessionPath), qPrintable(session->seat()));
+        return nullptr;
+    }
+    if (!session->isActive() && !activate(sessionPath)) {
+        qCWarning(KWIN_CORE, "Failed to activate %s session for virtual input", qPrintable(sessionPath));
+        return nullptr;
+    }
+    if (!takeControl(sessionPath)) {
+        qCWarning(KWIN_CORE, "Failed to take control of %s session for virtual input", qPrintable(sessionPath));
+        return nullptr;
+    }
+    session->m_hasControl = true;
+    return session;
 }
 
 bool LogindSession::isActive() const
@@ -145,6 +178,9 @@ bool LogindSession::isActive() const
 
 LogindSession::Capabilities LogindSession::capabilities() const
 {
+    if (m_virtualInput) {
+        return {};
+    }
     return Capability::SwitchTerminal;
 }
 
@@ -208,6 +244,10 @@ void LogindSession::closeRestricted(int fileDescriptor)
 
 void LogindSession::switchTo(uint terminal)
 {
+    if (m_virtualInput) {
+        return;
+    }
+
     QDBusMessage message = QDBusMessage::createMethodCall(s_serviceName, m_seatPath,
                                                           s_seatInterface,
                                                           QStringLiteral("SwitchTo"));
@@ -216,15 +256,18 @@ void LogindSession::switchTo(uint terminal)
     QDBusConnection::systemBus().asyncCall(message);
 }
 
-LogindSession::LogindSession(const QString &sessionPath)
+LogindSession::LogindSession(const QString &sessionPath, bool virtualInput)
     : m_sessionPath(sessionPath)
+    , m_virtualInput(virtualInput)
 {
     qDBusRegisterMetaType<DBusLogindSeat>();
 }
 
 LogindSession::~LogindSession()
 {
-    releaseControl(m_sessionPath);
+    if (m_hasControl) {
+        releaseControl(m_sessionPath);
+    }
 }
 
 bool LogindSession::initialize()
@@ -352,7 +395,7 @@ void LogindSession::handlePrepareForSleep(bool sleep)
 
 void LogindSession::updateDisplay(QString displayNumber)
 {
-    if (m_sessionPath.isEmpty()) {
+    if (m_sessionPath.isEmpty() || m_virtualInput) {
         return;
     }
 

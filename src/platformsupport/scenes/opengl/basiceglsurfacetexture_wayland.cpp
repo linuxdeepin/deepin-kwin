@@ -96,7 +96,7 @@ void BasicEGLSurfaceTextureWayland::updateShmTexture(KWaylandServer::ShmClientBu
         return;
     }
 
-    const QRegion damage = mapRegion(m_pixmap->item()->surfaceToBufferMatrix(), region);
+    const QRegion damage = region;
     for (const QRect &rect : damage) {
         m_texture->update(image, rect.topLeft(), rect);
     }

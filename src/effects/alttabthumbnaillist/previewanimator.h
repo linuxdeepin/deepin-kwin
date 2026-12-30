@@ -54,9 +54,9 @@ public:
     void remove(EffectWindow *window);
     void prePaint(EffectWindow *window, WindowPrePaintData &data);
     /** @brief 以即时矩形和透明度变换候选窗口；true 表示已接管绘制。 */
-    bool paint(EffectWindow *window, int mask, QRegion region, WindowPaintData &data);
+    bool paint(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *window, int mask, const QRegion &region, WindowPaintData &data);
     /** @brief 在 Scene 完成普通窗口绘制后叠加关闭快照。 */
-    void paintClosingSnapshot(ScreenPaintData &data);
+    void paintClosingSnapshot(const RenderViewport &viewport);
 
 private:
     /** Previewing 包括稳定、切换和重排；是否还在插值由时间线记录。 */
@@ -91,8 +91,8 @@ private:
         void capture(EffectWindow *target);
         void clear();
         void captureActiveShadowIfReady();
-        void paintShadow(const ScreenPaintData &screen, const VisualState &state, qreal progress) const;
-        void paintContent(const ScreenPaintData &screen, const VisualState &state) const;
+        void paintShadow(const RenderViewport &viewport, const VisualState &state, qreal progress) const;
+        void paintContent(const RenderViewport &viewport, const VisualState &state) const;
 
         QPointer<EffectWindow> window;
         QRect frameGeometry;

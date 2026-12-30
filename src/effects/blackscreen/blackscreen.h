@@ -27,7 +27,7 @@ public:
     BlackScreenEffect(QObject *parent = nullptr, const QVariantList &args = QVariantList());
     ~BlackScreenEffect() override;
 
-    void drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
+    void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
     bool isActive() const override;
     int requestedEffectChainPosition() const override
     {

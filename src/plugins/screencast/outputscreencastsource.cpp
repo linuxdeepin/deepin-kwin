@@ -10,6 +10,7 @@
 #include "composite.h"
 #include "core/output.h"
 #include "core/renderloop.h"
+#include "kwineffects.h"
 #include "kwingltexture.h"
 #include "kwinglutils.h"
 #include "scene/workspacescene.h"

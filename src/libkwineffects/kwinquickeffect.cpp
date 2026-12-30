@@ -7,6 +7,7 @@
 #include "kwinquickeffect.h"
 
 #include "logging_p.h"
+#include "kwineffectsex.h"
 #include "sharedqmlengine.h"
 
 #include <QQmlEngine>
@@ -324,17 +325,16 @@ void QuickSceneEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::mil
         }
     }
 }
-
-void QuickSceneEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void QuickSceneEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
     if (effects->waylandDisplay()) {
-        const auto it = d->views.find(data.screen());
+        const auto it = d->views.find(effectsEx->findScreen(screen));
         if (it != d->views.end()) {
-            effects->renderOffscreenQuickView(it->second.get());
+            effects->renderOffscreenQuickView(renderTarget, viewport, it->second.get());
         }
     } else {
         for (const auto &[screen, screenView] : d->views) {
-            effects->renderOffscreenQuickView(screenView.get());
+            effects->renderOffscreenQuickView(renderTarget, viewport, screenView.get());
         }
     }
 }

@@ -9,6 +9,8 @@
 
 #include "composite.h"
 #include "core/output.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "core/renderloop.h"
 #include "deleted.h"
 #include "kwineffects.h"
@@ -53,12 +55,9 @@ void WindowScreenCastSource::render(spa_data *spa, spa_video_format format)
 void WindowScreenCastSource::render(GLFramebuffer *target)
 {
     const QRectF geometry = m_window->clientGeometry();
-    QMatrix4x4 projectionMatrix;
-    projectionMatrix.ortho(geometry.x(), geometry.x() + geometry.width(),
-                           geometry.y(), geometry.y() + geometry.height(), -1, 1);
-
-    WindowPaintData data;
-    data.setProjectionMatrix(projectionMatrix);
+    RenderTarget renderTarget(target);
+    RenderViewport viewport(geometry, 1.0, renderTarget);
+    WindowPaintData data(viewport.projectionMatrix());
     data.setRenderTargetScale(1.0);
 
     auto *ddeRestrict = waylandServer()->ddeRestrict();
@@ -79,7 +78,7 @@ void WindowScreenCastSource::render(GLFramebuffer *target)
             glRenderer->renderProhibitMask(target->size(), projection);
         }
     } else {
-        renderer->renderItem(m_window->windowItem(), Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), data);
+        renderer->renderItem(renderTarget, viewport, m_window->windowItem(), Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), data);
     }
     if (scissorEnabled) {
         glEnable(GL_SCISSOR_TEST);

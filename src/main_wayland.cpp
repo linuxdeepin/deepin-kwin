@@ -179,6 +179,9 @@ void ApplicationWayland::performStartup()
     createTabletModeManager();
 
     WaylandCompositor::create();
+    // Workspace must exist before the scene is created: WorkspaceScene's
+    // constructor reads workspace()->geometry().
+    createWorkspace();
 
     connect(Compositor::self(), &Compositor::sceneCreated, outputBackend(), &OutputBackend::sceneInitialized);
     connect(Compositor::self(), &Compositor::sceneCreated, this, &ApplicationWayland::continueStartupWithScene);
@@ -189,8 +192,6 @@ void ApplicationWayland::continueStartupWithScene()
     qInfo() << "Start scene";
     disconnect(Compositor::self(), &Compositor::sceneCreated, this, &ApplicationWayland::continueStartupWithScene);
 
-    // Note that we start accepting client connections after creating the Workspace.
-    createWorkspace();
     createColorManager();
     createPlugins();
 
@@ -387,6 +388,8 @@ int main(int argc, char *argv[])
                                             i18n("The Wayland Display to use in windowed mode on platform Wayland."),
                                             QStringLiteral("display"));
     QCommandLineOption virtualFbOption(QStringLiteral("virtual"), i18n("Render to a virtual framebuffer."));
+    QCommandLineOption virtualInputOption(QStringLiteral("virtual-input"),
+                                          i18n("Open input devices through the logind session of a non-seat0 seat. Only used with --virtual."));
     QCommandLineOption widthOption(QStringLiteral("width"),
                                    i18n("The width for windowed mode. Default width is 1024."),
                                    QStringLiteral("width"));
@@ -444,6 +447,7 @@ int main(int argc, char *argv[])
     parser.addOption(x11DisplayOption);
     parser.addOption(waylandDisplayOption);
     parser.addOption(virtualFbOption);
+    parser.addOption(virtualInputOption);
     parser.addOption(widthOption);
     parser.addOption(heightOption);
     parser.addOption(scaleOption);
@@ -551,6 +555,10 @@ int main(int argc, char *argv[])
         }
     }
 
+    if (parser.isSet(virtualInputOption) && backendType != BackendType::Virtual) {
+        qWarning("--virtual-input is only used with --virtual");
+    }
+
     if (parser.isSet(locale1Option)) {
         a.setFollowLocale1(true);
     }
@@ -638,11 +646,21 @@ int main(int argc, char *argv[])
         break;
     case BackendType::Virtual: {
         qInfo() << "Initializing Virtual backend";
-        auto outputBackend = std::make_unique<KWin::VirtualBackend>();
+        std::unique_ptr<KWin::Session> session = KWin::Session::create(KWin::Session::Type::Noop);
+        KWin::Session *inputSession = nullptr;
+        if (parser.isSet(virtualInputOption)) {
+            session = KWin::Session::createVirtualInput();
+            if (!session) {
+                std::cerr << "Failed to acquire a logind session for virtual input" << std::endl;
+                return 1;
+            }
+            inputSession = session.get();
+        }
+        auto outputBackend = std::make_unique<KWin::VirtualBackend>(inputSession);
         for (int i = 0; i < outputCount; ++i) {
             outputBackend->addOutput(initialWindowSize, outputScale);
         }
-        a.setSession(KWin::Session::create(KWin::Session::Type::Noop));
+        a.setSession(std::move(session));
         a.setOutputBackend(std::move(outputBackend));
         break;
     }
@@ -700,15 +718,16 @@ int main(int argc, char *argv[])
                     a.addXwaylandSocketFileDescriptor(fd);
                 }
             }
-            if (parser.isSet(xwaylandDisplayOption)) {
-                a.setXwaylandDisplay(parser.value(xwaylandDisplayOption));
-            } else {
+            if (!parser.isSet(xwaylandDisplayOption)) {
                 std::cerr << "Using xwayland-fd without xwayland-display is undefined" << std::endl;
                 return 1;
             }
-            if (parser.isSet(xwaylandXAuthorityOption)) {
-                a.setXwaylandXauthority(parser.value(xwaylandXAuthorityOption));
-            }
+        }
+        if (parser.isSet(xwaylandDisplayOption)) {
+            a.setXwaylandDisplay(parser.value(xwaylandDisplayOption));
+        }
+        if (parser.isSet(xwaylandXAuthorityOption)) {
+            a.setXwaylandXauthority(parser.value(xwaylandXAuthorityOption));
         }
     }
 

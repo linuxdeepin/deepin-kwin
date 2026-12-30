@@ -66,7 +66,7 @@ public:
 
     void prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime) override;
     void prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::chrono::milliseconds presentTime) override;
-    void drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
+    void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
 
     bool isActive() const override;
     bool blocksDirectScanout() const override;
@@ -78,7 +78,7 @@ private Q_SLOTS:
 
 private:
     void prePaintHalo(EffectWindow *w, WindowPrePaintData &data);
-    void drawHalo(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
+    void drawHalo(const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
 
     CompositePass m_compositePass;
     GaussPass m_gaussPass;

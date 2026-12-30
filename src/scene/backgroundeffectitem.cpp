@@ -9,8 +9,8 @@
 namespace KWin
 {
 
-BackgroundEffectItem::BackgroundEffectItem(Scene *scene, Item *parent)
-    : Item(scene, parent)
+BackgroundEffectItem::BackgroundEffectItem(Item *parent)
+    : Item(parent)
 {
     setZ(-1);
 }

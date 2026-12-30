@@ -87,7 +87,9 @@ class WindowQuadList;
 class WindowPrePaintData;
 class WindowPaintData;
 class ScreenPrePaintData;
-class ScreenPaintData;
+class Output;
+class RenderTarget;
+class RenderViewport;
 
 typedef QPair<QString, Effect *> EffectPair;
 typedef QList<KWin::EffectWindow *> EffectWindowList;
@@ -413,7 +415,7 @@ public:
      * In OpenGL based compositing, the frameworks ensures that the context is current
      * when this method is invoked.
      */
-    virtual void paintScreen(int mask, const QRegion &region, ScreenPaintData &data);
+    virtual void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen);
     /**
      * Called after all the painting has been finished.
      * In this method you can:
@@ -451,7 +453,9 @@ public:
      * In OpenGL based compositing, the frameworks ensures that the context is current
      * when this method is invoked.
      */
-    virtual void paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data);
+    // region is const here (upstream 6.1.5 passes it by value): to narrow the painted
+    // area for the rest of the chain, copy it into a local QRegion and forward that.
+    virtual void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
     /**
      * Called for every window after all painting has been finished.
      * In this method you can:
@@ -490,7 +494,7 @@ public:
      * In OpenGL based compositing, the frameworks ensures that the context is current
      * when this method is invoked.
      */
-    virtual void drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
+    virtual void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data);
 
     virtual void windowInputMouseEvent(QEvent *e);
     virtual void grabbedKeyboardEvent(QKeyEvent *e);
@@ -913,13 +917,13 @@ public:
     ~EffectsHandler() override;
     // for use by effects
     virtual void prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime) = 0;
-    virtual void paintScreen(int mask, const QRegion &region, ScreenPaintData &data) = 0;
     virtual void postPaintScreen() = 0;
     virtual void prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::chrono::milliseconds presentTime) = 0;
-    virtual void paintWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) = 0;
+    virtual void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen) = 0;
+    virtual void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) = 0;
     virtual void postPaintWindow(EffectWindow *w) = 0;
-    virtual void drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) = 0;
-    virtual void renderWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) = 0;
+    virtual void drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) = 0;
+    virtual void renderWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) = 0;
     virtual QVariant kwinOption(KWinOption kwopt) = 0;
     /**
      * Sets the cursor while the mouse is intercepted.
@@ -1495,7 +1499,7 @@ public:
      * It can be called at any point during the scene rendering
      * @since 5.18
      */
-    virtual void renderOffscreenQuickView(OffscreenQuickView *effectQuickView) const = 0;
+    virtual void renderOffscreenQuickView(const RenderTarget &renderTarget, const RenderViewport &viewport, OffscreenQuickView *effectQuickView) const = 0;
 
     /**
      * The status of the session i.e if the user is logging out
@@ -1516,25 +1520,6 @@ public:
      */
     virtual void renderScreen(EffectScreen *screen) = 0;
 
-    /**
-     * Returns the rect that's currently being repainted, in the logical pixels.
-     */
-    virtual QRect renderTargetRect() const = 0;
-    /**
-     * Returns the device pixel ratio of the current render target.
-     */
-    virtual qreal renderTargetScale() const = 0;
-
-    /**
-     * Maps the given @a rect from the global screen cordinates to the render
-     * target local coordinate system.
-     */
-    QRectF mapToRenderTarget(const QRectF &rect) const;
-    /**
-     * Maps the given @a region from the global screen coordinates to the render
-     * target local coordinate system.
-     */
-    QRegion mapToRenderTarget(const QRegion &region) const;
 
     virtual KWin::EffectWindow *inputPanel() const = 0;
     virtual bool isInputPanelOverlay() const = 0;
@@ -3010,194 +2995,12 @@ struct GLVertex3D
     QVector2D texcoord;
 };
 
-/**
- * @short Vertex class
- *
- * A vertex is one position in a window. WindowQuad consists of four WindowVertex objects
- * and represents one part of a window.
- */
-class KWINEFFECTS_EXPORT WindowVertex
+} // namespace KWin
+
+#include "itemgeometry.h"
+
+namespace KWin
 {
-public:
-    WindowVertex();
-    WindowVertex(const QPointF &position, const QPointF &textureCoordinate);
-    WindowVertex(double x, double y, double tx, double ty);
-
-    double x() const
-    {
-        return px;
-    }
-    double y() const
-    {
-        return py;
-    }
-    double u() const
-    {
-        return tx;
-    }
-    double v() const
-    {
-        return ty;
-    }
-    void move(double x, double y);
-    void setX(double x);
-    void setY(double y);
-
-private:
-    friend class WindowQuad;
-    friend class WindowQuadList;
-    double px, py; // position
-    double tx, ty; // texture coords
-};
-
-/**
- * @short Class representing one area of a window.
- *
- * WindowQuads consists of four WindowVertex objects and represents one part of a window.
- */
-// NOTE: This class expects the (original) vertices to be in the clockwise order starting from topleft.
-class KWINEFFECTS_EXPORT WindowQuad
-{
-public:
-    WindowQuad();
-    WindowQuad makeSubQuad(double x1, double y1, double x2, double y2) const;
-    WindowVertex &operator[](int index);
-    const WindowVertex &operator[](int index) const;
-    double left() const;
-    double right() const;
-    double top() const;
-    double bottom() const;
-    QRectF bounds() const;
-
-private:
-    friend class WindowQuadList;
-    WindowVertex verts[4];
-};
-
-class KWINEFFECTS_EXPORT WindowQuadList
-    : public QVector<WindowQuad>
-{
-public:
-    WindowQuadList splitAtX(double x) const;
-    WindowQuadList splitAtY(double y) const;
-    WindowQuadList makeGrid(int maxquadsize) const;
-    WindowQuadList makeRegularGrid(int xSubdivisions, int ySubdivisions) const;
-};
-
-/**
- * A helper class for render geometry in device coordinates.
- *
- * This mostly represents a vector of vertices, with some convenience methods
- * for easily converting from WindowQuad and related classes to lists of
- * GLVertex2D. This class assumes rendering happens as unindexed triangles.
- */
-class KWINEFFECTS_EXPORT RenderGeometry : public QVector<GLVertex2D>
-{
-public:
-    /**
-     * In what way should vertices snap to integer device coordinates?
-     *
-     * Vertices are converted to device coordinates before being sent to the
-     * rendering system. Depending on scaling factors, this may lead to device
-     * coordinates with fractional parts. For some cases, this may not be ideal
-     * as fractional coordinates need to be interpolated and can lead to
-     * "blurry" rendering. To avoid that, we can snap the vertices to integer
-     * device coordinates when they are added.
-     */
-    enum class VertexSnappingMode {
-        None, //< No rounding, device coordinates containing fractional parts
-              //  are passed directly to the rendering system.
-        Round, //< Perform a simple rounding, device coordinates will not have
-               //  any fractional parts.
-    };
-
-    /**
-     * The vertex snapping mode to use for this geometry.
-     *
-     * By default, this is VertexSnappingMode::Round.
-     */
-    inline VertexSnappingMode vertexSnappingMode() const
-    {
-        return m_vertexSnappingMode;
-    }
-    /**
-     * Set the vertex snapping mode to use for this geometry.
-     *
-     * Note that this doesn't change vertices retroactively, so you should set
-     * this before adding any vertices, or clear and rebuild the geometry after
-     * setting it.
-     *
-     * @param mode The new rounding mode.
-     */
-    void setVertexSnappingMode(VertexSnappingMode mode)
-    {
-        m_vertexSnappingMode = mode;
-    }
-    /**
-     * Copy geometry data into another buffer.
-     *
-     * This is primarily intended for copying into a vertex buffer for rendering.
-     *
-     * @param destination The destination buffer. This needs to be at least large
-     *                    enough to contain all elements.
-     */
-    void copy(GLVertex2D *destination, std::size_t number);
-    /**
-     * Append a WindowVertex as a geometry vertex.
-     *
-     * WindowVertex is assumed to be in logical coordinates. It will be converted
-     * to device coordinates using the specified device scale and then rounded
-     * so it fits correctly on the device pixel grid.
-     *
-     * @param windowVertex The WindowVertex instance to append.
-     * @param deviceScale The scaling factor to use to go from logical to device
-     *                    coordinates.
-     */
-    void appendWindowVertex(const WindowVertex &windowVertex, qreal deviceScale);
-    /**
-     * Append a WindowQuad as two triangles.
-     *
-     * This will append the corners of the specified WindowQuad in the right
-     * order so they make two triangles that can be rendered by OpenGL. The
-     * corners are converted to device coordinates and rounded, just like
-     * `appendWindowVertex()` does.
-     *
-     * @param quad The WindowQuad instance to append.
-     * @param deviceScale The scaling factor to use to go from logical to device
-     *                    coordinates.
-     */
-    void appendWindowQuad(const WindowQuad &quad, qreal deviceScale);
-    /**
-     * Append a sub-quad of a WindowQuad as two triangles.
-     *
-     * This will append the sub-quad specified by `intersection` as two
-     * triangles. The quad is expected to be in logical coordinates, while the
-     * intersection is expected to be in device coordinates. The texture
-     * coordinates of the resulting vertices are based upon those of the quad,
-     * using bilinear interpolation for interpolating how much of the original
-     * texture coordinates to use.
-     *
-     * @param quad The WindowQuad instance to use a sub-quad of.
-     * @param subquad The sub-quad to append.
-     * @param deviceScale The scaling factor used to convert from logical to
-     *                    device coordinates.
-     */
-    void appendSubQuad(const WindowQuad &quad, const QRectF &subquad, qreal deviceScale);
-    /**
-     * Modify this geometry's texture coordinates based on a matrix.
-     *
-     * This is primarily intended to convert from non-normalised to normalised
-     * texture coordinates.
-     *
-     * @param textureMatrix The texture matrix to use for modifying the
-     *                      texture coordinates. Note that only the 2D scale and
-     *                      translation are used.
-     */
-    void postProcessTextureCoordinates(const QMatrix4x4 &textureMatrix);
-
-private:
-    VertexSnappingMode m_vertexSnappingMode = VertexSnappingMode::Round;
-};
 
 class KWINEFFECTS_EXPORT WindowPrePaintData
 {
@@ -3418,24 +3221,24 @@ public:
      */
     WindowPaintData &operator*=(const QVector3D &scale);
     /**
-     * Translates the window by the given @p translation and returns a reference to the ScreenPaintData.
+     * Translates the window by the given @p translation and returns a reference to the WindowPaintData.
      * @since 4.10
      */
     WindowPaintData &operator+=(const QPointF &translation);
     /**
-     * Translates the window by the given @p translation and returns a reference to the ScreenPaintData.
+     * Translates the window by the given @p translation and returns a reference to the WindowPaintData.
      * Overloaded method for convenience.
      * @since 4.10
      */
     WindowPaintData &operator+=(const QPoint &translation);
     /**
-     * Translates the window by the given @p translation and returns a reference to the ScreenPaintData.
+     * Translates the window by the given @p translation and returns a reference to the WindowPaintData.
      * Overloaded method for convenience.
      * @since 4.10
      */
     WindowPaintData &operator+=(const QVector2D &translation);
     /**
-     * Translates the window by the given @p translation and returns a reference to the ScreenPaintData.
+     * Translates the window by the given @p translation and returns a reference to the WindowPaintData.
      * Overloaded method for convenience.
      * @since 4.10
      */
@@ -3571,32 +3374,6 @@ private:
     const std::unique_ptr<WindowPaintDataPrivate> d;
 };
 
-class KWINEFFECTS_EXPORT ScreenPaintData
-{
-public:
-    ScreenPaintData();
-    ScreenPaintData(const QMatrix4x4 &projectionMatrix, EffectScreen *screen = nullptr);
-    ScreenPaintData(const ScreenPaintData &other);
-    ~ScreenPaintData();
-
-    ScreenPaintData &operator=(const ScreenPaintData &rhs);
-
-    /**
-     * The projection matrix used by the scene for the current rendering pass.
-     * On non-OpenGL compositors it's set to Identity matrix.
-     * @since 5.6
-     */
-    QMatrix4x4 projectionMatrix() const;
-
-    /**
-     * Returns the currently rendered screen. It's always the primary screen on X11.
-     */
-    EffectScreen *screen() const;
-
-private:
-    class Private;
-    std::unique_ptr<Private> d;
-};
 
 class KWINEFFECTS_EXPORT ScreenPrePaintData
 {
@@ -3948,7 +3725,7 @@ public:
     /**
      * Render the frame.
      */
-    virtual void render(const QRegion &region = infiniteRegion(), double opacity = 1.0, double frameOpacity = 1.0) = 0;
+    virtual void render(const RenderTarget &renderTarget, const RenderViewport &viewport, const QRegion &region = infiniteRegion(), double opacity = 1.0, double frameOpacity = 1.0) = 0;
 
     virtual void setPosition(const QPoint &point) = 0;
     virtual void setPosition(const QPoint &point, bool force) = 0;
@@ -4275,95 +4052,6 @@ private:
  * Pointer to the global EffectsHandler object.
  */
 extern KWINEFFECTS_EXPORT EffectsHandler *effects;
-
-/***************************************************************
- WindowVertex
-***************************************************************/
-
-inline WindowVertex::WindowVertex()
-    : px(0)
-    , py(0)
-    , tx(0)
-    , ty(0)
-{
-}
-
-inline WindowVertex::WindowVertex(double _x, double _y, double _tx, double _ty)
-    : px(_x)
-    , py(_y)
-    , tx(_tx)
-    , ty(_ty)
-{
-}
-
-inline WindowVertex::WindowVertex(const QPointF &position, const QPointF &texturePosition)
-    : px(position.x())
-    , py(position.y())
-    , tx(texturePosition.x())
-    , ty(texturePosition.y())
-{
-}
-
-inline void WindowVertex::move(double x, double y)
-{
-    px = x;
-    py = y;
-}
-
-inline void WindowVertex::setX(double x)
-{
-    px = x;
-}
-
-inline void WindowVertex::setY(double y)
-{
-    py = y;
-}
-
-/***************************************************************
- WindowQuad
-***************************************************************/
-
-inline WindowQuad::WindowQuad()
-{
-}
-
-inline WindowVertex &WindowQuad::operator[](int index)
-{
-    Q_ASSERT(index >= 0 && index < 4);
-    return verts[index];
-}
-
-inline const WindowVertex &WindowQuad::operator[](int index) const
-{
-    Q_ASSERT(index >= 0 && index < 4);
-    return verts[index];
-}
-
-inline double WindowQuad::left() const
-{
-    return std::min(verts[0].px, std::min(verts[1].px, std::min(verts[2].px, verts[3].px)));
-}
-
-inline double WindowQuad::right() const
-{
-    return std::max(verts[0].px, std::max(verts[1].px, std::max(verts[2].px, verts[3].px)));
-}
-
-inline double WindowQuad::top() const
-{
-    return std::min(verts[0].py, std::min(verts[1].py, std::min(verts[2].py, verts[3].py)));
-}
-
-inline double WindowQuad::bottom() const
-{
-    return std::max(verts[0].py, std::max(verts[1].py, std::max(verts[2].py, verts[3].py)));
-}
-
-inline QRectF WindowQuad::bounds() const
-{
-    return QRectF(QPointF(left(), top()), QPointF(right(), bottom()));
-}
 
 /***************************************************************
  Motion

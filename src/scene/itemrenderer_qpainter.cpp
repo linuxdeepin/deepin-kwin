@@ -5,9 +5,12 @@
 */
 
 #include "scene/itemrenderer_qpainter.h"
+#include "core/renderviewport.h"
+#include "kwineffects.h"
 #include "platformsupport/scenes/qpainter/qpaintersurfacetexture.h"
 #include "scene/imageitem.h"
 #include "scene/workspacescene_qpainter.h"
+#include "window.h"
 
 #include <QPainter>
 
@@ -23,9 +26,9 @@ ItemRendererQPainter::~ItemRendererQPainter()
 {
 }
 
-ImageItem *ItemRendererQPainter::createImageItem(Scene *scene, Item *parent)
+std::unique_ptr<ImageItem> ItemRendererQPainter::createImageItem(Item *parent)
 {
-    return new ImageItem(scene, parent);
+    return std::make_unique<ImageItem>(parent);
 }
 
 QPainter *ItemRendererQPainter::painter() const
@@ -33,11 +36,11 @@ QPainter *ItemRendererQPainter::painter() const
     return m_painter.get();
 }
 
-void ItemRendererQPainter::beginFrame(RenderTarget *renderTarget)
+void ItemRendererQPainter::beginFrame(const RenderTarget &renderTarget, const RenderViewport &viewport)
 {
-    QImage *buffer = std::get<QImage *>(renderTarget->nativeHandle());
+    QImage *buffer = renderTarget.image();
     m_painter->begin(buffer);
-    m_painter->setWindow(renderTargetRect());
+    m_painter->setWindow(viewport.renderRect().toRect());
 }
 
 void ItemRendererQPainter::endFrame()
@@ -45,7 +48,7 @@ void ItemRendererQPainter::endFrame()
     m_painter->end();
 }
 
-void ItemRendererQPainter::renderBackground(const QRegion &region)
+void ItemRendererQPainter::renderBackground(const RenderTarget &renderTarget, const RenderViewport &viewport, const QRegion &region)
 {
     m_painter->setCompositionMode(QPainter::CompositionMode_Source);
     for (const QRect &rect : region) {
@@ -54,11 +57,11 @@ void ItemRendererQPainter::renderBackground(const QRegion &region)
     m_painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
 }
 
-void ItemRendererQPainter::renderItem(Item *item, int mask, const QRegion &_region, const WindowPaintData &data)
+void ItemRendererQPainter::renderItem(const RenderTarget &renderTarget, const RenderViewport &viewport, Item *item, int mask, const QRegion &_region, const WindowPaintData &data)
 {
     QRegion region = _region;
 
-    const QRect boundingRect = item->mapToGlobal(item->boundingRect()).toAlignedRect();
+    const QRect boundingRect = item->mapToScene(item->boundingRect()).toAlignedRect();
     if (!(mask & (Scene::PAINT_WINDOW_TRANSFORMED | Scene::PAINT_SCREEN_TRANSFORMED))) {
         region &= boundingRect;
     }
@@ -129,22 +132,62 @@ void ItemRendererQPainter::renderSurfaceItem(QPainter *painter, SurfaceItem *sur
 
     QPainterSurfaceTexture *platformSurfaceTexture =
         static_cast<QPainterSurfaceTexture *>(surfaceTexture->texture());
-    if (!platformSurfaceTexture->isValid()) {
-        platformSurfaceTexture->create();
-    } else {
-        platformSurfaceTexture->update(surfaceItem->damage());
-    }
-    surfaceItem->resetDamage();
 
-    const QVector<QRectF> shape = surfaceItem->shape();
+    const OutputTransform surfaceToBufferTransform = surfaceItem->bufferTransform();
+    const QSizeF transformedSize = surfaceToBufferTransform.map(surfaceItem->destinationSize());
+
+    painter->save();
+    switch (surfaceToBufferTransform.kind()) {
+    case OutputTransform::Normal:
+        break;
+    case OutputTransform::Rotate90:
+        painter->translate(transformedSize.height(), 0);
+        painter->rotate(90);
+        break;
+    case OutputTransform::Rotate180:
+        painter->translate(transformedSize.width(), transformedSize.height());
+        painter->rotate(180);
+        break;
+    case OutputTransform::Rotate270:
+        painter->translate(0, transformedSize.width());
+        painter->rotate(270);
+        break;
+    case OutputTransform::FlipX:
+        painter->translate(transformedSize.width(), 0);
+        painter->scale(-1, 1);
+        break;
+    case OutputTransform::FlipX90:
+        painter->scale(-1, 1);
+        painter->rotate(90);
+        break;
+    case OutputTransform::FlipX180:
+        painter->translate(0, transformedSize.height());
+        painter->scale(-1, 1);
+        painter->rotate(180);
+        break;
+    case OutputTransform::FlipX270:
+        painter->translate(transformedSize.height(), transformedSize.width());
+        painter->scale(-1, 1);
+        painter->rotate(270);
+        break;
+    }
+
+    const QRectF sourceBox = surfaceItem->bufferSourceBox();
+    const qreal xSourceBoxScale = sourceBox.width() / transformedSize.width();
+    const qreal ySourceBoxScale = sourceBox.height() / transformedSize.height();
+
+    const QList<QRectF> shape = surfaceItem->shape();
     for (const QRectF rect : shape) {
-        const QMatrix4x4 matrix = surfaceItem->surfaceToBufferMatrix();
-        const QPointF bufferTopLeft = matrix.map(rect.topLeft());
-        const QPointF bufferBottomRight = matrix.map(rect.bottomRight());
+        const QRectF target = surfaceToBufferTransform.map(rect, surfaceItem->size());
+        const QRectF source(sourceBox.x() + target.x() * xSourceBoxScale,
+                            sourceBox.y() + target.y() * ySourceBoxScale,
+                            target.width() * xSourceBoxScale,
+                            target.height() * ySourceBoxScale);
 
-        painter->drawImage(rect, platformSurfaceTexture->image(),
-                           QRectF(bufferTopLeft, bufferBottomRight));
+        painter->drawImage(target, platformSurfaceTexture->image(), source);
     }
+
+    painter->restore();
 }
 
 void ItemRendererQPainter::renderDecorationItem(QPainter *painter, DecorationItem *decorationItem) const

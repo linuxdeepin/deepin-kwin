@@ -12,13 +12,13 @@
 namespace KWin
 {
 
-DragAndDropIconItem::DragAndDropIconItem(KWaylandServer::DragAndDropIcon *icon, Scene *scene, Item *parent)
-    : Item(scene, parent)
+DragAndDropIconItem::DragAndDropIconItem(KWaylandServer::DragAndDropIcon *icon, Item *parent)
+    : Item(parent)
 {
-    m_surfaceItem = std::make_unique<SurfaceItemWayland>(icon->surface(), scene, this);
+    m_surfaceItem = std::make_unique<SurfaceItemWayland>(icon->surface(), this);
     m_surfaceItem->setPosition(icon->position());
 
-    connect(icon, &KWaylandServer::DragAndDropIcon::destroyed, this, [this]() {
+    connect(icon, &QObject::destroyed, this, [this]() {
         m_surfaceItem.reset();
     });
     connect(icon, &KWaylandServer::DragAndDropIcon::changed, this, [this, icon]() {
@@ -30,11 +30,19 @@ DragAndDropIconItem::~DragAndDropIconItem()
 {
 }
 
-void DragAndDropIconItem::frameRendered(quint32 timestamp)
+KWaylandServer::SurfaceInterface *DragAndDropIconItem::surface() const
 {
-    if (m_surfaceItem) {
-        m_surfaceItem->surface()->frameRendered(timestamp);
+    return m_surfaceItem ? m_surfaceItem->surface() : nullptr;
+}
+
+void DragAndDropIconItem::setOutput(Output *output)
+{
+    if (m_surfaceItem && output) {
+        m_output = output;
+        m_surfaceItem->surface()->setPreferredScale(output->scale());
     }
 }
 
 } // namespace KWin
+
+#include "moc_dndiconitem.cpp"

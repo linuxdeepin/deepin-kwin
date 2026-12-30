@@ -125,6 +125,11 @@ public:
         return m_offset;
     }
 
+    inline const QImage &shadowElement(ShadowElements element) const
+    {
+        return m_shadowElements[element];
+    };
+
 Q_SIGNALS:
     void offsetChanged();
     void rectChanged();
@@ -135,11 +140,6 @@ public Q_SLOTS:
 
 protected:
     Shadow(Window *window);
-
-    inline const QImage &shadowElement(ShadowElements element) const
-    {
-        return m_shadowElements[element];
-    };
 
     virtual bool prepareBackend() = 0;
     virtual void resetTexture() = 0;

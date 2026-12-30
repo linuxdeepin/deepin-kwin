@@ -327,9 +327,9 @@ X11Window::~X11Window()
     Q_ASSERT(!check_active_modal);
 }
 
-std::unique_ptr<WindowItem> X11Window::createItem(Scene *scene)
+std::unique_ptr<WindowItem> X11Window::createItem(Item *parentItem)
 {
-    return std::make_unique<WindowItemX11>(this, scene);
+    return std::make_unique<WindowItemX11>(this, parentItem);
 }
 
 // Use destroyWindow() or releaseWindow(), Client instances cannot be deleted directly
@@ -673,6 +673,12 @@ bool X11Window::manage(xcb_window_t w, bool isMapped)
             if (desktopId) {
                 if (desktopId == NET::OnAllDesktops) {
                     initialDesktops = QVector<VirtualDesktop *>{};
+                } else if (static_cast<uint32_t>(desktopId) == 0xFFFFFFFEu) {
+                    setPinnedToLastDesktop(true);
+                    VirtualDesktop *desktop = VirtualDesktopManager::self()->desktopForX11Id(VirtualDesktopManager::self()->count());
+                    if (desktop) {
+                        initialDesktops = QVector<VirtualDesktop *>{desktop};
+                    }
                 } else {
                     VirtualDesktop *desktop = VirtualDesktopManager::self()->desktopForX11Id(desktopId);
                     if (desktop) {

@@ -71,6 +71,12 @@ public:
     static std::unique_ptr<Session> create(Type type);
 
     /**
+     * Creates a logind session for opening input devices in the virtual backend.
+     * Sessions on seat0 belong to the local desktop and are rejected.
+     */
+    static std::unique_ptr<Session> createVirtualInput();
+
+    /**
      * Returns @c true if the session is active; otherwise returns @c false.
      */
     virtual bool isActive() const = 0;

@@ -5,31 +5,21 @@
 */
 
 #include "scene/item.h"
-#include "core/output.h"
 #include "core/renderlayer.h"
-#include "core/renderloop.h"
 #include "scene/scene.h"
 #include "utils/common.h"
-#include "workspace.h"
 
 namespace KWin
 {
 
-Item::Item(Scene *scene, Item *parent)
-    : m_scene(scene)
+Item::Item(Item *parent)
 {
     setParentItem(parent);
-    connect(m_scene, &Scene::delegateRemoved, this, &Item::removeRepaints);
 }
 
 Item::~Item()
 {
     setParentItem(nullptr);
-    for (const auto &dirty : std::as_const(m_repaints)) {
-        if (!dirty.isEmpty()) {
-            m_scene->addRepaint(dirty);
-        }
-    }
 }
 
 Scene *Item::scene() const
@@ -81,10 +71,12 @@ void Item::setParentItem(Item *item)
         m_parentItem->removeChild(this);
     }
     m_parentItem = item;
+    setScene(item ? item->scene() : nullptr);
+
     if (m_parentItem) {
-        Q_ASSERT(m_parentItem->m_scene == m_scene);
         m_parentItem->addChild(this);
     }
+    updateItemToSceneTransform();
     updateEffectiveVisibility();
 }
 
@@ -96,7 +88,7 @@ void Item::addChild(Item *item)
     markSortedChildItemsDirty();
 
     updateBoundingRect();
-    scheduleRepaint(item->boundingRect().translated(item->position()));
+    scheduleRepaint(item->transform().mapRect(item->boundingRect()).translated(item->position()));
 
     Q_EMIT childAdded(item);
 }
@@ -104,7 +96,7 @@ void Item::addChild(Item *item)
 void Item::removeChild(Item *item)
 {
     Q_ASSERT(m_childItems.contains(item));
-    scheduleRepaint(item->boundingRect().translated(item->position()));
+    scheduleRepaint(item->transform().mapRect(item->boundingRect()).translated(item->position()));
 
     m_childItems.removeOne(item);
     markSortedChildItemsDirty();
@@ -117,6 +109,31 @@ QList<Item *> Item::childItems() const
     return m_childItems;
 }
 
+void Item::setScene(Scene *scene)
+{
+    if (m_scene == scene) {
+        return;
+    }
+    if (m_scene) {
+        for (const auto &dirty : std::as_const(m_repaints)) {
+            if (!dirty.isEmpty()) {
+                m_scene->addRepaint(dirty);
+            }
+        }
+        m_repaints.clear();
+        disconnect(m_scene, &Scene::delegateRemoved, this, &Item::removeRepaints);
+    }
+    if (scene) {
+        connect(scene, &Scene::delegateRemoved, this, &Item::removeRepaints);
+    }
+
+    m_scene = scene;
+
+    for (Item *childItem : std::as_const(m_childItems)) {
+        childItem->setScene(scene);
+    }
+}
+
 QPointF Item::position() const
 {
     return m_position;
@@ -127,6 +144,7 @@ void Item::setPosition(const QPointF &point)
     if (m_position != point) {
         scheduleRepaint(boundingRect());
         m_position = point;
+        updateItemToSceneTransform();
         if (m_parentItem) {
             m_parentItem->updateBoundingRect();
         }
@@ -166,7 +184,7 @@ void Item::updateBoundingRect()
 {
     QRectF boundingRect = rect();
     for (Item *item : std::as_const(m_childItems)) {
-        boundingRect |= item->boundingRect().translated(item->position());
+        boundingRect |= item->transform().mapRect(item->boundingRect()).translated(item->position());
     }
     if (m_boundingRect != boundingRect) {
         m_boundingRect = boundingRect;
@@ -177,9 +195,9 @@ void Item::updateBoundingRect()
     }
 }
 
-QVector<QRectF> Item::shape() const
+QList<QRectF> Item::shape() const
 {
-    return QVector<QRectF>();
+    return QList<QRectF>();
 }
 
 QRegion Item::opaque() const
@@ -187,51 +205,63 @@ QRegion Item::opaque() const
     return QRegion();
 }
 
-QPointF Item::rootPosition() const
-{
-    QPointF ret = position();
-
-    Item *parent = parentItem();
-    while (parent) {
-        ret += parent->position();
-        parent = parent->parentItem();
-    }
-
-    return ret;
-}
-
-QMatrix4x4 Item::transform() const
+QTransform Item::transform() const
 {
     return m_transform;
 }
 
-void Item::setTransform(const QMatrix4x4 &transform)
+void Item::setTransform(const QTransform &transform)
 {
+    if (m_transform == transform) {
+        return;
+    }
+    scheduleRepaint(boundingRect());
     m_transform = transform;
+    updateItemToSceneTransform();
+    if (m_parentItem) {
+        m_parentItem->updateBoundingRect();
+    }
+    scheduleRepaint(boundingRect());
 }
 
-QRegion Item::mapToGlobal(const QRegion &region) const
+void Item::updateItemToSceneTransform()
+{
+    m_itemToSceneTransform = m_transform;
+    if (!m_position.isNull()) {
+        m_itemToSceneTransform *= QTransform::fromTranslate(m_position.x(), m_position.y());
+    }
+    if (m_parentItem) {
+        m_itemToSceneTransform *= m_parentItem->m_itemToSceneTransform;
+    }
+    m_sceneToItemTransform = m_itemToSceneTransform.inverted();
+
+    for (Item *childItem : std::as_const(m_childItems)) {
+        childItem->updateItemToSceneTransform();
+    }
+}
+
+QRegion Item::mapToScene(const QRegion &region) const
 {
     if (region.isEmpty()) {
         return QRegion();
     }
-    return region.translated(rootPosition().toPoint());
+    return m_itemToSceneTransform.map(region);
 }
 
-QRectF Item::mapToGlobal(const QRectF &rect) const
+QRectF Item::mapToScene(const QRectF &rect) const
 {
     if (rect.isEmpty()) {
         return QRect();
     }
-    return rect.translated(rootPosition());
+    return m_itemToSceneTransform.mapRect(rect);
 }
 
-QRectF Item::mapFromGlobal(const QRectF &rect) const
+QRectF Item::mapFromScene(const QRectF &rect) const
 {
     if (rect.isEmpty()) {
         return QRect();
     }
-    return rect.translated(-rootPosition());
+    return m_sceneToItemTransform.mapRect(rect);
 }
 
 void Item::stackBefore(Item *sibling)
@@ -297,22 +327,39 @@ void Item::scheduleRepaint(const QRegion &region)
     }
 }
 
+void Item::scheduleRepaint(SceneDelegate *delegate, const QRegion &region)
+{
+    if (isVisible()) {
+        scheduleRepaintInternal(delegate, region);
+    }
+}
+
 void Item::scheduleRepaintInternal(const QRegion &region)
 {
-    const QRegion globalRegion = mapToGlobal(region);
+    if (Q_UNLIKELY(!m_scene)) {
+        return;
+    }
+    const QRegion globalRegion = mapToScene(region);
     const QList<SceneDelegate *> delegates = m_scene->delegates();
-
-    // Mirror mode: the mirror outputs show a scaled copy of the primary screen, so
-    // damage in primary screen coordinates must also dirty the corresponding area of
-    // every mirror output.
-    const QRegion mirrorDamage = workspace() ? workspace()->mirrorModeMirrorRegion(globalRegion) : QRegion();
-
     for (SceneDelegate *delegate : delegates) {
-        const QRegion dirtyRegion = (globalRegion | mirrorDamage) & delegate->viewport();
+        const QRegion dirtyRegion = globalRegion & delegate->viewport();
         if (!dirtyRegion.isEmpty()) {
             m_repaints[delegate] += dirtyRegion;
-            delegate->layer()->loop()->scheduleRepaint(this);
+            delegate->layer()->scheduleRepaint(this);
         }
+    }
+}
+
+void Item::scheduleRepaintInternal(SceneDelegate *delegate, const QRegion &region)
+{
+    if (Q_UNLIKELY(!m_scene)) {
+        return;
+    }
+    const QRegion globalRegion = mapToScene(region);
+    const QRegion dirtyRegion = globalRegion & delegate->viewport();
+    if (!dirtyRegion.isEmpty()) {
+        m_repaints[delegate] += dirtyRegion;
+        delegate->layer()->scheduleRepaint(this);
     }
 }
 
@@ -321,11 +368,14 @@ void Item::scheduleFrame()
     if (!isVisible()) {
         return;
     }
-    const QRect geometry = mapToGlobal(rect()).toRect();
+    if (Q_UNLIKELY(!m_scene)) {
+        return;
+    }
+    const QRect geometry = mapToScene(rect()).toRect();
     const QList<SceneDelegate *> delegates = m_scene->delegates();
     for (SceneDelegate *delegate : delegates) {
         if (delegate->viewport().intersects(geometry)) {
-            delegate->layer()->loop()->scheduleRepaint(this);
+            delegate->layer()->scheduleRepaint(this);
         }
     }
 }
@@ -404,7 +454,9 @@ void Item::updateEffectiveVisibility()
 
     m_effectiveVisible = effectiveVisible;
     if (!m_effectiveVisible) {
-        m_scene->addRepaint(mapToGlobal(boundingRect()).toAlignedRect());
+        if (m_scene) {
+            m_scene->addRepaint(mapToScene(boundingRect()).toAlignedRect());
+        }
     } else {
         scheduleRepaintInternal(boundingRect().toAlignedRect());
     }
@@ -434,4 +486,26 @@ void Item::markSortedChildItemsDirty()
     m_sortedChildItems.reset();
 }
 
+const ColorDescription &Item::colorDescription() const
+{
+    return m_colorDescription;
+}
+
+void Item::setColorDescription(const ColorDescription &description)
+{
+    m_colorDescription = description;
+}
+
+PresentationModeHint Item::presentationHint() const
+{
+    return m_presentationHint;
+}
+
+void Item::setPresentationHint(PresentationModeHint hint)
+{
+    m_presentationHint = hint;
+}
+
 } // namespace KWin
+
+#include "moc_item.cpp"

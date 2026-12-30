@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "snow.h"
+#include "core/renderviewport.h"
 
 #include "utils/dconfig_reader.h"
 
@@ -395,7 +396,7 @@ void SnowEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseco
     m_lastPresentTime = presentTime;
 
     m_field = effects->virtualScreenGeometry();
-    m_deviceScale = effects->renderTargetScale();
+    m_deviceScale = data.screen ? data.screen->devicePixelRatio() : 1.0;
     m_particleCount = effectiveParticleCount(m_configuredParticleCount, m_field.width() * m_field.height());
     resizeParticles();
     m_elapsed += dt;
@@ -409,9 +410,9 @@ void SnowEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseco
     effects->prePaintScreen(data, presentTime);
 }
 
-void SnowEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void SnowEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 
     if (!isPaintable()) {
         return;
@@ -422,7 +423,7 @@ void SnowEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &d
         return;
     }
 
-    const QRectF target(effects->renderTargetRect());
+    const QRectF target(viewport.renderRect());
     m_projection = QMatrix4x4();
     m_projection.ortho(QRectF(target.x() * m_deviceScale, target.y() * m_deviceScale,
                               target.width() * m_deviceScale, target.height() * m_deviceScale));

@@ -40,7 +40,7 @@ ShowDamageEffect::ShowDamageEffect()
     connect(toggleAction, &QAction::triggered, this, &ShowDamageEffect::toggle);
 }
 
-void ShowDamageEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void ShowDamageEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     // Damage is consumed by the renderer only when the window is actually painted (see
     // ItemRendererOpenGL::bindSurfaceTexture()), so this is the point where the reported
@@ -52,31 +52,19 @@ void ShowDamageEffect::paintWindow(EffectWindow *w, int mask, QRegion region, Wi
     if (m_active) {
         collectWindowDamage(w, region);
     }
-    effects->paintWindow(w, mask, region, data);
+    effects->paintWindow(renderTarget, viewport, w, mask, region, data);
 }
 
 static QRegion mapDamageToGlobal(SurfaceItem *surfaceItem, const QRegion &bufferDamage)
 {
-    // SurfaceItem::damage() is expressed in buffer coordinates, while the item position is
-    // in surface (device independent) coordinates and Item::mapToGlobal() only adds the root
-    // position, so the surface-to-buffer matrix has to be undone first.
-    const QMatrix4x4 surfaceToBuffer = surfaceItem->surfaceToBufferMatrix();
-    const bool identity = surfaceToBuffer.isIdentity();
-    bool invertible = true;
-    const QMatrix4x4 inverse = identity ? QMatrix4x4() : surfaceToBuffer.inverted(&invertible);
-    if (!identity && !invertible) {
+    // SurfaceItem::damage() is expressed in buffer coordinates. Map it back to the
+    // surface's local coordinate space first, then through the item tree to scene
+    // coordinates.
+    const QRegion local = surfaceItem->mapFromBuffer(bufferDamage);
+    if (local.isEmpty()) {
         return QRegion();
     }
-
-    QRegion region;
-    for (const QRect &rect : bufferDamage) {
-        QRectF local(rect);
-        if (!identity) {
-            local = inverse.mapRect(local);
-        }
-        region += surfaceItem->mapToGlobal(local).toAlignedRect();
-    }
-    return region;
+    return surfaceItem->mapToScene(local);
 }
 
 void ShowDamageEffect::collectWindowDamage(EffectWindow *w, const QRegion &paintRegion)
@@ -122,12 +110,12 @@ void ShowDamageEffect::collectWindowDamage(EffectWindow *w, const QRegion &paint
     // The renderer's damage covers the whole frame including the client hole, so mask it with
     // the decoration's border rects to only paint the parts that really are the decoration.
     QRegion decoShape;
-    const QVector<QRectF> shape = decorationItem->shape();
+    const QList<QRectF> shape = decorationItem->shape();
     for (const QRectF &quad : shape) {
         decoShape += quad.toAlignedRect();
     }
     const QRegion decoRegion = decoShape.isEmpty() ? decoDamage : (decoDamage & decoShape);
-    const QRegion region = decorationItem->mapToGlobal(decoRegion) & paintRegion;
+    const QRegion region = decorationItem->mapToScene(decoRegion) & paintRegion;
     if (!region.isEmpty()) {
         m_decoRecords[w] |= region;
     }
@@ -254,14 +242,14 @@ QRegion ShowDamageEffect::paintedRegion(const RecordMap &records, qreal scale) c
     return visible;
 }
 
-void ShowDamageEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void ShowDamageEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 
     if (!m_active || (m_clientRecords.isEmpty() && m_decoRecords.isEmpty())) {
         return;
     }
-    const qreal scale = effects->renderTargetScale();
+    const qreal scale = viewport.scale();
     const QRegion clients = paintedRegion(m_clientRecords, scale);
     const QRegion decorations = paintedRegion(m_decoRecords, scale);
     m_clientRecords.clear();
@@ -271,7 +259,7 @@ void ShowDamageEffect::paintScreen(int mask, const QRegion &region, ScreenPaintD
         return;
     }
     if (effects->isOpenGLCompositing()) {
-        const QMatrix4x4 projection = data.projectionMatrix();
+        const QMatrix4x4 projection = viewport.projectionMatrix();
         paintGL(projection, scale, clients, m_clientColor);
         paintGL(projection, scale, decorations, m_decoColor);
     } else if (effects->compositingType() == QPainterCompositing) {

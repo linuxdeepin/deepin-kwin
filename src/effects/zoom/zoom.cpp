@@ -11,6 +11,8 @@
 #include "zoom.h"
 // KConfigSkeleton
 #include "effects.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "kwinglplatform.h"
 #include "scene/windowitem.h"
 #include "zoomconfig.h"
@@ -20,6 +22,8 @@
 #if HAVE_ACCESSIBILITY
 #include "accessibilityintegration.h"
 #endif
+
+Q_LOGGING_CATEGORY(KWIN_ZOOM, "kwin_effect_zoom", QtWarningMsg)
 
 #include <KConfigGroup>
 #include <KGlobalAccel>
@@ -338,17 +342,19 @@ ZoomEffect::OffscreenData *ZoomEffect::ensureOffscreenData(EffectScreen *screen)
     return &data;
 }
 
-void ZoomEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void ZoomEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    OffscreenData *offscreenData = ensureOffscreenData(data.screen());
+    OffscreenData *offscreenData = ensureOffscreenData(effectsEx->findScreen(screen));
 
     // Render the scene in an offscreen texture and then upscale it.
+    RenderTarget offscreenRenderTarget(offscreenData->framebuffer.get(), renderTarget.colorDescription());
+    RenderViewport offscreenViewport(viewport.renderRect(), viewport.scale(), offscreenRenderTarget);
     GLFramebuffer::pushFramebuffer(offscreenData->framebuffer.get());
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(offscreenRenderTarget, offscreenViewport, mask, region, screen);
     GLFramebuffer::popFramebuffer();
 
     const QSize screenSize = effects->virtualScreenSize();
-    const auto scale = effects->renderTargetScale();
+    const auto scale = viewport.scale();
 
     // mouse-tracking allows navigation of the zoom-area using the mouse.
     qreal xTranslation = 0;
@@ -424,7 +430,7 @@ void ZoomEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &d
         matrix.scale(zoom, zoom);
         matrix.translate(offscreen.viewport.x() * scale, offscreen.viewport.y() * scale);
 
-        shader->setUniform(GLShader::ModelViewProjectionMatrix, data.projectionMatrix() * matrix);
+        shader->setUniform(GLShader::ModelViewProjectionMatrix, viewport.projectionMatrix() * matrix);
 
         offscreen.texture->bind();
         offscreen.texture->render(QRect(QPoint(0, 0), offscreen.viewport.size()), scale);
@@ -433,10 +439,9 @@ void ZoomEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &d
     ShaderManager::instance()->popShader();
 
     if (zoom != 1.0) {
-        ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
         WorkspaceScene *scene = static_cast<EffectsHandlerImpl *>(effects)->scene();
         const WorkspaceScene::PaintContext &paintContext = scene->paintContext();
-        WindowPaintData wdata(renderer->renderTargetProjectionMatrix());
+        WindowPaintData wdata(viewport.projectionMatrix());
         wdata.setZTranslation(1.0f);
 
         for (const WorkspaceScene::Phase2Data &paintData : std::as_const(paintContext.phase2Data)) {
@@ -451,7 +456,7 @@ void ZoomEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &d
 
             // Flag to distinguish paintWindow calls from effects subsystem (flag=false) vs zoom internal calls (flag=true)
             inSkipZoom = true;
-            effects->paintWindow(window, paintData.mask, paintData.region, wdata);
+            effects->paintWindow(renderTarget, viewport, window, paintData.mask, paintData.region, wdata);
             inSkipZoom = false;
         }
     }
@@ -475,7 +480,7 @@ void ZoomEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &d
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             auto s = ShaderManager::instance()->pushShader(ShaderTrait::MapTexture);
-            QMatrix4x4 mvp = data.projectionMatrix();
+            QMatrix4x4 mvp = viewport.projectionMatrix();
             mvp.translate(rect.x() * scale, rect.y() * scale);
             s->setUniform(GLShader::ModelViewProjectionMatrix, mvp);
             cursorTexture->render(rect, scale);
@@ -515,13 +520,13 @@ void ZoomEffect::postPaintScreen()
     effects->postPaintScreen();
 }
 
-void ZoomEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void ZoomEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (!inSkipZoom && zoom != 1.0 && w->isSkipZoom()) {
         return;
     }
 
-    effects->paintWindow(w, mask, region,data);
+    effects->paintWindow(renderTarget, viewport, w, mask, region, data);
 }
 
 void ZoomEffect::zoomIn(double to)

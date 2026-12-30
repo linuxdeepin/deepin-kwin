@@ -7,10 +7,11 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 #include "workspacescene_qpainter.h"
+#include "shadow.h"
+#include "window.h"
 // KWin
 #include "decorations/decoratedclient.h"
 #include "scene/itemrenderer_qpainter.h"
-#include "window.h"
 
 // Qt
 #include <KDecoration2/Decoration>
@@ -36,19 +37,21 @@ WorkspaceSceneQPainter::~WorkspaceSceneQPainter()
 {
 }
 
+std::unique_ptr<DecorationRenderer> WorkspaceSceneQPainter::createDecorationRenderer(Decoration::DecoratedClientImpl *impl)
+{
+    return std::make_unique<SceneQPainterDecorationRenderer>(impl);
+}
+
+std::unique_ptr<ShadowTextureProvider> WorkspaceSceneQPainter::createShadowTextureProvider(Shadow *shadow)
+{
+    return std::make_unique<QPainterShadowTextureProvider>(shadow);
+}
+
 std::unique_ptr<Shadow> WorkspaceSceneQPainter::createShadow(Window *window)
 {
     return std::make_unique<SceneQPainterShadow>(window);
 }
 
-DecorationRenderer *WorkspaceSceneQPainter::createDecorationRenderer(Decoration::DecoratedClientImpl *impl)
-{
-    return new SceneQPainterDecorationRenderer(impl);
-}
-
-//****************************************
-// QPainterShadow
-//****************************************
 SceneQPainterShadow::SceneQPainterShadow(Window *window)
     : Shadow(window)
 {
@@ -62,7 +65,20 @@ bool SceneQPainterShadow::prepareBackend()
 {
     return true;
 }
+
 void SceneQPainterShadow::resetTexture()
+{
+}
+
+//****************************************
+// QPainterShadow
+//****************************************
+QPainterShadowTextureProvider::QPainterShadowTextureProvider(Shadow *shadow)
+    : ShadowTextureProvider(shadow)
+{
+}
+
+void QPainterShadowTextureProvider::update()
 {
 }
 
@@ -139,3 +155,5 @@ void SceneQPainterDecorationRenderer::resizeImages()
 }
 
 } // KWin
+
+#include "moc_workspacescene_qpainter.cpp"

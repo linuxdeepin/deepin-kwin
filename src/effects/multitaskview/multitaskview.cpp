@@ -552,10 +552,10 @@ MultiViewAddButton::~MultiViewAddButton()
 
 }
 
-void MultiViewAddButton::render()
+void MultiViewAddButton::render(const RenderTarget &renderTarget, const RenderViewport &viewport)
 {
     m_button->setRadius(m_fullArea.width() * ADDBTN_RADIUS_SCALE);
-    m_button->render(infiniteRegion(), 1, 0);
+    m_button->render(renderTarget, viewport, infiniteRegion(), 1, 0);
 }
 
 void MultiViewAddButton::setImage(const QString &btf, const QRect &rect)
@@ -590,13 +590,13 @@ MultiViewWorkspace::~MultiViewWorkspace()
 
 }
 
-void MultiViewWorkspace::renderDesktopBackGround(float k)
+void MultiViewWorkspace::renderDesktopBackGround(const RenderTarget &renderTarget, const RenderViewport &viewport, float k)
 {
     m_backGroundFrame->setPosition(QPoint(m_fullArea.x() + k * m_fullArea.width(), m_fullArea.y()), true);
-    m_backGroundFrame->renderPixmap(infiniteRegion(), 0.6);
+    m_backGroundFrame->renderPixmap(renderTarget, viewport, infiniteRegion(), 0.6);
 }
 
-void MultiViewWorkspace::renderWorkspaceBackGround(float t, int desktop)
+void MultiViewWorkspace::renderWorkspaceBackGround(const RenderTarget &renderTarget, const RenderViewport &viewport, float t, int desktop)
 {
     int ncurrentDesktop = static_cast<int>(effects->currentDesktop());
     QRect rect = m_workspaceBgFrame->geometry();
@@ -607,10 +607,10 @@ void MultiViewWorkspace::renderWorkspaceBackGround(float t, int desktop)
         geoframe.adjust(-3, -3, 3, 3);
         m_hoverFrame->setGeometry(geoframe);
         m_hoverFrame->setColor(color);
-        m_hoverFrame->render(infiniteRegion(), 1, 0);
+        m_hoverFrame->render(renderTarget, viewport, infiniteRegion(), 1, 0);
     }
 
-    m_workspaceBgFrame->render(infiniteRegion(), t, 1);
+    m_workspaceBgFrame->render(renderTarget, viewport, infiniteRegion(), t, 1);
 }
 
 void MultiViewWorkspace::setPosition(QPoint pos)
@@ -674,9 +674,9 @@ MultiViewWinFill::~MultiViewWinFill()
 
 }
 
-void MultiViewWinFill::render()
+void MultiViewWinFill::render(const RenderTarget &renderTarget, const RenderViewport &viewport)
 {
-    m_fillFrame->render(infiniteRegion(), 0.5, 0);
+    m_fillFrame->render(renderTarget, viewport, infiniteRegion(), 0.5, 0);
 }
 
 MultitaskViewEffect::MultitaskViewEffect()
@@ -945,10 +945,10 @@ void MultitaskViewEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::
     effects->prePaintScreen(data, presentTime);
 }
 
-void MultitaskViewEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void MultitaskViewEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
     m_isShowWin = false;
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 
     QMutexLocker locker(&m_mutex);
     for (auto iter = m_workspaceBackgrounds.begin(); iter != m_workspaceBackgrounds.end(); iter++) {
@@ -975,31 +975,31 @@ void MultitaskViewEffect::paintScreen(int mask, const QRegion &region, ScreenPai
 
                 if (effects->numberOfDesktops() > 2) {
                     if (m_lastDesktopIndex == 1 && m_curDesktopIndex == effects->numberOfDesktops()) {
-                        lwkobj->renderDesktopBackGround(-m_bgSlidingTimeLine.value());
-                        cwkobj->renderDesktopBackGround(1 - m_bgSlidingTimeLine.value());
+                        lwkobj->renderDesktopBackGround(renderTarget, viewport, -m_bgSlidingTimeLine.value());
+                        cwkobj->renderDesktopBackGround(renderTarget, viewport, 1 - m_bgSlidingTimeLine.value());
                     } else if (m_lastDesktopIndex == effects->numberOfDesktops() && m_curDesktopIndex == 1) {
-                        lwkobj->renderDesktopBackGround(m_bgSlidingTimeLine.value());
-                        cwkobj->renderDesktopBackGround(-1 + m_bgSlidingTimeLine.value());
+                        lwkobj->renderDesktopBackGround(renderTarget, viewport, m_bgSlidingTimeLine.value());
+                        cwkobj->renderDesktopBackGround(renderTarget, viewport, -1 + m_bgSlidingTimeLine.value());
                     } else if (m_lastDesktopIndex < m_curDesktopIndex) {
-                        lwkobj->renderDesktopBackGround(-m_bgSlidingTimeLine.value());
-                        cwkobj->renderDesktopBackGround(1 - m_bgSlidingTimeLine.value());
+                        lwkobj->renderDesktopBackGround(renderTarget, viewport, -m_bgSlidingTimeLine.value());
+                        cwkobj->renderDesktopBackGround(renderTarget, viewport, 1 - m_bgSlidingTimeLine.value());
                     } else if (m_lastDesktopIndex == m_curDesktopIndex && m_lastDesktopIndex == 1){
-                        lwkobj->renderDesktopBackGround(-m_bgSlidingTimeLine.value());
-                        cwkobj->renderDesktopBackGround(1 - m_bgSlidingTimeLine.value());
+                        lwkobj->renderDesktopBackGround(renderTarget, viewport, -m_bgSlidingTimeLine.value());
+                        cwkobj->renderDesktopBackGround(renderTarget, viewport, 1 - m_bgSlidingTimeLine.value());
                     } else {
-                        lwkobj->renderDesktopBackGround(m_bgSlidingTimeLine.value());
-                        cwkobj->renderDesktopBackGround(-1 + m_bgSlidingTimeLine.value());
+                        lwkobj->renderDesktopBackGround(renderTarget, viewport, m_bgSlidingTimeLine.value());
+                        cwkobj->renderDesktopBackGround(renderTarget, viewport, -1 + m_bgSlidingTimeLine.value());
                     }
                 } else {
                     if (m_lastDesktopIndex < m_curDesktopIndex) {
-                        lwkobj->renderDesktopBackGround(-m_bgSlidingTimeLine.value());
-                        cwkobj->renderDesktopBackGround(1 - m_bgSlidingTimeLine.value());
+                        lwkobj->renderDesktopBackGround(renderTarget, viewport, -m_bgSlidingTimeLine.value());
+                        cwkobj->renderDesktopBackGround(renderTarget, viewport, 1 - m_bgSlidingTimeLine.value());
                     } else if (m_lastDesktopIndex == m_curDesktopIndex && m_lastDesktopIndex == 1){
-                        lwkobj->renderDesktopBackGround(-m_bgSlidingTimeLine.value());
-                        cwkobj->renderDesktopBackGround(1 - m_bgSlidingTimeLine.value());
+                        lwkobj->renderDesktopBackGround(renderTarget, viewport, -m_bgSlidingTimeLine.value());
+                        cwkobj->renderDesktopBackGround(renderTarget, viewport, 1 - m_bgSlidingTimeLine.value());
                     } else {
-                        lwkobj->renderDesktopBackGround(m_bgSlidingTimeLine.value());
-                        cwkobj->renderDesktopBackGround(-1 + m_bgSlidingTimeLine.value());
+                        lwkobj->renderDesktopBackGround(renderTarget, viewport, m_bgSlidingTimeLine.value());
+                        cwkobj->renderDesktopBackGround(renderTarget, viewport, -1 + m_bgSlidingTimeLine.value());
                     }
                 }
 
@@ -1010,7 +1010,7 @@ void MultitaskViewEffect::paintScreen(int mask, const QRegion &region, ScreenPai
         } else {
             MultiViewWorkspace *cwkobj = getWorkspaceObject(iter.key(), effects->currentDesktop() - 1);
             if (cwkobj) {
-                cwkobj->renderDesktopBackGround(0.0f);
+                cwkobj->renderDesktopBackGround(renderTarget, viewport, 0.0f);
             }
         }
 
@@ -1033,8 +1033,8 @@ void MultitaskViewEffect::paintScreen(int mask, const QRegion &region, ScreenPai
                                qRound(((width - bgrect.width()) / 2.0)) + (20 * m_scalingFactor),
                                qRound(((height - bgrect.height()) / 2.0)) + (11 * m_scalingFactor));
                 bgframe->setGeometry(bgrect);
-                bgframe->render(infiniteRegion(), 0.8, 0);
-                tframe->render(infiniteRegion(), 1, 0);
+                bgframe->render(renderTarget, viewport, infiniteRegion(), 0.8, 0);
+                tframe->render(renderTarget, viewport, infiniteRegion(), 1, 0);
             }
         }
     }
@@ -1048,20 +1048,20 @@ void MultitaskViewEffect::paintScreen(int mask, const QRegion &region, ScreenPai
             MultiViewWorkspace *wkobj = getWorkspaceObject(iter.key(), j);
             if (wkobj) {
                 if (m_popStatus) {  //startup
-                    wkobj->renderWorkspaceBackGround(m_popTimeLine.value(), actualDesktopIndex);
+                    wkobj->renderWorkspaceBackGround(renderTarget, viewport, m_popTimeLine.value(), actualDesktopIndex);
                 } else if (m_opacityStatus) {  //new workspace
                     if (actualDesktopIndex == effects->numberOfDesktops())
-                        wkobj->renderWorkspaceBackGround(m_opacityTimeLine.value(), actualDesktopIndex);
+                        wkobj->renderWorkspaceBackGround(renderTarget, viewport, m_opacityTimeLine.value(), actualDesktopIndex);
                     else
-                        wkobj->renderWorkspaceBackGround(1, actualDesktopIndex);
+                        wkobj->renderWorkspaceBackGround(renderTarget, viewport, 1, actualDesktopIndex);
                 } else if (m_wasWorkspaceMove) {  //move workspace
                     if (m_aciveMoveDesktop != actualDesktopIndex) {
-                        wkobj->renderWorkspaceBackGround(1, actualDesktopIndex);
+                        wkobj->renderWorkspaceBackGround(renderTarget, viewport, 1, actualDesktopIndex);
                     }
                 } else if (m_workspaceSlidingStatus) {
-                    renderSlidingWorkspace(wkobj, iter.key(), actualDesktopIndex - 1, data);
+                    renderSlidingWorkspace(renderTarget, viewport, wkobj, iter.key(), actualDesktopIndex - 1);
                 } else {
-                    wkobj->renderWorkspaceBackGround(1, actualDesktopIndex);
+                    wkobj->renderWorkspaceBackGround(renderTarget, viewport, 1, actualDesktopIndex);
                 }
                 actualDesktopIndex++;
             }
@@ -1070,15 +1070,15 @@ void MultitaskViewEffect::paintScreen(int mask, const QRegion &region, ScreenPai
 
     if (!m_wasWindowMove && m_isShowPreview && m_screen != nullptr && !m_workspaceSlidingStatus && effects->numberOfDesktops() < MAX_DESKTOP_COUNT) {
         QRect rect = m_addWorkspaceButton[m_screen]->getRect();
-        showWorkspacePreview(m_screen, rect);
+        showWorkspacePreview(renderTarget, viewport, m_screen, rect);
     } else {
-        showWorkspacePreview(m_screen, QRect(), true);
+        showWorkspacePreview(renderTarget, viewport, m_screen, QRect(), true);
     }
 
     //draw button
     if (effects->numberOfDesktops() < MAX_DESKTOP_COUNT) {
         for (auto iter = m_addWorkspaceButton.begin(); iter != m_addWorkspaceButton.end(); iter++) {
-            m_addWorkspaceButton[iter.key()]->render();
+            m_addWorkspaceButton[iter.key()]->render(renderTarget, viewport);
         }
     }
 
@@ -1087,20 +1087,20 @@ void MultitaskViewEffect::paintScreen(int mask, const QRegion &region, ScreenPai
         paintingDesktop = desktop;
         if (desktop == 0) {
             if (m_hoverDesktop != -1 && m_screen != nullptr && effects->numberOfDesktops() > 1) {
-                renderWorkspaceHover(m_screen);
+                renderWorkspaceHover(renderTarget, viewport, m_screen);
             } else {
                 m_workspaceCloseBtnArea = QRect();
             }
         }
-        effects->paintScreen(mask, region, data);
+        effects->paintScreen(renderTarget, viewport, mask, region, screen);
     }
 
     if (m_windowMove && m_wasWindowMove) {
-        renderWindowMove(data);
+        renderWindowMove(renderTarget, viewport);
     }
 
     if (m_wasWorkspaceMove) {
-        renderWorkspaceMove(data);
+        renderWorkspaceMove(renderTarget, viewport);
     }
 }
 
@@ -1178,29 +1178,29 @@ void MultitaskViewEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &da
     effects->prePaintWindow(w, data, presentTime);
 }
 
-void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void MultitaskViewEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (!m_isShowWin) {
         return;
     }
 
     if (!isActive()) {
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
 
     if (m_effectFlyingBack.animating()) {
         if (w->isWaterMark() || w->windowClass() == notification_tips) {
-            effects->paintWindow(w, mask, region, data);
+            effects->paintWindow(renderTarget, viewport, w, mask, region, data);
             return;
         }
         if (w->isOnDesktop(effects->currentDesktop()) && !w->isMinimized()) {
-            m_effectFlyingBack.paintWindow(w, mask, region, data);
+            m_effectFlyingBack.paintWindow(renderTarget, viewport, w, mask, region, data);
         }
         return;
     } else if (m_effectFlyingBack.done()) {
         if (w->isOnDesktop(effects->currentDesktop()) && !w->isMinimized()) {
-            effects->paintWindow(w, mask, region, data);
+            effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         }
         return;
     }
@@ -1209,11 +1209,11 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
         if (!m_screenRecorderMenu || w == m_screenRecorderMenu) {
             effects->setElevatedWindow(w, true);
         }
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
     if (w->windowClass() == notification_tips && m_isCloseScreenRecorder) {
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
 
@@ -1224,12 +1224,12 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
         }
 
         if (w->isWaterMark()) {
-            effects->paintWindow(w, mask, region, data);
+            effects->paintWindow(renderTarget, viewport, w, mask, region, data);
             return;
         }
 
         if (m_windowEffectState && m_flyingWinList.contains(w)) {
-            m_windowEffect.paintWindow(w, mask, region, data);
+            m_windowEffect.paintWindow(renderTarget, viewport, w, mask, region, data);
             return;
         }
 
@@ -1270,7 +1270,7 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
                     if (mgr0->isWindowFill(w) && lastWinManager->isHaveWinFill(w)) {
                         // mask |= PAINT_WINDOW_LANCZOS;
                     }
-                    effects->paintWindow(w, mask, area, d);     //when open, all windows flying into RegionB
+                    effects->paintWindow(renderTarget, viewport, w, mask, area, d);     //when open, all windows flying into RegionB
                 }
             }
             if (curWinManager) {
@@ -1302,7 +1302,7 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
                     if (mgr1->isWindowFill(w) && curWinManager->isHaveWinFill(w)) {
                         // mask |= PAINT_WINDOW_LANCZOS;/
                     }
-                    effects->paintWindow(w, mask, area, d);
+                    effects->paintWindow(renderTarget, viewport, w, mask, area, d);
                 }
             }
         } else {
@@ -1316,7 +1316,7 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
                     auto geo = wmm->transformedGeometry(w);
 
                     if (wmm->isWindowFill(w) && wmobj->isHaveWinFill(w)) {
-                        wmobj->getWinFill(w)->render();
+                        wmobj->getWinFill(w)->render(renderTarget, viewport);
                         // mask |= PAINT_WINDOW_LANCZOS;
                     }
 
@@ -1345,22 +1345,22 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
                         }
                         d += QPoint(qRound(dx), qRound(dy));
                     }
-                    effects->paintWindow(w, mask, area, d);
+                    effects->paintWindow(renderTarget, viewport, w, mask, area, d);
 
                     if (w == m_hoverWin) {
                         float radius = wmm->getWindowRadius(w);
                         if (wmm->isWindowFill(w) && wmobj->isHaveWinFill(w)) {
-                            renderHover(w, wmobj->getWinFill(w)->getRect(), 0, radius + 1);
+                            renderHover(renderTarget, viewport, w, wmobj->getWinFill(w)->getRect(), 0, radius + 1);
                         } else {
-                            renderHover(w, geo.toRect(), 0, m_radius * scale + 2);
+                            renderHover(renderTarget, viewport, w, geo.toRect(), 0, m_radius * scale + 2);
                         }
                     }
 
                     if (w == m_hoverWinBtn) {
                         if (wmm->isWindowFill(w) && wmobj->isHaveWinFill(w)) {
-                            renderHover(w, wmobj->getWinFill(w)->getRect(), 1);
+                            renderHover(renderTarget, viewport, w, wmobj->getWinFill(w)->getRect(), 1);
                         } else {
-                            renderHover(w, geo.toRect(), 1);
+                            renderHover(renderTarget, viewport, w, geo.toRect(), 1);
                         }
                     }
                 }
@@ -1369,7 +1369,7 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
 
         if (w->isDock()) {
             m_dockRect = w->frameGeometry().toRect();
-            effects->paintWindow(w, mask, region, data);
+            effects->paintWindow(renderTarget, viewport, w, mask, region, data);
             return;
         }
     } else if (!m_workspaceSlidingStatus) {
@@ -1397,7 +1397,7 @@ void MultitaskViewEffect::paintWindow(EffectWindow *w, int mask, QRegion region,
                         paintRegion = geo & workspace->getGeometry();
                     }
                 }
-                effects->paintWindow(w, mask, paintRegion, paintData);
+                effects->paintWindow(renderTarget, viewport, w, mask, paintRegion, paintData);
             }
         }
     }
@@ -1410,11 +1410,11 @@ void MultitaskViewEffect::handlerAfterTimeLine()
     }
 }
 
-void MultitaskViewEffect::renderWindowMove(KWin::ScreenPaintData &data)
+void MultitaskViewEffect::renderWindowMove(const RenderTarget &renderTarget, const RenderViewport &viewport)
 {
     QPoint diff = pointerPos() - m_windowMoveStartPos;
     QRect geo = m_windowMoveGeometry.translated(diff);
-    WindowPaintData d(data.projectionMatrix());
+    WindowPaintData d(viewport.projectionMatrix());
 
     MultiViewWinManager *wmobj = getWinManagerObject(effects->currentDesktop() - 1);
     QRect rect1 = wmobj ? wmobj->getWindowGeometry(m_windowMove, m_windowMove->screen()) : QRect();
@@ -1442,10 +1442,10 @@ void MultitaskViewEffect::renderWindowMove(KWin::ScreenPaintData &data)
         d *= QVector2D(K1, K1);
         d += QPoint(rect1.left()+diff.x(), rect1.top()+diff.y());
     }
-    effects->drawWindow(m_windowMove, PAINT_WINDOW_TRANSFORMED, infiniteRegion(), d);
+    effects->drawWindow(renderTarget, viewport, m_windowMove, PAINT_WINDOW_TRANSFORMED, infiniteRegion(), d);
 }
 
-void MultitaskViewEffect::renderWorkspaceMove(KWin::ScreenPaintData &data)
+void MultitaskViewEffect::renderWorkspaceMove(const RenderTarget &renderTarget, const RenderViewport &viewport)
 {
     MultiViewWorkspace *target = getWorkspaceObject(m_screen, m_aciveMoveDesktop - 1);
     if (target) {
@@ -1471,7 +1471,7 @@ void MultitaskViewEffect::renderWorkspaceMove(KWin::ScreenPaintData &data)
         if (diff.y() < -(target->getRect().height() / 2)) {
             m_workspaceStatus = wpDelete;
             if (effects->numberOfDesktops() != 1)
-                renderDragWorkspacePrompt(m_screen);
+                renderDragWorkspacePrompt(renderTarget, viewport, m_screen);
         } else if (calculateSwitchPos(diff)) {
             m_workspaceStatus = wpSwitch;
         } else {
@@ -1483,7 +1483,7 @@ void MultitaskViewEffect::renderWorkspaceMove(KWin::ScreenPaintData &data)
         float transparent = 1.0;
         if (m_workspaceStatus == wpDelete)
             transparent = 0.5;
-        target->renderWorkspaceBackGround(transparent, m_aciveMoveDesktop);
+        target->renderWorkspaceBackGround(renderTarget, viewport, transparent, m_aciveMoveDesktop);
 
         WindowMotionManager *wmm;
         EffectWindowList list;
@@ -1497,7 +1497,7 @@ void MultitaskViewEffect::renderWorkspaceMove(KWin::ScreenPaintData &data)
                 if (workspace()->showingDesktop() && w->desktops().contains(m_curDesktopIndex))
                     return;
 
-                WindowPaintData d(data.projectionMatrix());
+                WindowPaintData d(viewport.projectionMatrix());
                 auto geo = wmm->transformedGeometry(w);
                 geo = geo.translated(diff);
                 d.setOpacity(transparent);
@@ -1505,13 +1505,13 @@ void MultitaskViewEffect::renderWorkspaceMove(KWin::ScreenPaintData &data)
                 d *= QVector2D((qreal)geo.width() / (qreal)w->width(), (qreal)geo.height() / (qreal)w->height());
                 d += QPoint(geo.left() - w->x(), geo.top() - w->y());
 
-                effects->drawWindow(w, PAINT_WINDOW_TRANSFORMED, wkgeo, d);
+                effects->drawWindow(renderTarget, viewport, w, PAINT_WINDOW_TRANSFORMED, wkgeo, d);
             }
         }
     }
 }
 
-void MultitaskViewEffect::renderSlidingWorkspace(MultiViewWorkspace *wkobj, EffectScreen *screen, int desktop, KWin::ScreenPaintData &data)
+void MultitaskViewEffect::renderSlidingWorkspace(const RenderTarget &renderTarget, const RenderViewport &viewport, MultiViewWorkspace *wkobj, EffectScreen *screen, int desktop)
 {
     float x0 = m_workspaceSlidingInfo[wkobj].first;
     float x1 = m_workspaceSlidingInfo[wkobj].second;
@@ -1520,21 +1520,21 @@ void MultitaskViewEffect::renderSlidingWorkspace(MultiViewWorkspace *wkobj, Effe
     QRect rect = wkobj->getRect();
     rect.moveTo(int(x), rect.y());
     wkobj->setRect(rect);
-    wkobj->renderWorkspaceBackGround(1, desktop + 1);
+    wkobj->renderWorkspaceBackGround(renderTarget, viewport, 1, desktop + 1);
 
     WindowMotionManager *wmm;
     MultiViewWinManager *wkmobj = getWorkspaceWinManagerObject(desktop);
     if (wkmobj && wkmobj->getMotion(m_aciveMoveDesktop, screen, wmm)) {
         for (EffectWindow *w : wmm->orderManagedWindows()) {
             if (wmm->isManaging(w) && !w->isMinimized()) {
-                WindowPaintData d(data.projectionMatrix());
+                WindowPaintData d(viewport.projectionMatrix());
                 auto geo = wmm->transformedGeometry(w);
                 geo.moveTo(x + geo.x() - x1, geo.y());
 
                 d *= QVector2D((qreal)geo.width() / (qreal)w->width(), (qreal)geo.height() / (qreal)w->height());
                 d += QPoint(geo.left() - w->x(), geo.top() - w->y());
 
-                effects->drawWindow(w, PAINT_WINDOW_TRANSFORMED, rect, d);
+                effects->drawWindow(renderTarget, viewport, w, PAINT_WINDOW_TRANSFORMED, rect, d);
             }
         }
     }
@@ -1633,7 +1633,7 @@ QColor pixmapMainColor(QPixmap p, double bright) //p为目标图片 bright为亮
                   int(bright*b/t)>255?255:int(bright*b/t)); //最后返回的值是亮度系数×平均数,若超出255则设置为255也就是最大值，防止乘与亮度系数后导致某些值大于255的情况。
 }
 
-void MultitaskViewEffect::renderHover(const EffectWindow *w, const QRect &rect, int order, float radius)
+void MultitaskViewEffect::renderHover(const RenderTarget &renderTarget, const RenderViewport &viewport, const EffectWindow *w, const QRect &rect, int order, float radius)
 {
     if (!order) {
         QColor color = effectsEx->getActiveColor();
@@ -1642,7 +1642,7 @@ void MultitaskViewEffect::renderHover(const EffectWindow *w, const QRect &rect, 
         m_hoverWinFrame->setGeometry(geoframe);
         m_hoverWinFrame->setColor(color);
         m_hoverWinFrame->setRadius(radius);
-        m_hoverWinFrame->render(infiniteRegion(), 1, 0);
+        m_hoverWinFrame->render(renderTarget, viewport, infiniteRegion(), 1, 0);
     } else {
         int width = 0;
         int height = 0;
@@ -1687,27 +1687,27 @@ void MultitaskViewEffect::renderHover(const EffectWindow *w, const QRect &rect, 
                          qRound((height - geoframe.height()) / 2.0) + qRound((48 * m_scalingFactor - height) / 2.0));
         m_textWinBgFrame->setGeometry(geoframe);
 
-        m_closeWinFrame->render(infiniteRegion(), 1, 0);
-        m_topWinFrame->render(infiniteRegion(), 1, 0);
+        m_closeWinFrame->render(renderTarget, viewport, infiniteRegion(), 1, 0);
+        m_topWinFrame->render(renderTarget, viewport, infiniteRegion(), 1, 0);
         if (!(m_textWinFrame->text() == " ")) {
-            m_textWinBgFrame->render(infiniteRegion(), 0.8, 0);
-            m_textWinFrame->render(infiniteRegion(), 1, 0);
+            m_textWinBgFrame->render(renderTarget, viewport, infiniteRegion(), 0.8, 0);
+            m_textWinFrame->render(renderTarget, viewport, infiniteRegion(), 1, 0);
         }
     }
 }
 
-void MultitaskViewEffect::renderWorkspaceHover(EffectScreen *screen)
+void MultitaskViewEffect::renderWorkspaceHover(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectScreen *screen)
 {
     MultiViewWorkspace *wkobj = getWorkspaceObject(screen, m_hoverDesktop - 1);
     if (wkobj) {
         QRect rect = wkobj->getRect();
         m_workspaceCloseBtnArea = QRect(QPoint(rect.x() + rect.width() - 30, rect.y() - 13), QSize(48, 48));
         m_closeWorkspaceFrame->setPosition(QPoint(rect.x() + rect.width() - 14 * effectsEx->getOsScale(), rect.y() - 9 * effectsEx->getOsScale()));    //point 微调结果
-        m_closeWorkspaceFrame->render(infiniteRegion(), 1, 0);
+        m_closeWorkspaceFrame->render(renderTarget, viewport, infiniteRegion(), 1, 0);
     }
 }
 
-void MultitaskViewEffect::renderDragWorkspacePrompt(EffectScreen *screen)
+void MultitaskViewEffect::renderDragWorkspacePrompt(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectScreen *screen)
 {
     if (effects->waylandDisplay()) {
         EffectScreen *effectscreen = effectsEx->findScreen(effectsEx->getCurrentPaintingScreen());
@@ -1742,8 +1742,8 @@ void MultitaskViewEffect::renderDragWorkspacePrompt(EffectScreen *screen)
         m_dragTipsFrame->setText(text);
         m_dragTipsFrame->setGeometry(tipRect);
 
-        m_dragTipsFrameShadow->render(infiniteRegion(), 1, 0);
-        m_dragTipsFrame->render(infiniteRegion(), 1, 0);
+        m_dragTipsFrameShadow->render(renderTarget, viewport, infiniteRegion(), 1, 0);
+        m_dragTipsFrame->render(renderTarget, viewport, infiniteRegion(), 1, 0);
 
         drawDottedLine(rect, screen);
     }
@@ -2570,7 +2570,9 @@ void MultitaskViewEffect::cleanup()
     m_hoverDesktop = -1;
     m_workspaceCloseBtnArea = QRect();
     m_isShowPreview = false;
-    showWorkspacePreview(nullptr, QRect(), true);
+    if (m_previewFrame && !m_previewFrame->image().isEmpty()) {
+        m_previewFrame->setImage(QUrl());
+    }
     m_addingDesktopTimer.stop();
     m_aciveMoveDesktop = -1;
     m_workspaceStatus = wpNone;
@@ -4085,7 +4087,7 @@ void MultitaskViewEffect::changeCurrentDesktop(int desktop)
     m_curDesktopIndex = desktop;
 }
 
-void MultitaskViewEffect::showWorkspacePreview(EffectScreen *screen, QRect addButtonRect, bool isClear)
+void MultitaskViewEffect::showWorkspacePreview(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectScreen *screen, QRect addButtonRect, bool isClear)
 {
     if (!isClear) {
         if (m_previewFrame->image().isEmpty()) {
@@ -4113,7 +4115,7 @@ void MultitaskViewEffect::showWorkspacePreview(EffectScreen *screen, QRect addBu
             glScissor(rect.x(), m_allFullArea.height() - rect.y() - rect.height(), rect.width() / 2 + 20, rect.height());
         }
 
-        m_previewFrame->render(infiniteRegion(), 1, 0.8);
+        m_previewFrame->render(renderTarget, viewport, infiniteRegion(), 1, 0.8);
 
         if (nullptr == effects->waylandDisplay()) {
             glDisable(GL_SCISSOR_TEST);

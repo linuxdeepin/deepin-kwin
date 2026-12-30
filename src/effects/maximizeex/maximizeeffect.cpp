@@ -10,6 +10,8 @@
 #include "../utils/common.h"
 
 #include "effects.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "scene/itemrenderer.h"
 #include "scene/windowitem.h"
 
@@ -49,9 +51,9 @@ void MaximizeEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milli
     effects->prePaintScreen(data, presentTime);
 }
 
-void MaximizeEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void MaximizeEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 }
 
 void MaximizeEffect::postPaintScreen()
@@ -75,15 +77,15 @@ void MaximizeEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, s
     effects->prePaintWindow(w, data, presentTime);
 }
 
-void MaximizeEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void MaximizeEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (!isActive()) {
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
 
     if (w->isWaterMark()) {
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
 
@@ -110,12 +112,12 @@ void MaximizeEffect::paintWindow(EffectWindow *w, int mask, QRegion region, Wind
         data.setScale(QVector2D(k,k1));
         data += QPoint(qRound(p.x() - w->x()), qRound(p.y() - w->y()));
     }
-    effects->paintWindow(w, mask, reg, data);
+    effects->paintWindow(renderTarget, viewport, w, mask, reg, data);
 }
 
-void MaximizeEffect::drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+void MaximizeEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
-    effects->drawWindow(w, mask, region, data);
+    effects->drawWindow(renderTarget, viewport, w, mask, region, data);
 
     // The old snapshot contains the unmasked display content.
     if (effects->captureFrameGeneration()) {
@@ -145,7 +147,7 @@ void MaximizeEffect::drawWindow(EffectWindow *w, int mask, const QRegion &region
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     auto s = ShaderManager::instance()->pushShader(ShaderTrait::MapTexture);
-    QMatrix4x4 mvp = data.projectionMatrix();
+    QMatrix4x4 mvp = viewport.projectionMatrix();
     mvp.translate(p.x(), p.y());
     s->setUniform(GLShader::ModelViewProjectionMatrix, mvp);
     const qreal scale = 1;
@@ -228,15 +230,13 @@ void MaximizeEffect::slotWindowMaximizedStateAboutToChange(EffectWindow *window,
         glClear(GL_COLOR_BUFFER_BIT);
 
         ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-        const qreal scale = renderer->renderTargetScale();
-        QMatrix4x4 projectionMatrix;
+        const qreal scale = window->screen() ? window->screen()->devicePixelRatio() : 1.0;
         const QRectF geometry = w->frameGeometry();
-        projectionMatrix.ortho(geometry.x() * scale, (geometry.x() + geometry.width()) * scale,
-                               geometry.y() * scale, (geometry.y() + geometry.height()) * scale, -1, 1);
-        WindowPaintData data;
-        data.setProjectionMatrix(projectionMatrix);
+        RenderTarget renderTarget(fbo.get());
+        RenderViewport viewport(geometry, scale, renderTarget);
+        WindowPaintData data(viewport.projectionMatrix());
         const int mask = Scene::PAINT_WINDOW_TRANSFORMED;
-        renderer->renderItem(w->windowItem(), mask, infiniteRegion(), data);
+        renderer->renderItem(renderTarget, viewport, w->windowItem(), mask, infiniteRegion(), data);
 
         GLFramebuffer::popFramebuffer();
     } else {

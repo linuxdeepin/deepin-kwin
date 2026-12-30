@@ -13,6 +13,7 @@
 
 #include "kwinconfig.h" // KWIN_HAVE_OPENGL
 #include "kwinglutils.h"
+#include "core/output.h"
 #include <kwinglutils_export.h>
 
 #include <QImage>
@@ -45,7 +46,10 @@ public:
     QSize m_size;
     QSizeF m_scale; // to un-normalize GL_TEXTURE_2D
     QMatrix4x4 m_matrix[2];
+    OutputTransform m_textureToBufferTransform;
     bool m_yInverted; // texture is y-inverted
+    // the legacy render() and the source-rect render() share one VBO; remember which one built it
+    bool m_cachedLegacy = false;
     bool m_canUseMipmaps;
     bool m_markedDirty;
     bool m_filterChanged;
@@ -57,7 +61,8 @@ public:
     int m_unnormalizeActive; // 0 - no, otherwise refcount
     int m_normalizeActive; // 0 - no, otherwise refcount
     std::unique_ptr<GLVertexBuffer> m_vbo;
-    QSize m_cachedSize;
+    QSizeF m_cachedSize;
+    OutputTransform m_cachedContentTransform;
 
     static void initStatic();
 

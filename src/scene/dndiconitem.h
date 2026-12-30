@@ -6,30 +6,37 @@
 
 #pragma once
 
+#include "core/output.h"
+#include "kwinglobals.h"
 #include "scene/item.h"
 
 namespace KWaylandServer
 {
 class DragAndDropIcon;
+class SurfaceInterface;
 }
 
 namespace KWin
 {
 
 class SurfaceItemWayland;
+class PresentationFeedback;
 
 class DragAndDropIconItem : public Item
 {
     Q_OBJECT
 
 public:
-    explicit DragAndDropIconItem(KWaylandServer::DragAndDropIcon *icon, Scene *scene, Item *parent = nullptr);
+    explicit DragAndDropIconItem(KWaylandServer::DragAndDropIcon *icon, Item *parent = nullptr);
     ~DragAndDropIconItem() override;
 
-    void frameRendered(quint32 timestamp);
+    KWaylandServer::SurfaceInterface *surface() const;
+
+    void setOutput(Output *output);
 
 private:
     std::unique_ptr<SurfaceItemWayland> m_surfaceItem;
+    Output *m_output = nullptr;
 };
 
 } // namespace KWin

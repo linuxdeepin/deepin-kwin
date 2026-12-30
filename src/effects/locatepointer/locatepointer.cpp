@@ -179,11 +179,11 @@ void LocatePointerEffect::hide()
     }
 }
 
-void LocatePointerEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void LocatePointerEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
     if (isActive() && region.intersects(m_scene->geometry())) {
-        effects->renderOffscreenQuickView(m_scene.get());
+        effects->renderOffscreenQuickView(renderTarget, viewport, m_scene.get());
     }
 }
 

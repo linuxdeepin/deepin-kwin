@@ -387,10 +387,12 @@ void ScreenCastStream::recordFrame(const QRegion &_damagedRegion)
         return;
     }
 
-     if (videoFormat.max_framerate.num != 0 && !m_lastSent.isNull()) {
-        auto frameInterval = (1000. * videoFormat.max_framerate.denom / videoFormat.max_framerate.num);
-        auto lastSentAgo = m_lastSent.msecsTo(QDateTime::currentDateTimeUtc());
-        if (lastSentAgo < frameInterval) {
+    if (videoFormat.max_framerate.num != 0 && m_lastSent.isValid()) {
+        const qint64 frameInterval = qint64(1000000000) * videoFormat.max_framerate.denom / videoFormat.max_framerate.num;
+        // The virtual output has no hardware vblank, so allow a quarter of the
+        // frame interval for software vsync jitter before throttling to the cap.
+        const qint64 tolerance = kwinApp()->outputBackend()->isVirtual() ? frameInterval / 4 : 0;
+        if (m_lastSent.nsecsElapsed() < frameInterval - tolerance) {
             return;
         }
     }
@@ -643,7 +645,7 @@ void ScreenCastStream::enqueue()
 
     pw_stream_queue_buffer(pwStream, m_pendingBuffer);
     if (m_pendingBuffer->buffer->datas[0].chunk->flags != SPA_CHUNK_FLAG_CORRUPTED) {
-        m_lastSent = QDateTime::currentDateTimeUtc();
+        m_lastSent.restart();
     }
 
 
@@ -656,7 +658,7 @@ QVector<const spa_pod *> ScreenCastStream::buildFormats(bool fixate, char buffer
     spa_pod_builder podBuilder = SPA_POD_BUILDER_INIT(buffer, 2048);
     spa_fraction defFramerate = SPA_FRACTION(0, 1);
     spa_fraction minFramerate = SPA_FRACTION(1, 1);
-    spa_fraction maxFramerate = SPA_FRACTION(25, 1);
+    spa_fraction maxFramerate = kwinApp()->outputBackend()->isVirtual() ? SPA_FRACTION(60, 1) : SPA_FRACTION(25, 1);
 
     spa_rectangle resolution = SPA_RECTANGLE(uint32_t(m_resolution.width()), uint32_t(m_resolution.height()));
 

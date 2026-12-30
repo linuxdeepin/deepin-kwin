@@ -14,6 +14,7 @@
 #include "scene/decorationitem.h"
 #include "scene/workspacescene.h"
 #include "shadow.h"
+#include "scene/shadowitem.h"
 #include "../core/overlaywindow.h"
 
 
@@ -34,7 +35,8 @@ public:
 
 
     std::unique_ptr<Shadow> createShadow(Window *window) override;
-    DecorationRenderer *createDecorationRenderer(Decoration::DecoratedClientImpl *impl) override;
+    std::unique_ptr<ShadowTextureProvider> createShadowTextureProvider(Shadow *shadow) override;
+    std::unique_ptr<DecorationRenderer> createDecorationRenderer(Decoration::DecoratedClientImpl *impl) override;
 
     xcb_render_picture_t xrenderBufferPicture() const override;
 
@@ -60,6 +62,19 @@ private:
  * This class extends Shadow by the elements required for XRender rendering.
  * @author Jacopo De Simoi <wilderkde@gmail.org>
  */
+
+class SceneXRenderShadowTextureProvider : public ShadowTextureProvider
+{
+public:
+    explicit SceneXRenderShadowTextureProvider(Shadow *shadow);
+    ~SceneXRenderShadowTextureProvider() override;
+    void update() override;
+
+    xcb_render_picture_t picture() const;
+
+private:
+    XRenderPicture *m_picture = nullptr;
+};
 
 class SceneXRenderShadow : public Shadow
 {

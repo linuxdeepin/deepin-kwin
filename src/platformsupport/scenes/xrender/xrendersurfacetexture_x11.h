@@ -24,7 +24,8 @@ public:
 
     bool isValid() const override;
 
-    bool create();
+    bool create() override;
+    void update(const QRegion &region) override;
     xcb_render_picture_t picture() const;
 
 private:

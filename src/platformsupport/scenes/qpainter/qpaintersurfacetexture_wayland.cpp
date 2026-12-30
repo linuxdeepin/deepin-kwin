@@ -41,7 +41,7 @@ void QPainterSurfaceTextureWayland::update(const QRegion &region)
     }
 
     const QImage image = buffer->data();
-    const QRegion dirtyRegion = mapRegion(m_pixmap->item()->surfaceToBufferMatrix(), region);
+    const QRegion dirtyRegion = region;
     QPainter painter(&m_image);
     painter.setCompositionMode(QPainter::CompositionMode_Source);
 

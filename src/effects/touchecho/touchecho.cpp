@@ -9,6 +9,8 @@
 */
 
 #include "touchecho.h"
+#include "core/renderviewport.h"
+#include "core/rendertarget.h"
 
 #include <QAction>
 #include <QGuiApplication>
@@ -85,11 +87,11 @@ void TouchEchoEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::mill
     effects->prePaintScreen(data, presentTime);
 }
 
-void TouchEchoEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void TouchEchoEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 
-    paintScreenSetup(mask, region, data);
+    paintScreenSetup(viewport, mask, region);
     for (const auto &point : m_points) {
         const QPointF pos = mapToDisplay(point.pos);
         drawCircle(PointAlpha, pos.x(), pos.y(), PointSize);
@@ -102,7 +104,7 @@ void TouchEchoEffect::paintScreen(int mask, const QRegion &region, ScreenPaintDa
         const QPointF pos = mapToDisplay(dyingPoint.pos);
         drawCircle(alpha, pos.x(), pos.y(), radius);
     }
-    paintScreenFinish(mask, region, data);
+    paintScreenFinish();
 }
 
 void TouchEchoEffect::postPaintScreen()
@@ -172,17 +174,17 @@ void TouchEchoEffect::drawCircle(float alpha, float cx, float cy, float r)
     }
 }
 
-void TouchEchoEffect::paintScreenSetup(int mask, QRegion region, ScreenPaintData &data)
+void TouchEchoEffect::paintScreenSetup(const RenderViewport &viewport, int, const QRegion &)
 {
     if (effects->isOpenGLCompositing()) {
-        paintScreenSetupGl(mask, region, data);
+        paintScreenSetupGl(viewport);
     }
 }
 
-void TouchEchoEffect::paintScreenFinish(int mask, QRegion region, ScreenPaintData &data)
+void TouchEchoEffect::paintScreenFinish()
 {
     if (effects->isOpenGLCompositing()) {
-        paintScreenFinishGl(mask, region, data);
+        paintScreenFinishGl();
     }
 }
 
@@ -309,17 +311,17 @@ void TouchEchoEffect::drawCircleQPainter(float alpha, float cx, float cy, float 
     painter->restore();
 }
 
-void TouchEchoEffect::paintScreenSetupGl(int, QRegion, ScreenPaintData &data)
+void TouchEchoEffect::paintScreenSetupGl(const RenderViewport &viewport)
 {
     GLShader *shader = ShaderManager::instance()->pushShader(ShaderTrait::UniformColor);
-    shader->setUniform(GLShader::ModelViewProjectionMatrix, data.projectionMatrix());
+    shader->setUniform(GLShader::ModelViewProjectionMatrix, viewport.projectionMatrix());
 
     glLineWidth(1.0);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
-void TouchEchoEffect::paintScreenFinishGl(int, QRegion, ScreenPaintData &)
+void TouchEchoEffect::paintScreenFinishGl()
 {
     glDisable(GL_BLEND);
 

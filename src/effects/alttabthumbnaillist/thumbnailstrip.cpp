@@ -8,6 +8,9 @@
 #include "scene/windowitem.h"
 #include "workspace.h"
 
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
+
 #include <kwinglutils.h>
 
 #include <QHash>
@@ -272,13 +275,13 @@ EffectWindow *ThumbnailStrip::hit(const QPoint &point) const
     return nullptr;
 }
 
-void ThumbnailStrip::paint(ScreenPaintData &data)
+void ThumbnailStrip::paint(const RenderViewport &viewport)
 {
     if (!active() || m_opacity <= 0) {
         return;
     }
 
-    drawSelection(data);
+    drawSelection(viewport);
 
     for (Item &item : m_items) {
         if (!item.frame.intersects(m_visible)) {
@@ -290,7 +293,7 @@ void ThumbnailStrip::paint(ScreenPaintData &data)
             refresh(item);
         }
 
-        drawItem(data, item);
+        drawItem(viewport, item);
     }
 }
 
@@ -566,13 +569,12 @@ void ThumbnailStrip::Item::capture()
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
     ItemRenderer *renderer = static_cast<EffectsHandlerImpl *>(effects)->scene()->renderer();
-    const qreal targetScale = renderer->renderTargetScale();
-    WindowPaintData paintData(captureProjection(geometry, targetScale));
+    const qreal targetScale = window && window->screen() ? window->screen()->devicePixelRatio() : 1.0;
+    RenderTarget renderTarget(fbo.get());
+    RenderViewport viewport(geometry, targetScale, renderTarget);
+    WindowPaintData paintData(viewport.projectionMatrix());
     WindowItem *windowItem = static_cast<EffectWindowImpl *>(window.data())->windowItem();
-    // renderItem() 会覆盖根 Item 的 transform；缩略图捕获不得污染常态场景状态。
-    const QMatrix4x4 originalTransform = windowItem->transform();
-    renderer->renderItem(windowItem, Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), paintData);
-    windowItem->setTransform(originalTransform);
+    renderer->renderItem(renderTarget, viewport, windowItem, Scene::PAINT_WINDOW_TRANSFORMED, infiniteRegion(), paintData);
     GLFramebuffer::popFramebuffer();
     dirty = false;
 }
@@ -643,7 +645,7 @@ void ThumbnailStrip::ensureScissorMask()
     m_scissorMask->setWrapMode(GL_CLAMP_TO_EDGE);
 }
 
-void ThumbnailStrip::drawTexture(ScreenPaintData &data, GLTexture *texture, const QRect &rect, GLShader *shader, float widthScale)
+void ThumbnailStrip::drawTexture(const RenderViewport &viewport, GLTexture *texture, const QRect &rect, GLShader *shader, float widthScale)
 {
     if (!texture || texture->isNull() || !rect.isValid()) {
         return;
@@ -651,7 +653,7 @@ void ThumbnailStrip::drawTexture(ScreenPaintData &data, GLTexture *texture, cons
 
     GLShader *current = shader ? shader : ShaderManager::instance()->shader(ShaderTrait::MapTexture);
     const ShaderBinder binder(current);
-    current->setUniform(GLShader::ModelViewProjectionMatrix, textureProjection(data, rect));
+    current->setUniform(GLShader::ModelViewProjectionMatrix, textureProjection(viewport, rect));
     if (shader) {
         current->setUniform("widthScale", widthScale);
         setStripUniforms(current, rect);
@@ -660,12 +662,12 @@ void ThumbnailStrip::drawTexture(ScreenPaintData &data, GLTexture *texture, cons
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     texture->bind();
-    texture->render(rect, effects->renderTargetScale());
+    texture->render(rect, viewport.scale());
     texture->unbind();
     glDisable(GL_BLEND);
 }
 
-void ThumbnailStrip::drawSelection(ScreenPaintData &data)
+void ThumbnailStrip::drawSelection(const RenderViewport &viewport)
 {
     if (!m_selectedRect.isValid()) {
         return;
@@ -692,14 +694,14 @@ void ThumbnailStrip::drawSelection(ScreenPaintData &data)
     }
 
     const float widthScale = float(m_selectedRect.width()) / textureSize.width();
-    drawTexture(data, m_selection.get(), m_selectedRect.translated(0, m_offset), m_clip.get(), widthScale);
+    drawTexture(viewport, m_selection.get(), m_selectedRect.translated(0, m_offset), m_clip.get(), widthScale);
 }
 
-void ThumbnailStrip::drawItem(ScreenPaintData &data, Item &item)
+void ThumbnailStrip::drawItem(const RenderViewport &viewport, Item &item)
 {
     const QRect frame = onScreen(item.frame).adjusted(-1, -1, 1, 1).translated(0, m_offset);
     const QRect thumbnail = onScreen(item.thumbnail).translated(0, m_offset);
-    drawTexture(data, item.decoration.get(), frame, m_clip.get());
+    drawTexture(viewport, item.decoration.get(), frame, m_clip.get());
     if (!thumbnail.isValid() || !item.window || item.window->width() <= 0 || item.window->height() <= 0) {
         return;
     }
@@ -718,13 +720,13 @@ void ThumbnailStrip::drawItem(ScreenPaintData &data, Item &item)
 
     ensureScissorMask();
     if (!m_scissor || !m_scissor->isValid() || !m_scissorMask) {
-        drawTexture(data, content, thumbnail, nullptr);
+        drawTexture(viewport, content, thumbnail, nullptr);
         return;
     }
 
     const qreal radius = scale(THUMBNAIL_RADIUS);
     const ShaderBinder binder(m_scissor.get());
-    m_scissor->setUniform(GLShader::ModelViewProjectionMatrix, textureProjection(data, thumbnail));
+    m_scissor->setUniform(GLShader::ModelViewProjectionMatrix, textureProjection(viewport, thumbnail));
     m_scissor->setUniform("sampler", 0);
     m_scissor->setUniform("msk1", 1);
     m_scissor->setUniform("k", QVector2D(thumbnail.width() / radius, thumbnail.height() / radius));
@@ -735,7 +737,7 @@ void ThumbnailStrip::drawItem(ScreenPaintData &data, Item &item)
     m_scissorMask->bind();
     glActiveTexture(GL_TEXTURE0);
     content->bind();
-    content->render(thumbnail, effects->renderTargetScale());
+    content->render(thumbnail, viewport.scale());
     content->unbind();
     glActiveTexture(GL_TEXTURE1);
     m_scissorMask->unbind();

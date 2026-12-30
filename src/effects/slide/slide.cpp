@@ -136,10 +136,10 @@ void SlideEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::millisec
     effects->prePaintScreen(data, presentTime);
 }
 
-void SlideEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void SlideEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
     m_paintCtx.wrap = effects->optionRollOverDesktops();
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 }
 
 QPoint SlideEffect::getDrawCoords(QPointF pos, EffectScreen *screen)
@@ -192,7 +192,7 @@ void SlideEffect::prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std:
     effects->prePaintWindow(w, data, presentTime);
 }
 
-void SlideEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void SlideEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (!willBePainted(w)) {
         return;
@@ -200,6 +200,8 @@ void SlideEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowP
 
     if (!isTranslated(w)) {
         effects->paintWindow(
+            renderTarget,
+            viewport,
             w,
             mask,
             region,
@@ -240,6 +242,8 @@ void SlideEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowP
             const QRect damage = screenArea.translated(drawTranslation).intersected(screenArea);
 
             effects->paintWindow(
+                renderTarget,
+                viewport,
                 w,
                 mask,
                 // Only paint the region that intersects the current screen and desktop.

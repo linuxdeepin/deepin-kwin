@@ -354,9 +354,33 @@ bool Workspace::workspaceEvent(xcb_generic_event_t *e)
 /**
  * General handler for XEvents concerning the client window
  */
+// _NET_WM_DESKTOP == 0xFFFFFFFE (dual-workspace extension): pin the window to the
+// trailing desktop. NETWinInfo maps out-of-range values to OnAllDesktops, so the
+// sentinel has to be handled before the generic NET handler sees it.
+static xcb_atom_t netWmDesktopAtom()
+{
+    static xcb_atom_t atom = XCB_ATOM_NONE;
+    if (atom == XCB_ATOM_NONE) {
+        const QByteArray name = QByteArrayLiteral("_NET_WM_DESKTOP");
+        xcb_intern_atom_cookie_t cookie = xcb_intern_atom(kwinApp()->x11Connection(), 0, name.size(), name.constData());
+        if (xcb_intern_atom_reply_t *reply = xcb_intern_atom_reply(kwinApp()->x11Connection(), cookie, nullptr)) {
+            atom = reply->atom;
+            free(reply);
+        }
+    }
+    return atom;
+}
+
 bool X11Window::windowEvent(xcb_generic_event_t *e)
 {
     if (findEventWindow(e) == window()) { // avoid doing stuff on frame or wrapper
+        if ((e->response_type & ~0x80) == XCB_CLIENT_MESSAGE) {
+            auto *message = reinterpret_cast<xcb_client_message_event_t *>(e);
+            if (message->type == netWmDesktopAtom() && static_cast<uint32_t>(message->data.data32[0]) == 0xFFFFFFFEu) {
+                workspace()->sendWindowToDesktop(this, Window::PinnedToLastDesktop, true);
+                return true;
+            }
+        }
         NET::Properties dirtyProperties;
         NET::Properties2 dirtyProperties2;
         info->event(e, &dirtyProperties, &dirtyProperties2); // pass through the NET stuff

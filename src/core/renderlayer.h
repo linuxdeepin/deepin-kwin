@@ -20,6 +20,7 @@
 namespace KWin
 {
 
+class Item;
 class OutputLayer;
 class RenderLayerDelegate;
 class RenderLoop;
@@ -70,6 +71,15 @@ public:
     QRect geometry() const;
     void setGeometry(const QRect &rect);
 
+    /**
+     * Mark this layer as dirty and trigger a repaint on the render loop.
+     */
+    void scheduleRepaint(Item *item);
+    /**
+     * Returns true if this or a sublayer has requested an update.
+     */
+    bool needsRepaint() const;
+
     void addRepaint(const QRegion &region);
     void addRepaint(const QRect &rect);
     void addRepaint(int x, int y, int width, int height);
@@ -85,6 +95,7 @@ private:
     bool computeEffectiveVisibility() const;
 
     RenderLoop *m_loop;
+    bool m_repaintScheduled = false;
     std::unique_ptr<RenderLayerDelegate> m_delegate;
     QRegion m_repaints;
     QRect m_boundingRect;

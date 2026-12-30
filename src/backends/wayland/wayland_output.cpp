@@ -224,10 +224,10 @@ void WaylandOutput::renderCursorOpengl(WaylandEglBackend *backend, CursorSource 
     renderTarget->setDevicePixelRatio(scale());
 
     RenderLayer renderLayer(m_renderLoop.get());
-    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene()));
+    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene(), this));
 
     renderLayer.delegate()->prePaint();
-    renderLayer.delegate()->paint(renderTarget, infiniteRegion());
+    renderLayer.delegate()->paint(*renderTarget, infiniteRegion());
     renderLayer.delegate()->postPaint();
 
     cursorLayer->endFrame(infiniteRegion(), infiniteRegion());
@@ -254,10 +254,10 @@ void WaylandOutput::renderCursorQPainter(WaylandQPainterBackend *backend, Cursor
     renderTarget->setDevicePixelRatio(scale());
 
     RenderLayer renderLayer(m_renderLoop.get());
-    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene()));
+    renderLayer.setDelegate(std::make_unique<SceneDelegate>(Compositor::self()->cursorScene(), this));
 
     renderLayer.delegate()->prePaint();
-    renderLayer.delegate()->paint(renderTarget, infiniteRegion());
+    renderLayer.delegate()->paint(*renderTarget, infiniteRegion());
     renderLayer.delegate()->postPaint();
 
     cursorLayer->endFrame(infiniteRegion(), infiniteRegion());

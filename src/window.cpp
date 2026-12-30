@@ -158,6 +158,7 @@ Window::Window()
 
 Window::~Window()
 {
+    setPinnedToLastDesktop(false);
     if (m_tile) {
         m_tile->removeWindow(this);
     }
@@ -259,7 +260,7 @@ void Window::disownDataPassedToDeleted()
 QRectF Window::visibleGeometry() const
 {
     if (const WindowItem *item = windowItem()) {
-        return item->mapToGlobal(item->boundingRect());
+        return item->mapToScene(item->boundingRect());
     }
     return QRectF();
 }
@@ -398,7 +399,7 @@ bool Window::setupCompositing()
         connect(this, &Window::waylandWindowEffectChanged, Workspace::self()->getWindowStyleMgr(), &WindowStyleManager::onWaylandWindowCustomEffect);
         connect(this, &Window::waylandWindowStartUpEffectChanged, Workspace::self()->getWindowStyleMgr(), &WindowStyleManager::onWaylandWindowStartUpEffect);
     }
-    m_windowItem = createItem(scene);
+    m_windowItem = createItem(scene->containerItem());
     m_effectWindow->setWindowItem(m_windowItem.get());
 
     connect(windowItem(), &WindowItem::positionChanged, this, &Window::visibleGeometryChanged);
@@ -1218,8 +1219,37 @@ void Window::doSetDemandsAttention()
 {
 }
 
+// The pinned-to-last-desktop state lives outside the Window object so the
+// class layout (and the libkwin ABI used by already-built plugins) is unchanged.
+static QHash<const Window *, bool> &pinnedToLastDesktopRegistry()
+{
+    static QHash<const Window *, bool> registry;
+    return registry;
+}
+
+bool Window::isPinnedToLastDesktop() const
+{
+    return pinnedToLastDesktopRegistry().value(this, false);
+}
+
+void Window::setPinnedToLastDesktop(bool pinned)
+{
+    if (pinned) {
+        pinnedToLastDesktopRegistry().insert(this, true);
+    } else {
+        pinnedToLastDesktopRegistry().remove(this);
+    }
+}
+
 void Window::setDesktop(int desktop)
 {
+    if (desktop == PinnedToLastDesktop) {
+        setPinnedToLastDesktop(true);
+        desktop = static_cast<int>(VirtualDesktopManager::self()->count());
+    } else if (desktop != NET::OnAllDesktops) {
+        setPinnedToLastDesktop(false);
+    }
+
     const int numberOfDesktops = VirtualDesktopManager::self()->count();
     if (desktop != NET::OnAllDesktops) { // Do range check
         desktop = std::max(1, std::min(numberOfDesktops, desktop));
@@ -1273,7 +1303,24 @@ void Window::setDesktops(QVector<VirtualDesktop *> desktops)
         }
     }
     if (info) {
-        info->setDesktop(desktop());
+        if (isPinnedToLastDesktop()) {
+            // NETWinInfo maps every value below 1 to "on all desktops", so write
+            // the 0xFFFFFFFE sentinel directly to keep the client's marker.
+            static xcb_atom_t netWmDesktopAtom = XCB_ATOM_NONE;
+            if (netWmDesktopAtom == XCB_ATOM_NONE) {
+                const QByteArray name = QByteArrayLiteral("_NET_WM_DESKTOP");
+                xcb_intern_atom_cookie_t cookie = xcb_intern_atom(kwinApp()->x11Connection(), 0, name.size(), name.constData());
+                if (xcb_intern_atom_reply_t *reply = xcb_intern_atom_reply(kwinApp()->x11Connection(), cookie, nullptr)) {
+                    netWmDesktopAtom = reply->atom;
+                    free(reply);
+                }
+            }
+            const uint32_t pinned = 0xFFFFFFFEu;
+            xcb_change_property(kwinApp()->x11Connection(), XCB_PROP_MODE_REPLACE, window(),
+                                netWmDesktopAtom, XCB_ATOM_CARDINAL, 32, 1, &pinned);
+        } else {
+            info->setDesktop(desktop());
+        }
     }
 
     if ((was_desk == NET::OnAllDesktops) != (desktop() == NET::OnAllDesktops)) {
@@ -5332,7 +5379,7 @@ WindowShadow *Window::windowShadowObj() const
 
 void Window::updateWindowShadow(bool isForceUpdate)
 {
-    if (!Compositor::compositing() || !Compositor::self()->isOpenGLCompositing()) {
+    if (!Compositor::compositing()) {
         if (m_windowShadowObj) {
             m_windowShadowObj->resetShadowKey();
             updateShadow();
