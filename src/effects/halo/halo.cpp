@@ -209,7 +209,7 @@ void HaloEffect::prePaintHalo(EffectWindow *w, WindowPrePaintData &data)
         if (!windowItem) {
             return;
         }
-        halo.geometryItem = std::make_unique<Item>(windowItem->scene(), windowItem);
+        halo.geometryItem = std::make_unique<Item>(windowItem);
         // Invisible geometry-only item: widens the window item's bounding rect
         // so damage clipping does not drop the halo paint outside the frame.
         halo.geometryItem->setVisible(false);
