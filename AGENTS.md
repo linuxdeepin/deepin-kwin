@@ -16,6 +16,15 @@ KWin 是 KDE 窗口管理器，deepin 版本维护在 `develop/snipe` 分支（G
 | [kwin-layer-debug](.agents/skills/kwin-layer-debug/SKILL.md) | 窗口层级与锁屏可见性调试 | 排查锁屏下窗口不可见 / 快捷键失效 |
 | [local-build-runtime](.agents/skills/local-build-runtime/SKILL.md) | 本地构建在真机运行的 systemd 覆盖与自证 | 改完要在真机验收 / 怀疑「改了没生效」 |
 
+## Docs
+
+| 文档 | 用途 |
+|-------|------|
+| [instant-scale-design](.agents/docs/instant-scale-design.md) | 实时缩放需求、Wayland/Xwayland 设计与约束 |
+| [fractional-scale-upstream-report](.agents/docs/fractional-scale-upstream-report.md) | 上游分数缩放协议职责分工与机制调研 |
+| [realtimescale-port-report](.agents/docs/realtimescale-port-report.md) | realtimescale 回合方案、实施结果与 X11 回归审计 |
+| [scale-pitfalls](.agents/docs/scale-pitfalls.md) | 实时缩放注意事项与现场问题排查记录 |
+
 ## 仓库概况
 
 - **语言**: C++20（`CMAKE_CXX_STANDARD 20`）
