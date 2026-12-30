@@ -1,0 +1,17 @@
+{
+    "magic": "dsg.config.meta",
+    "version": "1.0",
+    "contents": {
+        "centerOnParent": {
+            "value": false,
+            "serial": 0,
+            "flags": [],
+            "name": "Center modal windows on parent",
+            "name[zh_CN]": "模态窗口在父窗口居中",
+            "description": "When enabled, a modal window is always placed centered on its parent window; tiling such a window is refused. Dragging the modal moves the parent window instead, and the modal keeps following the parent when the parent moves or resizes. The modal is kept inside the output area when the parent is close to a screen edge. Windows without a parent window, fullscreen and maximized windows are not constrained. On Wayland, only windows whose modal state is reported through the shell protocol are constrained.",
+            "description[zh_CN]": "开启后模态窗口始终居中显示在父窗口上，不允许被平铺；拖动模态窗口会连带移动父窗口，父窗口移动或缩放时模态窗口跟随居中，父窗口靠近屏幕边缘时模态窗口会被收回到输出区域内。没有父窗口的窗口以及全屏、最大化窗口不受此约束。Wayland 下仅约束通过 shell 协议上报模态状态的窗口。",
+            "permissions": "readwrite",
+            "visibility": "public"
+        }
+    }
+}

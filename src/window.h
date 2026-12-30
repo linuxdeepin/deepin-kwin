@@ -1240,10 +1240,41 @@ public:
 
     Tile *tile() const;
 
+    // When the modal centering constraint applies, the position of these may be rewritten so
+    // the window stays centered on its parent.
     void move(const QPointF &point);
     void resize(const QSizeF &size);
     void moveResize(const QRectF &rect, bool immediateResize = false);
     void moveResizeGeometry(const QRectF &rect);
+
+    // Modal centering on the parent window, driven by the DConfig key
+    // org.kde.kwin.modal:centerOnParent.
+    // Decides from the window properties whether the modal centering constraint applies.
+    static bool shouldCenterModalOnParent(bool featureEnabled, bool modal, bool fullScreen, bool requestedFullScreen,
+                                          bool maximizeRequested, bool quickTiled, bool hasParent);
+    // True when the switch is on, this window is modal with a parent and is not fullscreen,
+    // ignoring maximize and tile state. Used to refuse actions that would move it away.
+    bool isModalLockedToParent() const;
+    // True when the switch is on, this window is modal and has a parent to center on.
+    bool isModalCenteredOnParent() const;
+    // The window a centered modal window is placed on; null when there is none.
+    Window *modalCenterParent() const;
+    // Returns \a geometry moved so that its center sits on the center of \a parentFrameGeometry.
+    static QRectF centeredGeometryOnParent(const QRectF &parentFrameGeometry, const QRectF &geometry);
+    // Moves \a geometry inside \a area without resizing it; larger geometries are aligned to
+    // the area's top-left corner.
+    static QRectF clampGeometryToArea(const QRectF &geometry, const QRectF &area);
+    // Recenters \a geometry on the parent and keeps it reachable; unchanged when this window
+    // is not constrained.
+    QRectF modalCenteredGeometry(const QRectF &geometry) const;
+    // Moves the window onto the current center of its parent.
+    void updateModalCenterPosition();
+    // The window that takes the interactive move when this centered modal is dragged; null
+    // when the drag must be refused instead.
+    Window *modalMoveTarget() const;
+    // Hands an interactive move of this centered modal over to its parent window. Returns
+    // false when there is no window to hand it to.
+    bool redirectModalMoveToParent(const QPointF &globalPos, bool unrestricted);
 
     virtual QRectF resizeWithChecks(const QRectF &geometry, const QSizeF &s) = 0;
     void keepInArea(QRectF area, bool partial = false);
@@ -1911,6 +1942,9 @@ protected:
     MoveResizeMode pendingMoveResizeMode() const;
     void setPendingMoveResizeMode(MoveResizeMode mode);
     virtual void moveResizeInternal(const QRectF &rect, MoveResizeMode mode, bool immediateResize = false) = 0;
+    // Applies \a geometry to the window; shared by move(), resize(), moveResize() and
+    // updateModalCenterPosition().
+    void applyGeometry(const QRectF &geometry, MoveResizeMode mode, bool immediateResize = false);
 
     /**
      * @returns whether the Window is currently in move resize mode

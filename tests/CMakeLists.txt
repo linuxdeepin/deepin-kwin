@@ -39,6 +39,9 @@ target_link_libraries(pointergestures Qt${QT_MAJOR_VERSION}::Gui Qt${QT_MAJOR_VE
 add_executable(cursorhotspottest cursorhotspottest.cpp)
 target_link_libraries(cursorhotspottest Qt${QT_MAJOR_VERSION}::Widgets)
 
+add_executable(modalcenterdemo modalcenterdemo.cpp)
+target_link_libraries(modalcenterdemo Qt${QT_MAJOR_VERSION}::Widgets)
+
 include_directories(${CMAKE_CURRENT_BINARY_DIR})
 
 if (QT_MAJOR_VERSION EQUAL "5")

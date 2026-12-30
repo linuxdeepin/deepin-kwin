@@ -4105,25 +4105,35 @@ void X11Window::configureRequest(int value_mask, qreal rx, qreal ry, qreal rw, q
             return; // not allowed by rule
         }
 
-        QRectF origClientGeometry = m_clientGeometry;
-        GeometryUpdatesBlocker blocker(this);
-        move(new_pos);
-        resize(requestedFrameSize);
-        QList<QRectF> placementRects = workspace()->clientPlacementRects(this);
-        if (!from_tool && (!isSpecialWindow() || isToolbar()) && !isFullScreen()
-            && rectsAreaCovers(placementRects, origClientGeometry)) {
-            if (keepAbove())
-                keepInArea(workspace()->clientArea(FullArea, this));
-            else
-                keepInRectsArea(placementRects);
-        }
+        const QRectF requestedFrameGeometry(new_pos, requestedFrameSize);
+        const QRectF previousFrameGeometry = moveResizeGeometry();
+        {
+            QRectF origClientGeometry = m_clientGeometry;
+            GeometryUpdatesBlocker blocker(this);
+            move(new_pos);
+            resize(requestedFrameSize);
+            QList<QRectF> placementRects = workspace()->clientPlacementRects(this);
+            if (!from_tool && (!isSpecialWindow() || isToolbar()) && !isFullScreen()
+                && rectsAreaCovers(placementRects, origClientGeometry)) {
+                if (keepAbove())
+                    keepInArea(workspace()->clientArea(FullArea, this));
+                else
+                    keepInRectsArea(placementRects);
+            }
 
-        // this is part of the kicker-xinerama-hack... it should be
-        // safe to remove when kicker gets proper ExtendedStrut support;
-        // see Workspace::updateClientArea() and
-        // X11Window::adjustedClientArea()
-        if (hasStrut()) {
-            workspace()->updateClientArea();
+            // this is part of the kicker-xinerama-hack... it should be
+            // safe to remove when kicker gets proper ExtendedStrut support;
+            // see Workspace::updateClientArea() and
+            // X11Window::adjustedClientArea()
+            if (hasStrut()) {
+                workspace()->updateClientArea();
+            }
+        }
+        if (isModalCenteredOnParent() && moveResizeGeometry() == previousFrameGeometry && moveResizeGeometry() != requestedFrameGeometry) {
+            // The requested geometry was refused, e.g. a modal window locked to its parent.
+            // Without this the client keeps believing it is at the requested spot. When the
+            // geometry did change, updateServerGeometry() has already notified the client.
+            sendSyntheticConfigureNotify();
         }
     }
 

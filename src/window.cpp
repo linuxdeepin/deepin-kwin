@@ -1672,6 +1672,9 @@ bool Window::mirrorModeClampsGeometry() const
 
 QRectF Window::keepInArea(QRectF geometry, QRectF area, bool partial)
 {
+    // For a modal window constrained to its parent the result is rewritten by
+    // modalCenteredGeometry() when it is applied through moveResize(); keeping such a window
+    // reachable is handled there, so this clamping has no effect on it.
     // In mirror mode the window has to stay on the primary output, so only a small part of
     // it is kept inside the area instead of resizing it to fit. The flag lives here so the
     // callers do not have to know about the mode.
@@ -1963,6 +1966,10 @@ bool Window::startInteractiveMoveResize()
         qCDebug(KWIN_CORE) << "popups have grab...";
         return false; // popups have grab
     }
+    if (interactiveMoveResizeGravity() == Gravity::None && isModalCenteredOnParent()) {
+        qCDebug(KWIN_CORE) << "Modal window is locked to its parent, ignoring the move request" << this;
+        return false;
+    }
     if (isRequestedFullScreen() && (workspace()->outputs().count() < 2 || !isMovableAcrossScreens())) {
         return false;
     }
@@ -2140,6 +2147,12 @@ void Window::startDelayedInteractiveMoveResize()
     m_interactiveMoveResize.delayedTimer->setSingleShot(true);
     connect(m_interactiveMoveResize.delayedTimer, &QTimer::timeout, this, [this]() {
         Q_ASSERT(isInteractiveMoveResizePointerButtonDown());
+        if (interactiveMoveResizeGravity() == Gravity::None
+            && redirectModalMoveToParent(Cursors::self()->mouse()->pos(), isUnrestrictedInteractiveMoveResize())) {
+            updateCursor();
+            stopDelayedInteractiveMoveResize();
+            return;
+        }
         if (!startInteractiveMoveResize()) {
             setInteractiveMoveResizePointerButtonDown(false);
         }
@@ -2301,6 +2314,11 @@ void Window::handleInteractiveMoveResize(qreal x, qreal y, qreal x_root, qreal y
     if (!isInteractiveMoveResize()) {
         QPointF p(QPointF(x /* - padding_left*/, y /* - padding_top*/) - interactiveMoveOffset());
         if (p.manhattanLength() >= QApplication::startDragDistance()) {
+            // Dragging a centered modal moves its parent along, so the drag is handed
+            // over before this window starts an interactive move of its own.
+            if (gravity == Gravity::None && redirectModalMoveToParent(QPointF(x_root, y_root), isUnrestrictedInteractiveMoveResize())) {
+                return;
+            }
             if (!startInteractiveMoveResize()) {
                 setInteractiveMoveResizePointerButtonDown(false);
                 updateCursor();
@@ -2660,6 +2678,10 @@ void Window::handleInteractiveMoveResize(qreal x, qreal y, qreal x_root, qreal y
         }
     } else {
         Q_UNREACHABLE();
+    }
+
+    if (isInteractiveResize() && isModalCenteredOnParent()) {
+        nextMoveResizeGeom = modalCenteredGeometry(nextMoveResizeGeom);
     }
 
     if (nextMoveResizeGeom != currentMoveResizeGeom) {
@@ -3074,6 +3096,13 @@ bool Window::performMouseCommand(Options::MouseCommand cmd, const QPointF &globa
         if (!isMovableAcrossScreens()) {
             break;
         }
+        // The modal is pinned to the parent's center, so dragging it moves the parent
+        // instead and the modal keeps following along.
+        if (redirectModalMoveToParent(globalPos,
+                                      cmd == Options::MouseActivateRaiseAndUnrestrictedMove
+                                          || cmd == Options::MouseUnrestrictedMove)) {
+            break;
+        }
         if (isInteractiveMoveResize()) {
             finishInteractiveMoveResize(false);
         }
@@ -3220,6 +3249,158 @@ void Window::setModal(bool m)
 bool Window::isModal() const
 {
     return m_modal;
+}
+
+Window *Window::modalCenterParent() const
+{
+    const QList<Window *> mains = mainWindows();
+    for (Window *main : mains) {
+        if (main && !main->isSpecialWindow()) {
+            return main;
+        }
+    }
+    return nullptr;
+}
+
+bool Window::shouldCenterModalOnParent(bool featureEnabled, bool modal, bool fullScreen, bool requestedFullScreen, bool maximizeRequested, bool quickTiled, bool hasParent)
+{
+    return featureEnabled && modal && !fullScreen && !requestedFullScreen && !maximizeRequested && !quickTiled && hasParent;
+}
+
+bool Window::isModalLockedToParent() const
+{
+    if (!workspace()->isModalCenterOnParent() || !isModal() || isFullScreen() || isRequestedFullScreen()) {
+        return false;
+    }
+    return modalCenterParent() != nullptr;
+}
+
+bool Window::isModalCenteredOnParent() const
+{
+    if (!workspace()->isModalCenterOnParent() || !isModal()) {
+        return false;
+    }
+    return shouldCenterModalOnParent(true, true, isFullScreen(), isRequestedFullScreen(),
+                                     requestedMaximizeMode() != MaximizeRestore, quickTileMode() != QuickTileMode(QuickTileFlag::None),
+                                     modalCenterParent() != nullptr);
+}
+
+QRectF Window::centeredGeometryOnParent(const QRectF &parentFrameGeometry, const QRectF &geometry)
+{
+    QRectF centered = geometry;
+    centered.moveCenter(parentFrameGeometry.center());
+    // Snap to whole pixels: moving the parent by one pixel would otherwise alternate
+    // between two fractional positions and make the client and the compositor disagree
+    // about the position by a pixel.
+    centered.moveTopLeft(centered.topLeft().toPoint());
+    return centered;
+}
+
+QRectF Window::clampGeometryToArea(const QRectF &geometry, const QRectF &area)
+{
+    QRectF clamped = geometry;
+    if (!area.isValid() || area.isEmpty()) {
+        return clamped;
+    }
+    if (clamped.width() >= area.width()) {
+        clamped.moveLeft(area.left());
+    } else if (clamped.right() > area.right()) {
+        clamped.moveRight(area.right());
+    } else if (clamped.left() < area.left()) {
+        clamped.moveLeft(area.left());
+    }
+    if (clamped.height() >= area.height()) {
+        clamped.moveTop(area.top());
+    } else if (clamped.bottom() > area.bottom()) {
+        clamped.moveBottom(area.bottom());
+    } else if (clamped.top() < area.top()) {
+        clamped.moveTop(area.top());
+    }
+    return clamped;
+}
+
+QRectF Window::modalCenteredGeometry(const QRectF &geometry) const
+{
+    if (!isModalCenteredOnParent()) {
+        return geometry;
+    }
+    const QRectF centered = centeredGeometryOnParent(modalCenterParent()->frameGeometry(), geometry);
+    // Keep the centered window reachable: when the parent is close to a screen edge, strict
+    // centering would push the modal (partly) off screen, and it cannot be moved away.
+    const Output *output = workspace()->outputAt(centered.center());
+    if (!output) {
+        output = this->output();
+    }
+    if (!output) {
+        return centered;
+    }
+    return clampGeometryToArea(centered, workspace()->clientArea(PlacementArea, this, output));
+}
+
+void Window::updateModalCenterPosition()
+{
+    if (!isModalCenteredOnParent()) {
+        return;
+    }
+    const QRectF geometry = moveResizeGeometry();
+    if (geometry.isEmpty()) {
+        return;
+    }
+    const QRectF centered = modalCenteredGeometry(geometry);
+    if (centered.topLeft() != geometry.topLeft()) {
+        applyGeometry(centered, MoveResizeMode::Move);
+    }
+}
+
+Window *Window::modalMoveTarget() const
+{
+    if (!isModalCenteredOnParent()) {
+        return nullptr;
+    }
+    QList<Window *> visited{const_cast<Window *>(this)};
+    Window *target = modalCenterParent();
+    while (target && !visited.contains(target)) {
+        if (!target->isModalCenteredOnParent()) {
+            break;
+        }
+        Window *next = target->modalCenterParent();
+        if (!next) {
+            break;
+        }
+        visited.append(target);
+        target = next;
+    }
+    if (!target || visited.contains(target)) {
+        return nullptr;
+    }
+    // Moving a fullscreen or maximized parent is a different interaction (switching outputs,
+    // restoring from maximize), so the modal stays locked in that case.
+    if (target->isFullScreen() || target->isRequestedFullScreen() || target->requestedMaximizeMode() != MaximizeRestore) {
+        return nullptr;
+    }
+    if (!target->isMovableAcrossScreens()) {
+        return nullptr;
+    }
+    return target;
+}
+
+bool Window::redirectModalMoveToParent(const QPointF &globalPos, bool unrestricted)
+{
+    Window *target = modalMoveTarget();
+    if (!target) {
+        return false;
+    }
+    if (!waylandServer()) {
+        workspace()->raiseWindow(this);
+    }
+    // Drop the drag state the press may have set up on the modal itself, including its
+    // delayed-move timer, before the parent takes the interactive move.
+    dontInteractiveMoveResize();
+    if (workspace()->getRequestToMovingClient() == this) {
+        workspace()->setRequestToMovingClient(target);
+    }
+    target->performMouseCommand(unrestricted ? Options::MouseUnrestrictedMove : Options::MouseMove, globalPos);
+    return true;
 }
 
 // check whether a transient should be actually kept above its mainwindow
@@ -4308,36 +4489,27 @@ void Window::setMoveResizeOutput(Output *output)
 
 void Window::move(const QPointF &point)
 {
-    const QRectF rect = QRectF(point, m_moveResizeGeometry.size());
-
-    setMoveResizeGeometry(rect);
-    if (s_placeholderWindow && s_placeholderWindow->takeOver(window())) {
-        s_placeholderWindow->setGeometry(rect.toRect());
-        return;
-    }
-    moveResizeInternal(rect, MoveResizeMode::Move);
+    applyGeometry(modalCenteredGeometry(QRectF(point, m_moveResizeGeometry.size())), MoveResizeMode::Move);
 }
 
 void Window::resize(const QSizeF &size)
 {
-    const QRectF rect = QRectF(m_moveResizeGeometry.topLeft(), size);
-
-    setMoveResizeGeometry(rect);
-    if (s_placeholderWindow && s_placeholderWindow->takeOver(window())) {
-        s_placeholderWindow->setGeometry(rect.toRect());
-        return;
-    }
-    moveResizeInternal(rect, MoveResizeMode::Resize);
+    applyGeometry(modalCenteredGeometry(QRectF(m_moveResizeGeometry.topLeft(), size)), MoveResizeMode::Resize);
 }
 
 void Window::moveResize(const QRectF &rect, bool immediateResize)
 {
-    setMoveResizeGeometry(rect);
+    applyGeometry(modalCenteredGeometry(rect), MoveResizeMode::MoveResize, immediateResize);
+}
+
+void Window::applyGeometry(const QRectF &geometry, MoveResizeMode mode, bool immediateResize)
+{
+    setMoveResizeGeometry(geometry);
     if (s_placeholderWindow && s_placeholderWindow->takeOver(window())) {
-        s_placeholderWindow->setGeometry(rect.toRect());
+        s_placeholderWindow->setGeometry(geometry.toRect());
         return;
     }
-    moveResizeInternal(rect, MoveResizeMode::MoveResize, immediateResize);
+    moveResizeInternal(geometry, mode, immediateResize);
 }
 
 void Window::moveResizeGeometry(const QRectF &rect)
@@ -4440,6 +4612,13 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
     if (isAppletPopup()) {
         return;
     }
+    // A modal window locked to its parent must stay centered on it: tiling would move it
+    // away, and while tiled it would no longer follow the parent. Maximizing is exempt and
+    // remains allowed, same as for the constraint itself.
+    if (isModalLockedToParent() && mode != QuickTileMode(QuickTileFlag::None) && mode != QuickTileMode(QuickTileFlag::Maximize)) {
+        qCDebug(KWIN_CORE) << "Modal window is locked to its parent, ignoring the tile request" << this << mode;
+        return;
+    }
 
     workspace()->updateFocusMousePosition(Cursors::self()->mouse()->pos()); // may cause leave event
 
@@ -4478,9 +4657,11 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
             setMaximize(false, false, false);
 
-            moveResize(quickTileGeometry(mode, keyboard ? moveResizeGeometry().center() : Cursors::self()->mouse()->pos()));
-            // Store the mode change
+            // Store the mode change before moving, so that a modal window locked to its
+            // parent does not clamp the tiled geometry back to the parent center.
             m_quickTileMode = mode;
+
+            moveResize(quickTileGeometry(mode, keyboard ? moveResizeGeometry().center() : Cursors::self()->mouse()->pos()));
         } else {
             m_quickTileMode = mode;
             setMaximize(false, false);

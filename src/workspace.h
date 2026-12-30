@@ -259,6 +259,9 @@ public:
 
     bool isMirrorModeLocked() const { return m_mirrorModeLocked; }
     bool isMirrorMode() const;
+    // Modal windows keep centered on their parent while the DConfig key
+    // org.kde.kwin.modal:centerOnParent is on.
+    bool isModalCenterOnParent() const { return m_modalCenterOnParent; }
     MirrorModePolicy mirrorModePolicy() const;
     bool shouldMirrorWindow(const Window *window) const;
     bool isMirrorModeListed(quintptr windowId) const;
@@ -827,6 +830,8 @@ private Q_SLOTS:
     void slotOutputBackendOutputsQueried();
     // Re-reads the mirror mode DConfig values and applies it.
     void updateMirrorMode();
+    // Re-reads the modal centering DConfig switch and applies it.
+    void updateModalCenterOnParent();
 
 Q_SIGNALS:
     /**
@@ -998,6 +1003,9 @@ private:
     xcb_timestamp_t showing_desktop_timestamp;
 
     QList<Group *> groups;
+
+    void initModalCenterOnParent();
+    bool m_modalCenterOnParent = false;
 
     void initMirrorMode();
     // Enters or leaves the mode so that it matches the DConfig switch.
