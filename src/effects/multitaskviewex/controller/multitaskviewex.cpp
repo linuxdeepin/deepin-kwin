@@ -141,6 +141,8 @@ MultitaskViewExEffect::MultitaskViewExEffect()
             updatePointerHandoff(effects->cursorPos(), m_pointerButtons);
         }
     });
+    connect(effects, &EffectsHandler::windowGeometryShapeChanged, this,
+            &MultitaskViewExEffect::onWindowGeometryShapeChanged);
 
     QDBusConnection::sessionBus().connect(DBUS_DEEPIN_WM_SERVICE, DBUS_DEEPIN_WM_OBJ, DBUS_DEEPIN_WM_INTF,
                                           "ShowWorkspaceChanged", this, SLOT(onShowWorkspaceChanged()));
