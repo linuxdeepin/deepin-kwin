@@ -47,7 +47,7 @@ public:
     /** @brief 返回缩略图条当前占用的屏幕区域，用于局部重绘。 */
     QRect repaintArea() const;
     /** @brief 刷新有变化的可见缩略图，并绘制缩略图条。 */
-    void paint(ScreenPaintData &data);
+    void paint(const RenderViewport &viewport);
 
 private:
     /** 单个缩略图的布局与 GPU 缓存。 */
@@ -92,9 +92,9 @@ private:
     void refresh(Item &item);
     /** @brief 创建窗口内容底部圆角所需的单象限 alpha 遮罩。 */
     void ensureScissorMask();
-    void drawTexture(ScreenPaintData &data, GLTexture *texture, const QRect &rect, GLShader *shader, float widthScale = 1.0f);
-    void drawSelection(ScreenPaintData &data);
-    void drawItem(ScreenPaintData &data, Item &item);
+    void drawTexture(const RenderViewport &viewport, GLTexture *texture, const QRect &rect, GLShader *shader, float widthScale = 1.0f);
+    void drawSelection(const RenderViewport &viewport);
+    void drawItem(const RenderViewport &viewport, Item &item);
 
     std::vector<Item> m_items;
     QPointer<EffectWindow> m_selected;

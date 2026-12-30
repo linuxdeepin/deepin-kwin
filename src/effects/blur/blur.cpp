@@ -706,12 +706,12 @@ bool BlurEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintDa
     return true;
 }
 
-void BlurEffect::drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+void BlurEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
-    blur(w, mask, region, data);
+    blur(renderTarget, viewport, w, mask, region, data);
 
     // Draw the window over the blurred area
-    effects->drawWindow(w, mask, region, data);
+    effects->drawWindow(renderTarget, viewport, w, mask, region, data);
 }
 
 GLTexture *BlurEffect::ensureNoiseTexture()
@@ -750,7 +750,7 @@ GLTexture *BlurEffect::ensureNoiseTexture()
     return m_noisePass.noiseTexture.get();
 }
 
-void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+void BlurEffect::blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     auto it = m_windows.find(w);
     if (it == m_windows.end()) {
@@ -837,7 +837,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     }
 
     const QRect backgroundRect = blurShape.boundingRect();
-    const QRect deviceBackgroundRect = scaledRect(backgroundRect, effects->renderTargetScale()).toRect();
+    const QRect deviceBackgroundRect = scaledRect(backgroundRect, viewport.scale()).toRect();
     const auto opacity = w->opacity() * data.opacity();
 
     const int passCount = int(blurOffsets.size()) - m_downsampleStartLevel;
@@ -896,7 +896,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     const bool cacheFrame = !effects->captureFrameGeneration() && !transformed;
     const bool reusable = cache.valid
         && cache.blurShape == blurShape
-        && cache.scale == effects->renderTargetScale()
+        && cache.scale == viewport.scale()
         && cache.opacity == opacity
         && cache.output == m_currentOutput;
 
@@ -926,7 +926,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
             const QRect destination = blurScaleRect(QRectF(local), textureScaleX, textureScaleY) & QRect(QPoint(0, 0), captureSize);
             const QRect source = blurScaleRect(QRectF(destination), 1.0 / textureScaleX, 1.0 / textureScaleY).translated(backgroundRect.topLeft()) & backgroundRect;
             renderInfo.framebuffers[0]->blitFromFramebuffer(
-                    effects->mapToRenderTarget(QRectF(source)).toRect(),
+                    viewport.mapToRenderTarget(QRectF(source)).toRect(),
                     destination);
         }
     }
@@ -984,7 +984,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
 
         // The geometry that will be painted on screen, in device pixels.
         for (const QRect &rect : effectiveShape) {
-            const QRectF localRect = scaledRect(rect, effects->renderTargetScale()).translated(-deviceBackgroundRect.topLeft());
+            const QRectF localRect = scaledRect(rect, viewport.scale()).translated(-deviceBackgroundRect.topLeft());
 
             const float x0 = std::round(localRect.left());
             const float y0 = std::round(localRect.top());
@@ -1114,7 +1114,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     if (valueRadius.isValid() || w->isScissorForce()) {
         ShaderManager::instance()->pushShader(m_roundedOnscreenPass.shader.get());
 
-        QMatrix4x4 projectionMatrix = data.projectionMatrix();
+        QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
         projectionMatrix.translate(deviceBackgroundRect.x(), deviceBackgroundRect.y());
 
         if (!cacheFrame) {
@@ -1134,7 +1134,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
             w->frameGeometry().width() * data.xScale(),
             w->frameGeometry().height() * data.yScale(),
         };
-        const QRectF nativeBox = scaledRect(transformedRect, effects->renderTargetScale())
+        const QRectF nativeBox = scaledRect(transformedRect, viewport.scale())
                                      .translated(-deviceBackgroundRect.topLeft());
         QPointF cornerRadius;
         if (valueRadius.isValid()) {
@@ -1170,7 +1170,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     } else {
         ShaderManager::instance()->pushShader(m_upsamplePass.shader.get());
 
-        QMatrix4x4 projectionMatrix = data.projectionMatrix();
+        QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
         projectionMatrix.translate(deviceBackgroundRect.x(), deviceBackgroundRect.y());
 
         if (!cacheFrame) {
@@ -1183,7 +1183,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
                                   0.5 / read->colorAttachment()->height());
 
-        projectionMatrix = data.projectionMatrix();
+        projectionMatrix = viewport.projectionMatrix();
         projectionMatrix.translate(deviceBackgroundRect.x(), deviceBackgroundRect.y());
         m_upsamplePass.shader->setUniform(m_upsamplePass.mvpMatrixLocation, projectionMatrix);
         m_upsamplePass.shader->setUniform(m_upsamplePass.halfpixelLocation, halfpixel);
@@ -1230,7 +1230,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
         if (GLTexture *noiseTexture = ensureNoiseTexture()) {
             ShaderManager::instance()->pushShader(m_noisePass.shader.get());
 
-            QMatrix4x4 projectionMatrix = data.projectionMatrix();
+            QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
             projectionMatrix.translate(deviceBackgroundRect.x(), deviceBackgroundRect.y());
 
             m_noisePass.shader->setUniform(m_noisePass.mvpMatrixLocation, projectionMatrix);
@@ -1252,7 +1252,7 @@ void BlurEffect::blur(EffectWindow *w, int mask, const QRegion &region, WindowPa
     if (cacheFrame) {
         cache.valid = true;
         cache.blurShape = blurShape;
-        cache.scale = effects->renderTargetScale();
+        cache.scale = viewport.scale();
         cache.opacity = opacity;
         cache.output = m_currentOutput;
     }

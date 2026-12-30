@@ -162,7 +162,7 @@ public:
     MultiViewAddButton();
     ~MultiViewAddButton();
 
-    void render();
+    void render(const RenderTarget &renderTarget, const RenderViewport &viewport);
     void setImage(const QString &btf, const QRect &rect);
     void setMaxHeight(int height) {m_maxHeight = height;}
     void setArea(QRect &rect, QRect &fullrect) {m_clientArea = rect; m_fullArea = fullrect;}
@@ -186,8 +186,8 @@ public:
     MultiViewWorkspace(bool flag=false);
     ~MultiViewWorkspace();
 
-    void renderDesktopBackGround(float k);
-    void renderWorkspaceBackGround(float t, int desktop = 1);
+    void renderDesktopBackGround(const RenderTarget &renderTarget, const RenderViewport &viewport, float k);
+    void renderWorkspaceBackGround(const RenderTarget &renderTarget, const RenderViewport &viewport, float t, int desktop = 1);
 
     void setImage(const QPixmap &bgPix, const QPixmap &wpPix, const QRect &rect);
     void setRect(const QRect rect);
@@ -231,7 +231,7 @@ public:
     ~MultiViewWinFill();
 
     QRect getRect() {return m_rect;}
-    void render();
+    void render(const RenderTarget &renderTarget, const RenderViewport &viewport);
     void updateLayout(const QRect &rect, float radius);
 
 private:
@@ -449,12 +449,12 @@ public:
     void reconfigure(ReconfigureFlags flags) override;
 
     void prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime) override;
-    void paintScreen(int mask, const QRegion &region, ScreenPaintData &data) override;
+    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen) override;
 
     void postPaintScreen() override;
 
     void prePaintWindow(EffectWindow *w, WindowPrePaintData &data, std::chrono::milliseconds presentTime) override;
-    void paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data) override;
+    void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) override;
 
     void windowInputMouseEvent(QEvent* e) override;
     void grabbedKeyboardEvent(QKeyEvent* e) override;
@@ -527,16 +527,16 @@ private:
     EffectScreen *preferredScreen() const;
     QVector<int>desktopList(const EffectWindow *w) const;
 
-    void renderWorkspaceMove(KWin::ScreenPaintData &data);
-    void renderWindowMove(KWin::ScreenPaintData &data);
-    void renderSlidingWorkspace(MultiViewWorkspace *wkobj, EffectScreen *screen, int desktop, KWin::ScreenPaintData &data);
-    void renderHover(const EffectWindow *w, const QRect &rect, int order = 0, float radius = 0.0);
-    void renderWorkspaceHover(EffectScreen *screen);
-    void renderDragWorkspacePrompt(EffectScreen *screen);
+    void renderWorkspaceMove(const RenderTarget &renderTarget, const RenderViewport &viewport);
+    void renderWindowMove(const RenderTarget &renderTarget, const RenderViewport &viewport);
+    void renderSlidingWorkspace(const RenderTarget &renderTarget, const RenderViewport &viewport, MultiViewWorkspace *wkobj, EffectScreen *screen, int desktop);
+    void renderHover(const RenderTarget &renderTarget, const RenderViewport &viewport, const EffectWindow *w, const QRect &rect, int order = 0, float radius = 0.0);
+    void renderWorkspaceHover(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectScreen *screen);
+    void renderDragWorkspacePrompt(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectScreen *screen);
     void drawDottedLine(const QRect &geo, EffectScreen *screen);
     void handlerAfterTimeLine();
     void setWinKeepAbove(EffectWindow *w);
-    void showWorkspacePreview(EffectScreen *screen, QRect addButtonRect, bool isClear = false);
+    void showWorkspacePreview(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectScreen *screen, QRect addButtonRect, bool isClear = false);
     void changeCurrentDesktop(int desktop);
 
     void relayDockEvent(QPoint pos, int button);

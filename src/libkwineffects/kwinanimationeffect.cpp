@@ -541,11 +541,11 @@ static inline float geometryCompensation(int flags, float v)
     return 0.5 * (1.0 - v); // half compensation
 }
 
-void AnimationEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void AnimationEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (w->isWaterMark()) {
         effects->setElevatedWindow(w, true);
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
     Q_D(AnimationEffect);
@@ -571,7 +571,7 @@ void AnimationEffect::paintWindow(EffectWindow *w, int mask, QRegion region, Win
                 break;
             case Scale: {
                 if (d->m_outputClippedWindows.contains(w->windowClass())) {
-                    region &= effects->clientArea(ScreenArea, w).toRect();
+                    finalRegion = finalRegion & effects->clientArea(ScreenArea, w).toRect();
                 }
                 const QSizeF sz = w->frameGeometry().size();
                 float f1(1.0), f2(0.0);
@@ -676,7 +676,7 @@ void AnimationEffect::paintWindow(EffectWindow *w, int mask, QRegion region, Win
         }
     }
 
-    effects->paintWindow(w, mask, region, data);
+    effects->paintWindow(renderTarget, viewport, w, mask, finalRegion, data);
 }
 
 void AnimationEffect::postPaintScreen()

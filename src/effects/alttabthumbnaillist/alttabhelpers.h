@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <chrono>
 #include <optional>
+#include "core/renderviewport.h"
 
 namespace KWin
 {
@@ -39,10 +40,10 @@ inline QMatrix4x4 captureProjection(const QRectF &geometry, qreal targetScale)
     return projection;
 }
 
-inline QMatrix4x4 textureProjection(const ScreenPaintData &screen, const QRect &rect)
+inline QMatrix4x4 textureProjection(const RenderViewport &viewport, const QRect &rect)
 {
-    QMatrix4x4 projection(screen.projectionMatrix());
-    const qreal targetScale = effects->renderTargetScale();
+    QMatrix4x4 projection(viewport.projectionMatrix());
+    const qreal targetScale = viewport.scale();
     projection.translate(rect.x() * targetScale, rect.y() * targetScale);
     return projection;
 }

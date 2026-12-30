@@ -1,8 +1,10 @@
-// SPDX-FileCopyrightText: 2018 - 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2018-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "scissorwindow.h"
+#include "core/renderviewport.h"
+#include "core/rendertarget.h"
 #include "effects.h"
 #include "scene/surfaceitem.h"
 #include "workspace.h"
@@ -105,9 +107,9 @@ void ScissorWindow::prePaintWindow(EffectWindow *w, WindowPrePaintData &data,
     effects->prePaintWindow(w, data, time);
 }
 
-void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region, WindowPaintData &data) {
+void ScissorWindow::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) {
     if (!shouldScissor(w, &data)) {
-        return effects->drawWindow(w, mask, region, data);
+        return effects->drawWindow(renderTarget, viewport, w, mask, region, data);
     }
 
     if (const auto &data_clip_path = w->data(WindowClipPathRole); data_clip_path.isValid()) {
@@ -154,7 +156,7 @@ void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region,
             maskTexture->bind();
 
             glActiveTexture(GL_TEXTURE0);
-            effects->drawWindow(w, mask, region, data);
+            effects->drawWindow(renderTarget, viewport, w, mask, region, data);
 
             ShaderManager::instance()->popShader();
             data.shader = old_shader;
@@ -180,7 +182,7 @@ void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region,
             cornerRadius = QPointF(r, r);
         }
         if (cornerRadius.isNull()) {
-            effects->drawWindow(w, mask, region, data);
+            effects->drawWindow(renderTarget, viewport, w, mask, region, data);
         } else {
             Window* window = static_cast<EffectWindowImpl *>(w)->window();
             SurfaceItem *surfaceItem = static_cast<SurfaceItem *>(window->surfaceItem());
@@ -209,7 +211,7 @@ void ScissorWindow::drawWindow(EffectWindow *w, int mask, const QRegion& region,
             glActiveTexture(GL_TEXTURE1);
             m_texMaskMap[key]->bind();
             glActiveTexture(GL_TEXTURE0);
-            effects->drawWindow(w, mask, region, data);
+            effects->drawWindow(renderTarget, viewport, w, mask, region, data);
             ShaderManager::instance()->popShader();
             data.shader = old_shader;
             glActiveTexture(GL_TEXTURE1);

@@ -218,10 +218,10 @@ public:
         return m_status;
     }
 
-    void paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data) {
+    void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) {
         if (m_status == 1) {
             if (w->isDesktop() || w->isDock() || m_winMotionMgr.find(w) == m_winMotionMgr.end()) {
-                effects->paintWindow(w, mask, region, data);
+                effects->paintWindow(renderTarget, viewport, w, mask, region, data);
                 return;
             } else {
                 //QPoint p0 = m_winMotionMgr[w];
@@ -242,7 +242,7 @@ public:
                 data.setScale(QVector2D(k,k));
                 data.translate(p.x(), p.y());
 
-                effects->paintWindow(w, mask, region, data);
+                effects->paintWindow(renderTarget, viewport, w, mask, region, data);
             }
         }
     }
@@ -320,7 +320,7 @@ public:
         }
     }
 
-    void paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data) {
+    void paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data) {
         if (m_status > 0) {
             if (0 == m_winMotionMgr.count(w))
                 return;
@@ -334,7 +334,7 @@ public:
 
             data.setScale(QVector2D(k,k));
             data.translate(p.x(), p.y());
-            effects->paintWindow(w, mask, region, data);
+            effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         }
     }
 

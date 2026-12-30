@@ -175,12 +175,12 @@ void HighlightWindowEffect::prepareHighlighting()
     }
 }
 
-void HighlightWindowEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void HighlightWindowEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (!m_highlightedWindows.isEmpty() && !isHighlighted(w) && isHighlightWindow(w)) {
         return;
     }
-    AnimationEffect::paintWindow(w, mask, region, data);
+    AnimationEffect::paintWindow(renderTarget, viewport, w, mask, region, data);
 }
 
 void HighlightWindowEffect::finishHighlighting()

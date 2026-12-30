@@ -40,7 +40,7 @@ ShowDamageEffect::ShowDamageEffect()
     connect(toggleAction, &QAction::triggered, this, &ShowDamageEffect::toggle);
 }
 
-void ShowDamageEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void ShowDamageEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     // Damage is consumed by the renderer only when the window is actually painted (see
     // ItemRendererOpenGL::bindSurfaceTexture()), so this is the point where the reported
@@ -52,7 +52,7 @@ void ShowDamageEffect::paintWindow(EffectWindow *w, int mask, QRegion region, Wi
     if (m_active) {
         collectWindowDamage(w, region);
     }
-    effects->paintWindow(w, mask, region, data);
+    effects->paintWindow(renderTarget, viewport, w, mask, region, data);
 }
 
 static QRegion mapDamageToGlobal(SurfaceItem *surfaceItem, const QRegion &bufferDamage)
@@ -242,14 +242,14 @@ QRegion ShowDamageEffect::paintedRegion(const RecordMap &records, qreal scale) c
     return visible;
 }
 
-void ShowDamageEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void ShowDamageEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 
     if (!m_active || (m_clientRecords.isEmpty() && m_decoRecords.isEmpty())) {
         return;
     }
-    const qreal scale = effects->renderTargetScale();
+    const qreal scale = viewport.scale();
     const QRegion clients = paintedRegion(m_clientRecords, scale);
     const QRegion decorations = paintedRegion(m_decoRecords, scale);
     m_clientRecords.clear();
@@ -259,7 +259,7 @@ void ShowDamageEffect::paintScreen(int mask, const QRegion &region, ScreenPaintD
         return;
     }
     if (effects->isOpenGLCompositing()) {
-        const QMatrix4x4 projection = data.projectionMatrix();
+        const QMatrix4x4 projection = viewport.projectionMatrix();
         paintGL(projection, scale, clients, m_clientColor);
         paintGL(projection, scale, decorations, m_decoColor);
     } else if (effects->compositingType() == QPainterCompositing) {

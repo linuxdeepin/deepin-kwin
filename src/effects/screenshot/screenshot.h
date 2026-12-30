@@ -81,7 +81,7 @@ public:
      */
     QFuture<QImage> scheduleScreenShot(EffectWindow *window, const QSize &size, ScreenShotFlags flags = {});
 
-    void paintScreen(int mask, const QRegion &region, ScreenPaintData &data) override;
+    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen) override;
     bool isActive() const override;
     int requestedEffectChainPosition() const override;
 

@@ -14,6 +14,8 @@
 
 #include "composite.h"
 #include "core/output.h"
+#include "core/rendertarget.h"
+#include "core/renderviewport.h"
 #include "main.h"
 #include "wayland/dderestrict_interface.h"
 #include "wayland_server.h"
@@ -273,10 +275,10 @@ void ScreenShotEffect::cancelScreenScreenShots()
     }
 }
 
-void ScreenShotEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void ScreenShotEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
     const bool captureFrame = effects->captureFrameGeneration();
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 
     if (!captureFrame) {
         while (!m_windowScreenShots.isEmpty()) {
@@ -289,7 +291,7 @@ void ScreenShotEffect::paintScreen(int mask, const QRegion &region, ScreenPaintD
             takeScreenShot(&screenshot);
         }
         if (!waylandServer() && !Compositor::self()->hasX11Capture()) {
-            takeScreenShots(data.screen());
+            takeScreenShots(effectsEx->findScreen(screen));
         }
     }
 }
@@ -337,7 +339,6 @@ void ScreenShotEffect::takeScreenShot(ScreenShotWindowSizedData *screenshot)
         return;
     }
 
-    WindowPaintData d;
     QRectF geometry = window->frameGeometry();
     qreal devicePixelRatio = 1;
     if (window->hasDecoration() && !(screenshot->flags & ScreenShotIncludeDecoration)) {
@@ -369,25 +370,19 @@ void ScreenShotEffect::takeScreenShot(ScreenShotWindowSizedData *screenshot)
         validTarget = target->valid();
     }
     if (validTarget) {
-        d.setXTranslation(-geometry.x());
-        d.setYTranslation(-geometry.y());
-        d.setRenderTargetScale(devicePixelRatio);
-
         // render window into offscreen texture
         int mask = PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT;
         QImage img;
         if (effects->isOpenGLCompositing()) {
+            RenderTarget renderTarget(target.get());
+            RenderViewport viewport(geometry, devicePixelRatio, renderTarget);
             GLFramebuffer::pushFramebuffer(target.get());
             glClearColor(0.0, 0.0, 0.0, 0.0);
             glClear(GL_COLOR_BUFFER_BIT);
             glClearColor(0.0, 0.0, 0.0, 1.0);
 
-            QMatrix4x4 projection;
-            projection.ortho(QRect(0, 0, geometry.width() * devicePixelRatio, geometry.height() * devicePixelRatio));
-            d.setProjectionMatrix(projection);
-
-            effects->drawWindow(window, mask, infiniteRegion(), d);
-
+            WindowPaintData d;
+            effects->drawWindow(renderTarget, viewport, window, mask, infiniteRegion(), d);
             // copy content from framebuffer into image
             img = QImage(offscreenTexture->size(), QImage::Format_ARGB32);
             img.setDevicePixelRatio(devicePixelRatio);
@@ -486,12 +481,21 @@ bool ScreenShotEffect::takeScreenShot(ScreenShotScreenData *screenshot)
     return true;
 }
 
+// Reads back pixels from the currently bound framebuffer (GLFramebuffer::currentFramebuffer()),
+// so it must be called while the frame's output framebuffer is still current, i.e. from
+// paintScreen() after the effects chain has painted or from a caller that has pushed the
+// output's framebuffer itself. When a compositor capture path is available the frame is taken
+// from Compositor::captureFrameForOutput() instead, which is only valid at the same point.
 QImage ScreenShotEffect::blitScreenshot(const QRect &geometry, qreal devicePixelRatio) const
 {
     QImage image;
 
     if (effects->isOpenGLCompositing()) {
         const QSize nativeSize = geometry.size() * devicePixelRatio;
+        const Output *paintingOutput = effectsEx->getCurrentPaintingScreen();
+        const RenderTarget renderTarget(GLFramebuffer::currentFramebuffer());
+        const RenderViewport viewport(paintingOutput ? QRectF(paintingOutput->fractionalGeometry()) : QRectF(),
+                                      paintingOutput ? paintingOutput->scale() : 1.0, renderTarget);
 
         std::shared_ptr<GLTexture> captureTexture;
         std::unique_ptr<GLFramebuffer> captureFramebuffer;
@@ -511,14 +515,14 @@ QImage ScreenShotEffect::blitScreenshot(const QRect &geometry, qreal devicePixel
             image = QImage(nativeSize.width(), nativeSize.height(), QImage::Format_ARGB32);
             GLTexture texture(GL_RGBA8, nativeSize.width(), nativeSize.height());
             GLFramebuffer target(&texture);
-            target.blitFromFramebuffer(effects->mapToRenderTarget(QRectF(geometry)).toRect());
+            target.blitFromFramebuffer(viewport.mapToRenderTarget(QRectF(geometry)).toRect());
             // copy content from framebuffer into image
             texture.bind();
             glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                           static_cast<GLvoid *>(image.bits()));
             texture.unbind();
         } else {
-            const QRect mappedRect = effects->mapToRenderTarget(QRectF(geometry)).toRect();
+            const QRect mappedRect = viewport.mapToRenderTarget(QRectF(geometry)).toRect();
             const QSize fboSize = GLFramebuffer::currentFramebuffer()
                                 ? GLFramebuffer::currentFramebuffer()->size()
                                 : nativeSize;

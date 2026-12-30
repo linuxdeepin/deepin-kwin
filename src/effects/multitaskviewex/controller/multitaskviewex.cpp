@@ -5,6 +5,8 @@
 */
 
 #include "multitaskviewex.h"
+#include "core/renderviewport.h"
+#include "core/rendertarget.h"
 #include "data/workspacemodel.h"
 #include "effectconfig.h"
 #include "fixedcandidatewallpaper.h"
@@ -581,16 +583,17 @@ namespace
 class KWinWindowPainter : public WindowPainter
 {
 public:
-    KWinWindowPainter(int mask, const QRegion &region, const ScreenPaintData &data)
-        : m_mask(mask)
+    KWinWindowPainter(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region)
+        : m_renderTarget(renderTarget)
+        , m_viewport(viewport)
+        , m_mask(mask)
         , m_region(region)
-        , m_data(data)
     {
     }
 
     void paintWindow(EffectWindow *w, const QRectF &from, const QRectF &to, qreal opacity) const override
     {
-        draw(w, from, to, opacity, m_data.projectionMatrix(), QPointF());
+        draw(w, from, to, opacity, m_viewport.projectionMatrix(), QPointF());
     }
 
     void paintWindowInCanvas(EffectWindow *w, const QRectF &from, const QRectF &to, qreal opacity,
@@ -628,17 +631,18 @@ private:
         d.setOpacity(opacity);
         d *= placement.scale;
         d += QPoint(qRound(placement.translation.x()), qRound(placement.translation.y()));
-        effects->drawWindow(w, m_mask | Effect::PAINT_WINDOW_TRANSFORMED,
+        effects->drawWindow(m_renderTarget, m_viewport, w, m_mask | Effect::PAINT_WINDOW_TRANSFORMED,
                             QRegion(QRect(-1, -1, 0x7FFFFFFF, 0x7FFFFFFF)), d);
     }
 
+    const RenderTarget &m_renderTarget;
+    const RenderViewport &m_viewport;
     int m_mask;
     QRegion m_region;
-    ScreenPaintData m_data;
 };
 }
 
-void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void MultitaskViewExEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
     if (m_session.takeTeardown(m_running)) {
         restoreWindowRoles();
@@ -651,7 +655,7 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
         }
     }
     if (!m_running) {
-        effects->paintScreen(mask, region, data);
+        effects->paintScreen(renderTarget, viewport, mask, region, screen);
         return;
     }
     GLint savedViewport[4] = {0, 0, 0, 0};
@@ -665,7 +669,7 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &savedFbo);
 
     m_consumeBackgroundPass = true;
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
     m_consumeBackgroundPass = false;
     glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
     if (savedDepth)
@@ -685,10 +689,10 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
     else
         glDisable(GL_BLEND);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, savedFbo);
-    const QRectF renderTarget(effects->renderTargetRect());
-    const QVector<ScreenView *> targets = paintTargetViews(renderTarget);
+    const QRectF renderRect(viewport.renderRect());
+    const QVector<ScreenView *> targets = paintTargetViews(renderRect);
 
-    const KWinWindowPainter painter(mask, region, data);
+    const KWinWindowPainter painter(renderTarget, viewport, mask, region);
     GLPaintContext ctx(&painter);
 
     if (!m_opaqueBackground) {
@@ -705,7 +709,7 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
         if (layer == SceneLayer::Windows) {
             glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, savedFbo);
-            effects->paintScreen(mask, region, data);
+            effects->paintScreen(renderTarget, viewport, mask, region, screen);
             continue;
         }
         const bool afterWindowLayer = layerZ(layer) > layerZ(SceneLayer::Windows);
@@ -713,7 +717,7 @@ void MultitaskViewExEffect::paintScreen(int mask, const QRegion &region, ScreenP
             const QRectF canvas = view->scene->background()->geometry();
             ctx.setProjection(QRectF(0, 0, canvas.width(), canvas.height()));
             ctx.origin = view->model.origin();
-            ctx.viewportSize = renderTarget.size().toSize();
+            ctx.viewportSize = renderRect.size().toSize();
             glViewport(int(ctx.origin.x()),
                        int(ctx.viewportSize.height() - (ctx.origin.y() + canvas.height())),
                        int(canvas.width()), int(canvas.height()));
@@ -814,10 +818,10 @@ void MultitaskViewExEffect::postPaintScreen()
     effects->postPaintScreen();
 }
 
-void MultitaskViewExEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void MultitaskViewExEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (!m_running) {
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
     if (m_consumeBackgroundPass) {
@@ -834,7 +838,7 @@ void MultitaskViewExEffect::paintWindow(EffectWindow *w, int mask, QRegion regio
     case WindowLayer::Desktop:
         return;
     case WindowLayer::Dock:
-        effects->paintWindow(w, mask, region, data);
+        effects->paintWindow(renderTarget, viewport, w, mask, region, data);
         return;
     case WindowLayer::Normal:
         break;
@@ -879,13 +883,13 @@ void MultitaskViewExEffect::paintWindow(EffectWindow *w, int mask, QRegion regio
     const QRectF shadowRect = cur.adjusted(-padL, -padT, padR, padB);
     const QRegion clip = (QRegion(shadowRect.toRect()) & QRegion(canvas.toRect())).translated(owner->model.origin().toPoint());
     if (!clip.isEmpty()) {
-        effects->paintWindow(w, mask | Effect::PAINT_WINDOW_TRANSFORMED, clip, d);
+        effects->paintWindow(renderTarget, viewport, w, mask | Effect::PAINT_WINDOW_TRANSFORMED, clip, d);
     }
 }
 
-void MultitaskViewExEffect::drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+void MultitaskViewExEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
-    effects->drawWindow(w, mask, region, data);
+    effects->drawWindow(renderTarget, viewport, w, mask, region, data);
 }
 
 void MultitaskViewExEffect::windowInputMouseEvent(QEvent *event)

@@ -11,6 +11,8 @@
 #pragma once
 
 #include <kwineffects.h>
+#include "core/renderviewport.h"
+#include "core/rendertarget.h"
 
 namespace KWin
 {
@@ -23,7 +25,7 @@ public:
     TouchEchoEffect();
     ~TouchEchoEffect() override;
     void prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseconds presentTime) override;
-    void paintScreen(int mask, const QRegion &region, ScreenPaintData &data) override;
+    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen) override;
     void postPaintScreen() override;
     bool isActive() const override;
     void touchDownNotify(qint32 id, const QPointF &pos, std::chrono::microseconds time) override;
@@ -32,8 +34,8 @@ public:
 
 private:
     inline void drawCircle(float alpha, float cx, float cy, float r);
-    inline void paintScreenSetup(int mask, QRegion region, ScreenPaintData &data);
-    inline void paintScreenFinish(int mask, QRegion region, ScreenPaintData &data);
+    inline void paintScreenSetup(const RenderViewport &viewport, int mask, const QRegion &region);
+    inline void paintScreenFinish();
     static inline qreal effectScaleFactor();
 
     void repaint();
@@ -41,8 +43,8 @@ private:
 
     void drawCircleGl(float alpha, float cx, float cy, float r);
     void drawCircleQPainter(float alpha, float cx, float cy, float r);
-    void paintScreenSetupGl(int mask, QRegion region, ScreenPaintData &data);
-    void paintScreenFinishGl(int mask, QRegion region, ScreenPaintData &data);
+    void paintScreenSetupGl(const RenderViewport &viewport);
+    void paintScreenFinishGl();
     std::chrono::milliseconds currentTime() const;
     static constexpr float PointSize = 12.0;
     static constexpr float LineWidth = 1.0;

@@ -5,6 +5,7 @@
 */
 
 #include "blackscreen.h"
+#include "core/renderviewport.h"
 
 #include <QDBusConnectionInterface>
 #include <QDBusReply>
@@ -43,10 +44,10 @@ BlackScreenEffect::~BlackScreenEffect()
  * Intercepts per-window rendering. While the black screen is active every window's
  * draw is replaced by a full-screen black quad; otherwise the window is drawn normally.
  */
-void BlackScreenEffect::drawWindow(EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
+void BlackScreenEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
     if (!m_activated) {
-        effects->drawWindow(w, mask, region, data);
+        effects->drawWindow(renderTarget, viewport, w, mask, region, data);
         return;
     }
 
@@ -56,7 +57,7 @@ void BlackScreenEffect::drawWindow(EffectWindow *w, int mask, const QRegion &reg
     vbo->reset();
     vbo->setUseColor(true);
     ShaderBinder binder(ShaderTrait::UniformColor);
-    binder.shader()->setUniform(GLShader::ModelViewProjectionMatrix, data.projectionMatrix());
+    binder.shader()->setUniform(GLShader::ModelViewProjectionMatrix, viewport.projectionMatrix());
     vbo->setColor(color);
 
     QVector<float> verts;

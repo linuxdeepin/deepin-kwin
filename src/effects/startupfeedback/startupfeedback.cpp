@@ -8,6 +8,8 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 #include "startupfeedback.h"
+#include "core/renderviewport.h"
+#include "core/rendertarget.h"
 // Qt
 #include <QApplication>
 #include <QDBusConnectionInterface>
@@ -194,9 +196,9 @@ void StartupFeedbackEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono
     effects->prePaintScreen(data, presentTime);
 }
 
-void StartupFeedbackEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void StartupFeedbackEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
     if (m_active) {
         GLTexture *texture;
         switch (m_type) {
@@ -220,8 +222,8 @@ void StartupFeedbackEffect::paintScreen(int mask, const QRegion &region, ScreenP
         } else {
             ShaderManager::instance()->pushShader(ShaderTrait::MapTexture);
         }
-        const auto scale = effects->renderTargetScale();
-        QMatrix4x4 mvp = data.projectionMatrix();
+        const auto scale = viewport.scale();
+        QMatrix4x4 mvp = viewport.projectionMatrix();
         mvp.translate(m_currentGeometry.x() * scale, m_currentGeometry.y() * scale);
         ShaderManager::instance()->getBoundShader()->setUniform(GLShader::ModelViewProjectionMatrix, mvp);
         texture->render(m_currentGeometry, scale);

@@ -7,6 +7,8 @@
 */
 
 #include "showfpseffect.h"
+#include "core/renderviewport.h"
+#include <kwineffectsex.h>
 
 #include <QQuickItem>
 #include <QWindow>
@@ -139,36 +141,36 @@ void ShowFpsEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::millis
         entry->data->beginPaint();
         entry->data->countFrame();
 
-        const auto rect = effects->renderTargetRect();
-        const int padding = 10;
-        // Size the overlay to the QML implicit size. The QML reserves a
-        // fixed-width slot for the FPS value, so the size (and every text
-        // position) only changes if the font environment changes, not when
-        // the reported values change. A fixed fallback keeps a usable box
-        // if the QML failed to load.
-        QSize contentSize(entry->scene->rootItem()->implicitWidth(), entry->scene->rootItem()->implicitHeight());
-        if (contentSize.isEmpty()) {
-            contentSize = QSize(320, 140);
-        }
-        entry->scene->setGeometry(QRect(rect.x() + rect.width() - contentSize.width() - padding, rect.y() + padding, contentSize.width(), contentSize.height()));
     }
 }
 
-void ShowFpsEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
+void ShowFpsEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
 {
-    effects->paintScreen(mask, region, data);
+    effects->paintScreen(renderTarget, viewport, mask, region, screen);
 
-    if (EffectScreen *screen = data.screen()) {
-        if (ScreenEntry *entry = m_screenEntries.value(screen)) {
-            entry->data->updateFps(screen->refreshRate() / 1000); // Convert from mHz to Hz.
-            effects->renderOffscreenQuickView(entry->scene.get());
+    if (EffectScreen *effectScreen = effectsEx->findScreen(screen)) {
+        if (ScreenEntry *entry = m_screenEntries.value(effectScreen)) {
+            entry->data->updateFps(effectScreen->refreshRate() / 1000); // Convert from mHz to Hz.
+            const auto rect = viewport.renderRect();
+            const int padding = 10;
+            // Size the overlay to the QML implicit size. The QML reserves a
+            // fixed-width slot for the FPS value, so the size (and every text
+            // position) only changes if the font environment changes, not when
+            // the reported values change. A fixed fallback keeps a usable box
+            // if the QML failed to load.
+            QSize contentSize(entry->scene->rootItem()->implicitWidth(), entry->scene->rootItem()->implicitHeight());
+            if (contentSize.isEmpty()) {
+                contentSize = QSize(320, 140);
+            }
+            entry->scene->setGeometry(QRect(rect.x() + rect.width() - contentSize.width() - padding, rect.y() + padding, contentSize.width(), contentSize.height()));
+            effects->renderOffscreenQuickView(renderTarget, viewport, entry->scene.get());
         }
     }
 }
 
-void ShowFpsEffect::paintWindow(EffectWindow *w, int mask, QRegion region, WindowPaintData &data)
+void ShowFpsEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const QRegion &region, WindowPaintData &data)
 {
-    effects->paintWindow(w, mask, region, data);
+    effects->paintWindow(renderTarget, viewport, w, mask, region, data);
 
     if (ScreenEntry *entry = m_screenEntries.value(m_paintedScreen)) {
         // Take intersection of region and actual window's rect, minus the fps area
