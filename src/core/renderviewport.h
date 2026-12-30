@@ -33,11 +33,6 @@ public:
     QPointF mapToRenderTarget(const QPointF &logicalGeometry) const;
     QRegion mapToRenderTarget(const QRegion &logicalGeometry) const;
 
-    QRectF mapToRenderTargetTexture(const QRectF &logicalGeometry) const;
-    QRect mapToRenderTargetTexture(const QRect &logicalGeometry) const;
-    QPoint mapToRenderTargetTexture(const QPoint &logicalGeometry) const;
-    QPointF mapToRenderTargetTexture(const QPointF &logicalGeometry) const;
-    QRegion mapToRenderTargetTexture(const QRegion &logicalGeometry) const;
 
 private:
     const OutputTransform m_transform;

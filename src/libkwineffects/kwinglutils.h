@@ -37,8 +37,6 @@ namespace KWin
 class GLVertexBuffer;
 class GLVertexBufferPrivate;
 class ColorDescription;
-class RenderTarget;
-class RenderViewport;
 
 // Initializes OpenGL stuff. This includes resolving function pointers as
 //  well as checking for GL version and extensions
@@ -482,12 +480,6 @@ public:
      */
     void blitFromFramebuffer(const QRect &source = QRect(), const QRect &destination = QRect(), GLenum filter = GL_LINEAR, bool flipX = false, bool flipY = false);
 
-    /**
-     * Blits the given @a source rectangle from @a sourceRenderTarget to the @a destination rectangle in this framebuffer.
-     * Unlike blitFromFramebuffer(), this also takes the content transform of the source render target into account.
-     */
-    bool blitFromRenderTarget(const RenderTarget &sourceRenderTarget, const RenderViewport &sourceViewport, const QRect &source, const QRect &destination);
-    bool blitFromRenderTarget(const RenderTarget &sourceRenderTarget, const RenderViewport &sourceViewport, const QRectF &source, const QRectF &destination);
 
     /**
      * @returns the color attachment of this fbo. May be nullptr

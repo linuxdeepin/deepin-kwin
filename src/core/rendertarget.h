@@ -18,7 +18,6 @@ namespace KWin
 {
 
 class GLFramebuffer;
-class GLTexture;
 
 class KWINEFFECTS_EXPORT RenderTarget
 {
@@ -37,7 +36,6 @@ public:
     OutputTransform transform() const;
     const ColorDescription &colorDescription() const;
     GLFramebuffer *framebuffer() const;
-    GLTexture *texture() const;
     QImage *image() const;
 
     void setDevicePixelRatio(qreal ratio);

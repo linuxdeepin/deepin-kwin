@@ -107,7 +107,6 @@ public:
     void unbind();
     void render(const QRect &rect, qreal scale);
     void render(const QRegion &region, const QRect &rect, qreal scale, bool hardwareClipping = false);
-    void render(const QRectF &source, const QRegion &region, const QSizeF &targetSize, bool hardwareClipping = false);
 
     void setContentTransform(OutputTransform transform);
     OutputTransform contentTransform() const;

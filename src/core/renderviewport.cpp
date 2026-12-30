@@ -83,34 +83,4 @@ QRegion RenderViewport::mapToRenderTarget(const QRegion &logicalGeometry) const
     return ret;
 }
 
-QRectF RenderViewport::mapToRenderTargetTexture(const QRectF &logicalGeometry) const
-{
-    return scaledRect(logicalGeometry, m_scale)
-        .translated(-m_deviceRenderRect.topLeft());
-}
-
-QRect RenderViewport::mapToRenderTargetTexture(const QRect &logicalGeometry) const
-{
-    return snapToPixelGrid(scaledRect(logicalGeometry, m_scale))
-        .translated(-m_deviceRenderRect.topLeft());
-}
-
-QPoint RenderViewport::mapToRenderTargetTexture(const QPoint &logicalGeometry) const
-{
-    return snapToPixelGrid(QPointF(logicalGeometry) * m_scale) - m_deviceRenderRect.topLeft();
-}
-
-QPointF RenderViewport::mapToRenderTargetTexture(const QPointF &logicalGeometry) const
-{
-    return logicalGeometry * m_scale - m_deviceRenderRect.topLeft();
-}
-
-QRegion RenderViewport::mapToRenderTargetTexture(const QRegion &logicalGeometry) const
-{
-    QRegion ret;
-    for (const auto &rect : logicalGeometry) {
-        ret += mapToRenderTargetTexture(rect);
-    }
-    return ret;
-}
 }

@@ -582,57 +582,6 @@ void GLTexture::render(const QRegion &region, const QRect &rect, qreal scale, bo
     d->m_vbo->render(region, GL_TRIANGLE_STRIP, hardwareClipping);
 }
 
-void GLTexture::render(const QRectF &source, const QRegion &region, const QSizeF &targetSize, bool hardwareClipping)
-{
-    Q_D(GLTexture);
-    if (targetSize.isEmpty()) {
-        return; // nothing to paint and m_vbo is likely nullptr and d->m_cachedSize empty as well, #337090
-    }
-
-    const QSize destinationSize = targetSize.toSize();
-    if (QSizeF(destinationSize) != d->m_cachedSize || d->m_cachedLegacy || d->m_cachedSource != source || d->m_cachedContentTransform != d->m_textureToBufferTransform) {
-        d->m_cachedLegacy = false;
-        d->m_cachedSize = destinationSize;
-        d->m_cachedSource = source;
-        d->m_cachedContentTransform = d->m_textureToBufferTransform;
-
-        const float texWidth = (target() == GL_TEXTURE_RECTANGLE_ARB) ? width() : 1.0f;
-        const float texHeight = (target() == GL_TEXTURE_RECTANGLE_ARB) ? height() : 1.0f;
-
-        const QSize rotatedSize = d->m_textureToBufferTransform.map(size());
-
-        QMatrix4x4 textureMat;
-        textureMat.translate(texWidth / 2, texHeight / 2);
-        // our Y axis is flipped vs OpenGL
-        textureMat.scale(1, -1);
-        textureMat *= d->m_textureToBufferTransform.toMatrix();
-        textureMat.translate(-texWidth / 2, -texHeight / 2);
-        textureMat.scale(texWidth / rotatedSize.width(), texHeight / rotatedSize.height());
-
-        const QPointF p1 = textureMat.map(QPointF(source.x(), source.y()));
-        const QPointF p2 = textureMat.map(QPointF(source.x(), source.y() + source.height()));
-        const QPointF p3 = textureMat.map(QPointF(source.x() + source.width(), source.y()));
-        const QPointF p4 = textureMat.map(QPointF(source.x() + source.width(), source.y() + source.height()));
-
-        if (!d->m_vbo) {
-            d->m_vbo = std::make_unique<GLVertexBuffer>(KWin::GLVertexBuffer::Static);
-        }
-        const float verts[4 * 2] = {
-            0.0f, 0.0f,
-            0.0f, static_cast<float>(destinationSize.height()),
-            static_cast<float>(destinationSize.width()), 0.0f,
-            static_cast<float>(destinationSize.width()), static_cast<float>(destinationSize.height())};
-        const float texcoords[4 * 2] = {
-            static_cast<float>(p1.x()), static_cast<float>(p1.y()),
-            static_cast<float>(p2.x()), static_cast<float>(p2.y()),
-            static_cast<float>(p3.x()), static_cast<float>(p3.y()),
-            static_cast<float>(p4.x()), static_cast<float>(p4.y())};
-        d->m_vbo->setData(4, 2, verts, texcoords);
-    }
-    bind();
-    d->m_vbo->render(region, GL_TRIANGLE_STRIP, hardwareClipping);
-    unbind();
-}
 
 void GLTexture::setContentTransform(OutputTransform transform)
 {

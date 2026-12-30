@@ -80,13 +80,6 @@ GLFramebuffer *RenderTarget::framebuffer() const
     return nullptr;
 }
 
-GLTexture *RenderTarget::texture() const
-{
-    if (GLFramebuffer *fbo = framebuffer()) {
-        return fbo->colorAttachment();
-    }
-    return nullptr;
-}
 
 QImage *RenderTarget::image() const
 {
