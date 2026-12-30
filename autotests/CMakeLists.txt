@@ -360,3 +360,25 @@ target_link_libraries(testVirtualBackendDmabuf
 )
 add_test(NAME kwin-testVirtualBackendDmabuf COMMAND testVirtualBackendDmabuf)
 ecm_mark_as_test(testVirtualBackendDmabuf)
+
+########################################################
+# Test OutputTransform
+########################################################
+add_executable(testOutputTransform output_transform_test.cpp)
+target_link_libraries(testOutputTransform
+    Qt${QT_MAJOR_VERSION}::Test
+    kwin
+)
+add_test(NAME kwin-testOutputTransform COMMAND testOutputTransform)
+ecm_mark_as_test(testOutputTransform)
+
+########################################################
+# Test Colorspaces
+########################################################
+add_executable(testColorspaces test_colorspaces.cpp)
+target_link_libraries(testColorspaces
+    Qt${QT_MAJOR_VERSION}::Test
+    kwin
+)
+add_test(NAME kwin-testColorspaces COMMAND testColorspaces)
+ecm_mark_as_test(testColorspaces)
