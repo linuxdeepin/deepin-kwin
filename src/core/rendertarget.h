@@ -7,7 +7,7 @@
 #pragma once
 
 #include "colorspace.h"
-#include "kwin_export.h"
+#include "kwineffects_export.h"
 #include "output.h"
 
 #include <QImage>
@@ -20,7 +20,7 @@ namespace KWin
 class GLFramebuffer;
 class GLTexture;
 
-class KWIN_EXPORT RenderTarget
+class KWINEFFECTS_EXPORT RenderTarget
 {
 public:
     RenderTarget();

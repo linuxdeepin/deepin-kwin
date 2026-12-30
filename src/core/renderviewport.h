@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "kwineffects_export.h"
 #include "output.h"
 
 #include <QMatrix4x4>
@@ -17,7 +18,7 @@ namespace KWin
 
 class RenderTarget;
 
-class KWIN_EXPORT RenderViewport
+class KWINEFFECTS_EXPORT RenderViewport
 {
 public:
     explicit RenderViewport(const QRectF &renderRect, double scale, const RenderTarget &renderTarget);

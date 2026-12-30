@@ -33,6 +33,8 @@ set(kwin_EFFECTSLIB_SRCS
     logging.cpp
     sharedqmlengine.cpp
     itemgeometry.cpp
+    ../core/renderviewport.cpp
+    ../core/rendertarget.cpp
 )
 
 add_library(kwineffects SHARED ${kwin_EFFECTSLIB_SRCS})
@@ -43,13 +45,18 @@ target_link_libraries(kwineffects
         KF${KF_MAJOR_VERSION}::CoreAddons
         KF${KF_MAJOR_VERSION}::WindowSystem
         XCB::XCB
+        kwinglutils
     PRIVATE
         Qt${QT_MAJOR_VERSION}::Quick
         KF${KF_MAJOR_VERSION}::I18n
-        kwinglutils
 )
 if (QT_MAJOR_VERSION EQUAL "6")
     target_link_libraries(kwineffects PRIVATE Qt${QT_MAJOR_VERSION}::GuiPrivate)
+endif()
+target_include_directories(kwineffects PRIVATE ${CMAKE_SOURCE_DIR}/src)
+if (QT_MAJOR_VERSION EQUAL "5")
+    # core/rendertarget.cpp includes <QDesktopWidget> on Qt 5
+    target_link_libraries(kwineffects PRIVATE Qt${QT_MAJOR_VERSION}::Widgets)
 endif()
 if (KWIN_HAVE_XRENDER_COMPOSITING)
     target_link_libraries(kwineffects PRIVATE XCB::XFIXES)
@@ -100,6 +107,16 @@ install(FILES
     kwinoffscreenquickview.h
     kwinquickeffect.h
     DESTINATION ${KDE_INSTALL_INCLUDEDIR} COMPONENT Devel)
+
+# Core headers needed by the installed effect API (RenderTarget/RenderViewport and their
+# transitive includes). output.h is installed only for the header-inline OutputTransform.
+install(FILES
+    ../core/colorspace.h
+    ../core/output.h
+    ../core/renderloop.h
+    ../core/rendertarget.h
+    ../core/renderviewport.h
+    DESTINATION ${KDE_INSTALL_INCLUDEDIR}/kwin/core COMPONENT Devel)
 
 set(CMAKECONFIG_INSTALL_DIR "${KDE_INSTALL_CMAKEPACKAGEDIR}/KWinEffects")
 

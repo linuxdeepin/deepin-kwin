@@ -73,8 +73,6 @@ target_sources(kwin PRIVATE
     core/renderlayer.cpp
     core/renderlayerdelegate.cpp
     core/renderloop.cpp
-    core/renderviewport.cpp
-    core/rendertarget.cpp
     core/glframebuffer.cpp
     core/session.cpp
     core/session_consolekit.cpp
