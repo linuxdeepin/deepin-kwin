@@ -666,6 +666,14 @@ void Window::setSurface(KWaylandServer::SurfaceInterface *surface)
     }
     m_surface = surface;
     m_pendingSurfaceId = 0;
+    if (surface) {
+        connect(surface, &KWaylandServer::SurfaceInterface::inputChanged, this,
+                [this, surface](const QRegion &) {
+                    if (m_surface == surface) {
+                        Q_EMIT geometryShapeChanged(this, frameGeometry());
+                    }
+                });
+    }
     Q_EMIT surfaceChanged();
 }
 
@@ -706,10 +714,19 @@ QRegion Window::inputShape() const
 {
     if (m_surface) {
         return m_surface->input();
-    } else {
-        // TODO: maybe also for X11?
-        return QRegion();
     }
+    if (!m_isShapeInputRegionSet) {
+        const QSizeF size = clientSize();
+        if (size.isEmpty()) {
+            return QRegion();
+        }
+        return QRegion(QRectF(QPointF(0, 0), size).toAlignedRect());
+    }
+    QRegion region;
+    for (const QRectF &rect : m_shapeInputRegion) {
+        region += rect.toAlignedRect();
+    }
+    return region;
 }
 
 QMatrix4x4 Window::inputTransformation() const
@@ -5571,7 +5588,7 @@ QVariant Window::createTimespanDBusMessage(struct timeval createTimeval, int tid
 
 void Window::recordShape(xcb_window_t id, xcb_shape_kind_t kind)
 {
-    if (!waylandServer() || !(qobject_cast<X11Window*>(this) || isUnmanaged())) {
+    if (!(qobject_cast<X11Window *>(this) || isUnmanaged()) || !Xcb::Extensions::self()->isShapeAvailable()) {
         return;
     }
     if ((kind == XCB_SHAPE_SK_BOUNDING || kind == 255) && shape()) {
@@ -5586,11 +5603,13 @@ void Window::recordShape(xcb_window_t id, xcb_shape_kind_t kind)
                 m_shapeBoundingRegion += region;
             }
             m_isShapeBoundingRegionSet = true;
-            Compositor::self()->scene()->addRepaint(frameGeometry().toRect());
+            if (Compositor::self() && Compositor::self()->scene()) {
+                Compositor::self()->scene()->addRepaint(frameGeometry().toRect());
+            }
         }
     }
 
-    if (kind == XCB_SHAPE_SK_INPUT || kind == 255) {
+    if ((kind == XCB_SHAPE_SK_INPUT || kind == 255) && Xcb::Extensions::self()->isShapeInputAvailable()) {
         auto cookie = xcb_shape_get_rectangles_unchecked(kwinApp()->x11Connection(), id, XCB_SHAPE_SK_INPUT);
         UniqueCPtr<xcb_shape_get_rectangles_reply_t> reply(xcb_shape_get_rectangles_reply(kwinApp()->x11Connection(), cookie, nullptr));
         if (reply) {

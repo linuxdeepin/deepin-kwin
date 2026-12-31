@@ -155,6 +155,9 @@ Q_SIGNALS:
      */
     void stateChanged();
 
+private Q_SLOTS:
+    void onWindowGeometryShapeChanged(EffectWindow *w, const QRectF &oldGeometry);
+
 private:
     WorkspaceModel *workspaces() const;
     void setRunning(bool run);
@@ -262,6 +265,8 @@ private:
     EffectWindow *notificationAt(const QPointF &globalPos) const;
     void updateNotificationHover(const QPointF &globalPos);
     void enterNotificationHoverPassthrough();
+    static bool isCaptureWindowInputTransparent(EffectWindow *w);
+    bool captureWindowsInputTransparent() const;
     void reconcileCaptureWindows();
     void suspendViewInputForCapture();
     void resumeViewInputAfterCapture();

@@ -55,8 +55,10 @@
 #include <QKeyEvent>
 #include <QLoggingCategory>
 #include <QMouseEvent>
+#include <QRegion>
 #include <QScreen>
 #include <QStringList>
+#include <QTimer>
 #include <QUuid>
 #include <QVariantMap>
 
@@ -1029,6 +1031,37 @@ void MultitaskViewExEffect::resetOverlayState()
     m_notificationHoverPassthrough = false;
 }
 
+bool MultitaskViewExEffect::isCaptureWindowInputTransparent(EffectWindow *w)
+{
+    if (!w) {
+        return false;
+    }
+    auto *impl = static_cast<EffectWindowImpl *>(w);
+    Window *window = impl ? impl->window() : nullptr;
+    if (!window) {
+        return false;
+    }
+    const QRegion input = window->inputShape();
+    if (input.isEmpty()) {
+        return true;
+    }
+    const QRect bounds = input.boundingRect();
+    return bounds.width() <= 1 && bounds.height() <= 1;
+}
+
+bool MultitaskViewExEffect::captureWindowsInputTransparent() const
+{
+    if (m_captureWindows.isEmpty()) {
+        return false;
+    }
+    for (EffectWindow *w : m_captureWindows) {
+        if (!isCaptureWindowInputTransparent(w)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void MultitaskViewExEffect::reconcileCaptureWindows()
 {
     if (!m_running) {
@@ -1048,7 +1081,11 @@ void MultitaskViewExEffect::reconcileCaptureWindows()
     }
     m_captureWindows = windows;
     if (!m_captureWindows.isEmpty()) {
-        if (!m_captureInputSuspended) {
+        if (captureWindowsInputTransparent()) {
+            if (m_captureInputSuspended && !m_exitRequested) {
+                resumeViewInputAfterCapture();
+            }
+        } else if (!m_captureInputSuspended) {
             suspendViewInputForCapture();
         }
     } else if (m_captureInputSuspended && !m_exitRequested) {
@@ -1151,6 +1188,19 @@ void MultitaskViewExEffect::onWindowHidden(EffectWindow *w)
     if (m_running) {
         reconcileCaptureWindows();
     }
+}
+
+void MultitaskViewExEffect::onWindowGeometryShapeChanged(EffectWindow *w, const QRectF &oldGeometry)
+{
+    Q_UNUSED(oldGeometry);
+    if (!m_running || m_exitRequested || !isScreenCaptureWindow(w)) {
+        return;
+    }
+    QTimer::singleShot(0, this, [this]() {
+        if (m_running && !m_exitRequested) {
+            reconcileCaptureWindows();
+        }
+    });
 }
 
 void MultitaskViewExEffect::clearGhostFor(EffectWindow *w)

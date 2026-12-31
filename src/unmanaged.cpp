@@ -133,6 +133,7 @@ bool Unmanaged::track(xcb_window_t w)
         xcb_shape_select_input(kwinApp()->x11Connection(), w, true);
     }
     detectShape(w);
+    recordShape(w, 255);
     getWmOpaqueRegion();
     getSkipCloseAnimation();
     setupWindowRules(false);

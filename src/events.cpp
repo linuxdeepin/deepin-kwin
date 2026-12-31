@@ -1433,9 +1433,13 @@ void Unmanaged::configureNotifyEvent(xcb_configure_notify_event_t *e)
         Q_EMIT frameGeometryAboutToChange(this);
 
         QRectF old = m_frameGeometry;
+        const bool resized = newgeom.size() != old.size();
         m_clientGeometry = newgeom;
         m_frameGeometry = newgeom;
         m_bufferGeometry = newgeom;
+        if (resized) {
+            recordShape(window(), 255);
+        }
         checkOutput();
         Q_EMIT bufferGeometryChanged(this, old);
         Q_EMIT clientGeometryChanged(this, old);
