@@ -397,8 +397,18 @@ void EffectsHandlerImpl::setupUnmanagedConnections(Unmanaged *u)
 
 void EffectsHandlerImpl::reconfigure()
 {
+    // queryAndLoadAll() only loads newly enabled plugins. A disabled cursor
+    // effect must also release any cursor it is currently drawing.
+    const QString shakeCursor = QStringLiteral("shakecursor");
+    const bool shakeEnabled = config()->group(QStringLiteral("Plugins")).readEntry("shakecursorEnabled", false);
+    if (!shakeEnabled && isEffectLoaded(shakeCursor)) {
+        unloadEffect(shakeCursor, false);
+    }
     if (compositingType() & XRenderCompositing) {
         m_effectLoader->loadEffect("highlightwindow");
+        if (shakeEnabled) {
+            m_effectLoader->loadEffect(shakeCursor);
+        }
         return;
     }
     m_effectLoader->queryAndLoadAll();

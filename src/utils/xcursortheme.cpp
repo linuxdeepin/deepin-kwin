@@ -17,6 +17,8 @@
 #include <QStack>
 #include <QStandardPaths>
 
+#include <utility>
+
 namespace KWin
 {
 
@@ -35,6 +37,8 @@ public:
     void loadCursors(const QString &packagePath, int size, qreal devicePixelRatio);
 
     QHash<QByteArray, QVector<KXcursorSprite>> registry;
+    // Keep one candidate per static file, in theme search order, without aliases.
+    QVector<std::pair<KXcursorSprite, QString>> staticSprites;
 };
 
 KXcursorSprite::KXcursorSprite()
@@ -132,14 +136,17 @@ void KXcursorThemePrivate::loadCursors(const QString &packagePath, int size, qre
         const QVector<KXcursorSprite> sprites = loadCursor(entry.absoluteFilePath(), size, devicePixelRatio);
         if (!sprites.isEmpty()) {
             registry.insert(shape, sprites);
+            if (sprites.size() == 1) {
+                staticSprites.append({sprites.front(), entry.absoluteFilePath()});
+            }
         }
     }
 }
 
-static QStringList searchPaths()
+static const QStringList &searchPaths()
 {
-    static QStringList paths;
-    if (paths.isEmpty()) {
+    static const auto cachedPaths = [] {
+        QStringList paths;
         if (const QString env = qEnvironmentVariable("XCURSOR_PATH"); !env.isEmpty()) {
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
             paths.append(env.split(':', QString::SkipEmptyParts));
@@ -156,13 +163,14 @@ static QStringList searchPaths()
                 paths.append(dataDir + QLatin1String("/icons"));
             }
         }
-    }
-    return paths;
+        return paths;
+    }();
+    return cachedPaths;
 }
 
 void KXcursorThemePrivate::load(const QString &themeName, int size, qreal devicePixelRatio)
 {
-    const QStringList paths = searchPaths();
+    const auto &paths = searchPaths();
 
     QStack<QString> stack;
     QSet<QString> loaded;
@@ -240,6 +248,21 @@ bool KXcursorTheme::isEmpty() const
 QVector<KXcursorSprite> KXcursorTheme::shape(const QByteArray &name) const
 {
     return d->registry.value(name);
+}
+
+KXcursorSprite KXcursorTheme::largerSprite(const QImage &image, const QPoint &hotspot, int size) const
+{
+    // Unnamed cursors must match the pixels and hotspot of a static theme sprite.
+    for (const auto &[sprite, path] : d->staticSprites) {
+        const QImage candidate = sprite.data();
+        const qreal scale = candidate.devicePixelRatio() / image.devicePixelRatio();
+        if (sprite.hotspot() * scale != hotspot || candidate != image) {
+            continue;
+        }
+        const auto sprites = loadCursor(path, size, 1);
+        return sprites.size() == 1 && sprites.front().data().width() > image.width() ? sprites.front() : KXcursorSprite();
+    }
+    return {};
 }
 
 } // namespace KWin

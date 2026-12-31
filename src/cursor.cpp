@@ -72,6 +72,7 @@ void Cursors::hideCursor()
     if (m_cursorHideCounter == 1) {
         Q_EMIT hiddenChanged();
     }
+    Q_EMIT cursorHideRequested();
 }
 
 void Cursors::showCursor()

@@ -119,6 +119,9 @@ public:
      */
     QVector<KXcursorSprite> shape(const QByteArray &name) const;
 
+    // Resolve an unnamed static cursor to a larger sprite from the same file.
+    KXcursorSprite largerSprite(const QImage &image, const QPoint &hotspot, int size) const;
+
 private:
     QSharedDataPointer<KXcursorThemePrivate> d;
 };
