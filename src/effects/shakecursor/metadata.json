@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Accessibility",
+        "Description": "Temporarily enlarge the pointer when shaking the mouse or moving quickly back and forth on the touchpad",
+        "Description[zh_CN]": "快速来回移动鼠标或在触控板上来回滑动时，临时放大指针",
+        "EnabledByDefault": false,
+        "Id": "shakecursor",
+        "License": "GPL",
+        "Name": "Shake Cursor",
+        "Name[zh_CN]": "晃动鼠标放大指针"
+    }
+}

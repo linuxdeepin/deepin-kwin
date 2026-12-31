@@ -304,6 +304,8 @@ Q_SIGNALS:
     void currentCursorChanged(Cursor *cursor);
     void hiddenChanged();
     void positionChanged(Cursor *cursor, const QPoint &position);
+    // Unlike hiddenChanged(), this also covers nested requests to hide the cursor.
+    void cursorHideRequested();
 
 private:
     void emitCurrentCursorChanged();

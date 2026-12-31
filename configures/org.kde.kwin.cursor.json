@@ -23,6 +23,39 @@
             "description": "output edge show softcursor",
             "description[zh_CN]": "屏幕边缘显示软光标",
             "visibility": "private"
+        },
+        "shakeZoomFactor": {
+            "permissions": "readwrite",
+            "serial": 0,
+            "flags": [],
+            "value": 4.0,
+            "name": "Cursor magnification on shake",
+            "name[zh_CN]": "晃动光标放大倍数",
+            "description": "Scale factor applied to the cursor when it is shaken rapidly using a mouse or touchpad (1–16).",
+            "description[zh_CN]": "使用鼠标或触控板快速来回移动光标时，光标相对于原始大小的放大倍数，取值范围为 1 至 16。",
+            "visibility": "public"
+        },
+        "shakeZoomTriggerSeconds": {
+            "permissions": "readwrite",
+            "serial": 0,
+            "flags": [],
+            "value": 1.0,
+            "name": "Shake duration to trigger magnification",
+            "name[zh_CN]": "晃动触发时长",
+            "description": "Seconds of continuous shaking required to enlarge the cursor (0.001–10).",
+            "description[zh_CN]": "触发光标放大所需的连续晃动时长，单位为秒，取值范围为 0.001 至 10。",
+            "visibility": "public"
+        },
+        "shakeZoomHoldSeconds": {
+            "permissions": "readwrite",
+            "serial": 0,
+            "flags": [],
+            "value": 1.0,
+            "name": "Cursor magnification hold time",
+            "name[zh_CN]": "放大保持时长",
+            "description": "Seconds to keep the cursor enlarged after shaking stops.",
+            "description[zh_CN]": "停止晃动后，光标保持放大状态的时长，单位为秒。",
+            "visibility": "public"
         }
     }
 }
