@@ -122,6 +122,13 @@ WorkspaceScene::WorkspaceScene(std::unique_ptr<ItemRenderer> renderer)
 
 WorkspaceScene::~WorkspaceScene()
 {
+    // The scene owns the presentation items of offscreen quick views, so they must be gone before
+    // the overlay item is destroyed even when the corresponding view is deleted later.
+    const QList<QPointer<Item>> items = m_quickViewItems;
+    m_quickViewItems.clear();
+    for (const QPointer<Item> &item : items) {
+        delete item.data();
+    }
 }
 
 void WorkspaceScene::createDndIconItem()
@@ -165,6 +172,16 @@ Item *WorkspaceScene::containerItem() const
 Item *WorkspaceScene::overlayItem() const
 {
     return m_overlayItem.get();
+}
+
+void WorkspaceScene::registerQuickViewItem(Item *item)
+{
+    m_quickViewItems.append(item);
+}
+
+void WorkspaceScene::unregisterQuickViewItem(Item *item)
+{
+    m_quickViewItems.removeAll(QPointer<Item>(item));
 }
 
 void WorkspaceScene::frameCallbacks(Output *output)

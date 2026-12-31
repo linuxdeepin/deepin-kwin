@@ -129,8 +129,7 @@ bool LocatePointerEffect::createScene()
     // Qt Quick needs a render window to resolve the screen scale on Qt 5.
     auto renderWindow = std::make_unique<QWindow>();
     renderWindow->create();
-    const auto mode = effects->isOpenGLCompositing() ? OffscreenQuickView::ExportMode::Texture : OffscreenQuickView::ExportMode::Image;
-    auto scene = std::make_unique<OffscreenQuickScene>(this, renderWindow.get(), mode);
+    auto scene = std::make_unique<OffscreenQuickScene>(this, renderWindow.get());
     const auto url = QUrl::fromLocalFile(QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("kwin/effects/locatepointer/qml/Ring.qml")));
     scene->setSource(url);
     if (!scene->rootItem()) {
@@ -176,14 +175,6 @@ void LocatePointerEffect::hide()
         QMetaObject::invokeMethod(m_scene->rootItem(), "stop");
         m_scene->hide();
         effects->addRepaint(m_scene->geometry());
-    }
-}
-
-void LocatePointerEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
-{
-    effects->paintScreen(renderTarget, viewport, mask, region, screen);
-    if (isActive() && region.intersects(m_scene->geometry())) {
-        effects->renderOffscreenQuickView(renderTarget, viewport, m_scene.get());
     }
 }
 

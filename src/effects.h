@@ -270,7 +270,7 @@ public:
 
     EffectType effectType() const override;
 
-    void renderOffscreenQuickView(const RenderTarget &renderTarget, const RenderViewport &viewport, OffscreenQuickView *effectQuickView) const override;
+    std::unique_ptr<OffscreenQuickViewItem> createOffscreenQuickViewItem(bool texture) const override;
 
     SessionState sessionState() const override;
     QList<EffectScreen *> screens() const override;

@@ -31,10 +31,44 @@ class QQuickWindow;
 
 namespace KWin
 {
-class GLTexture;
+/**
+ * Presents the contents of an OffscreenQuickView on top of the workspace scene.
+ *
+ * The item belongs to the view and is created only for views that export their contents
+ * via a texture or that are composited by the scene. Views in @ref
+ * OffscreenQuickView::ExportMode::Image export mode grab the image themselves and don't
+ * have an item.
+ */
+class KWINEFFECTS_EXPORT OffscreenQuickViewItem
+{
+public:
+    virtual ~OffscreenQuickViewItem() = default;
+
+    /**
+     * Sets the rectangle the contents of the view occupy, in scene coordinates.
+     */
+    virtual void setGeometry(const QRect &geometry) = 0;
+
+    virtual void setVisible(bool visible) = 0;
+
+    virtual void setOpacity(qreal opacity) = 0;
+
+    /**
+     * Sets the texture holding the contents of the view. The texture is owned by the view,
+     * the item must not delete it.
+     *
+     * @param bufferSize Size of the texture in pixels
+     */
+    virtual void setTexture(quint32 textureId, quint32 internalFormat, const QSize &bufferSize) = 0;
+
+    /**
+     * Sets the image holding the contents of the view, for views that render into an image
+     * instead of a texture.
+     */
+    virtual void setImage(const QImage &image) = 0;
+};
 
 class OffscreenQuickView;
-
 /**
  * @brief The KwinQuickView class provides a convenient API for exporting
  * QtQuick scenes as buffers that can be composited in any other fashion.
@@ -96,7 +130,6 @@ public:
     QRect geometry() const;
 
     void setOpacity(qreal opacity);
-    qreal opacity() const;
 
     /**
      * Render the current scene graph into the FBO.
@@ -125,12 +158,6 @@ public:
 
     bool automaticRepaint() const;
     void setAutomaticRepaint(bool set);
-
-    /**
-     * Returns the current output of the scene graph
-     * @note The render context must valid at the time of calling
-     */
-    GLTexture *bufferAsTexture();
 
     /**
      * Returns the current output of the scene graph

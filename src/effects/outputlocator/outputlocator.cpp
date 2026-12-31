@@ -106,18 +106,4 @@ void OutputLocatorEffect::hide()
     effects->addRepaint(repaintRegion);
 }
 
-void OutputLocatorEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen)
-{
-    effects->paintScreen(renderTarget, viewport, mask, region, screen);
-    // On X11 all screens are painted at once
-    if (effects->waylandDisplay()) {
-        if (auto scene = m_scenesByScreens.value(effectsEx->findScreen(screen))) {
-            effects->renderOffscreenQuickView(renderTarget, viewport, scene);
-        }
-    } else {
-        for (auto scene : m_scenesByScreens) {
-            effects->renderOffscreenQuickView(renderTarget, viewport, scene);
-        }
-    }
-}
 }

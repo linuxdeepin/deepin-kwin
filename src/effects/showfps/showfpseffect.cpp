@@ -163,7 +163,6 @@ void ShowFpsEffect::paintScreen(const RenderTarget &renderTarget, const RenderVi
                 contentSize = QSize(320, 140);
             }
             entry->scene->setGeometry(QRect(rect.x() + rect.width() - contentSize.width() - padding, rect.y() + padding, contentSize.width(), contentSize.height()));
-            effects->renderOffscreenQuickView(renderTarget, viewport, entry->scene.get());
         }
     }
 }

@@ -78,7 +78,7 @@ class EffectWindow;
 class EffectWindowGroup;
 class EffectFrame;
 class EffectFramePrivate;
-class OffscreenQuickView;
+class OffscreenQuickViewItem;
 class EffectScreen;
 class Effect;
 class XRenderPicture;
@@ -1495,11 +1495,12 @@ public:
     virtual bool hasActiveFullScreenEffect() const = 0;
 
     /**
-     * Render the supplied OffscreenQuickView onto the scene
-     * It can be called at any point during the scene rendering
-     * @since 5.18
+     * Creates an item that presents the contents of the given OffscreenQuickView on top
+     * of the workspace scene. The returned handle is owned by the caller, while the presentation item is owned by the scene.
+     *
+     * @param texture Whether the view exports its contents as a texture or as an image
      */
-    virtual void renderOffscreenQuickView(const RenderTarget &renderTarget, const RenderViewport &viewport, OffscreenQuickView *effectQuickView) const = 0;
+    virtual std::unique_ptr<OffscreenQuickViewItem> createOffscreenQuickViewItem(bool texture) const = 0;
 
     /**
      * The status of the session i.e if the user is logging out

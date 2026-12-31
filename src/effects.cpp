@@ -35,6 +35,7 @@
 #include "pointer_input.h"
 #include "mousebuttons.h"
 #include "scene/itemrenderer.h"
+#include "scene/quickviewitem.h"
 #include "unmanaged.h"
 #include "x11window.h"
 #if KWIN_BUILD_TABBOX
@@ -2007,54 +2008,9 @@ Output *EffectsHandlerImpl::getCurrentPaintingScreen()
     return Workspace::self()->getCurrentPaintingScreen();
 }
 
-void EffectsHandlerImpl::renderOffscreenQuickView(const RenderTarget &renderTarget, const RenderViewport &viewport, OffscreenQuickView *w) const
+std::unique_ptr<OffscreenQuickViewItem> EffectsHandlerImpl::createOffscreenQuickViewItem(bool texture) const
 {
-    if (!w->isVisible()) {
-        return;
-    }
-    if (compositingType() == OpenGLCompositing) {
-        GLTexture *t = w->bufferAsTexture();
-        if (!t) {
-            return;
-        }
-
-        ShaderTraits traits = ShaderTrait::MapTexture | ShaderTrait::TransformColorspace;
-        const qreal a = w->opacity();
-        if (a != 1.0) {
-            traits |= ShaderTrait::Modulate;
-        }
-
-        GLShader *shader = ShaderManager::instance()->pushShader(traits);
-        const QRectF rect = scaledRect(w->geometry(), viewport.scale());
-
-        QMatrix4x4 mvp(viewport.projectionMatrix());
-        mvp.translate(rect.x(), rect.y());
-        shader->setUniform(GLShader::ModelViewProjectionMatrix, mvp);
-
-        if (a != 1.0) {
-            shader->setUniform(GLShader::ModulationConstant, QVector4D(a, a, a, a));
-        }
-        shader->setColorspaceUniformsFromSRGB(renderTarget.colorDescription());
-
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        t->bind();
-        t->render(w->geometry(), viewport.scale());
-        t->unbind();
-        glDisable(GL_BLEND);
-
-        ShaderManager::instance()->popShader();
-    } else if (compositingType() == QPainterCompositing) {
-        QPainter *painter = effects->scenePainter();
-        const QImage buffer = w->bufferAsImage();
-        if (buffer.isNull()) {
-            return;
-        }
-        painter->save();
-        painter->setOpacity(w->opacity());
-        painter->drawImage(w->geometry(), buffer);
-        painter->restore();
-    }
+    return createQuickViewItem(m_scene, texture);
 }
 
 SessionState EffectsHandlerImpl::sessionState() const
@@ -3122,6 +3078,8 @@ EffectFrameImpl::~EffectFrameImpl()
     // Destroying an OffscreenQuickView changes GL context, which we
     // must not do during effect rendering.
     // Delay destruction of the view until after the rendering.
+    // Keep the frame from painting between destruction of the effect and the deferred view deletion.
+    m_view->hide();
     m_view->deleteLater();
 }
 
@@ -3207,8 +3165,6 @@ void EffectFrameImpl::render(const RenderTarget &renderTarget, const RenderViewp
 
     m_view->setOpacity(opacity);
     m_view->setFrameOpacity(frameOpacity);
-
-    effects->renderOffscreenQuickView(renderTarget, viewport, m_view);
 }
 
 void EffectFrameImpl::renderPixmap(const RenderTarget &renderTarget, const RenderViewport &viewport, const QRegion &region, double opacity)

@@ -76,7 +76,7 @@ public:
 
     std::unique_ptr<QTimer> m_repaintTimer;
     QImage m_image;
-    std::unique_ptr<GLTexture> m_textureExport;
+    std::unique_ptr<OffscreenQuickViewItem> m_item;
     // if we should capture a QImage after rendering into our BO.
     // Used for either software QtQuick rendering and nonGL kwin rendering
     bool m_useBlit = false;
@@ -190,6 +190,13 @@ OffscreenQuickView::OffscreenQuickView(QObject *parent, QWindow *renderWindow, E
         }
     }
 
+    if (exportMode == ExportMode::Texture && effects) {
+        if (effects->compositingType() == QPainterCompositing) {
+            d->m_useBlit = true;
+        }
+        d->m_item = effects->createOffscreenQuickViewItem(!d->m_useBlit);
+    }
+
     auto updateSize = [this]() {
         contentItem()->setSize(d->m_view->size());
     };
@@ -280,10 +287,12 @@ void OffscreenQuickView::update()
 
         const QSize nativeSize = d->m_view->size() * d->m_view->effectiveDevicePixelRatio();
         if (!d->m_fbo || d->m_fbo->size() != nativeSize) {
-            d->m_textureExport.reset(nullptr);
             d->m_fbo.reset(new QOpenGLFramebufferObject(nativeSize, QOpenGLFramebufferObject::CombinedDepthStencil));
             if (!d->m_fbo->isValid()) {
                 d->m_fbo.reset();
+                if (d->m_item) {
+                    d->m_item->setTexture(0, 0, QSize());
+                }
                 d->m_glcontext->doneCurrent();
                 return;
             }
@@ -333,6 +342,13 @@ void OffscreenQuickView::update()
     if (usingGl) {
         QOpenGLFramebufferObject::bindDefault();
         d->m_glcontext->doneCurrent();
+    }
+    if (d->m_item) {
+        if (d->m_useBlit) {
+            d->m_item->setImage(d->m_image);
+        } else {
+            d->m_item->setTexture(d->m_fbo->texture(), d->m_fbo->format().internalTextureFormat(), d->m_fbo->size());
+        }
     }
     Q_EMIT repaintNeeded();
 }
@@ -460,11 +476,9 @@ QRect OffscreenQuickView::geometry() const
 void OffscreenQuickView::setOpacity(qreal opacity)
 {
     d->m_view->setOpacity(opacity);
-}
-
-qreal OffscreenQuickView::opacity() const
-{
-    return d->m_view->opacity();
+    if (d->m_item) {
+        d->m_item->setOpacity(opacity);
+    }
 }
 
 QQuickItem *OffscreenQuickView::contentItem() const
@@ -483,6 +497,9 @@ void OffscreenQuickView::setVisible(bool visible)
         return;
     }
     d->m_visible = visible;
+    if (d->m_item) {
+        d->m_item->setVisible(visible);
+    }
 
     if (visible) {
         Q_EMIT d->m_renderControl->renderRequested();
@@ -509,24 +526,6 @@ void OffscreenQuickView::hide()
     setVisible(false);
 }
 
-GLTexture *OffscreenQuickView::bufferAsTexture()
-{
-    if (d->m_useBlit) {
-        if (d->m_image.isNull()) {
-            return nullptr;
-        }
-        d->m_textureExport.reset(new GLTexture(d->m_image));
-    } else {
-        if (!d->m_fbo) {
-            return nullptr;
-        }
-        if (!d->m_textureExport) {
-            d->m_textureExport.reset(new GLTexture(d->m_fbo->texture(), d->m_fbo->format().internalTextureFormat(), d->m_fbo->size()));
-        }
-    }
-    return d->m_textureExport.get();
-}
-
 QImage OffscreenQuickView::bufferAsImage() const
 {
     return d->m_image;
@@ -541,6 +540,9 @@ void OffscreenQuickView::setGeometry(const QRect &rect)
 {
     const QRect oldGeometry = d->m_view->geometry();
     d->m_view->setGeometry(rect);
+    if (d->m_item) {
+        d->m_item->setGeometry(rect);
+    }
     Q_EMIT geometryChanged(oldGeometry, rect);
 }
 
