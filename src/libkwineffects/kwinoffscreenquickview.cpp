@@ -481,11 +481,6 @@ void OffscreenQuickView::setOpacity(qreal opacity)
     }
 }
 
-qreal OffscreenQuickView::opacity() const
-{
-    return d->m_view->opacity();
-}
-
 QQuickItem *OffscreenQuickView::contentItem() const
 {
     return d->m_view->contentItem();

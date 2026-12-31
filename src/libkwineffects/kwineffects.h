@@ -78,7 +78,6 @@ class EffectWindow;
 class EffectWindowGroup;
 class EffectFrame;
 class EffectFramePrivate;
-class OffscreenQuickView;
 class OffscreenQuickViewItem;
 class EffectScreen;
 class Effect;
@@ -1497,7 +1496,7 @@ public:
 
     /**
      * Creates an item that presents the contents of the given OffscreenQuickView on top
-     * of the workspace scene. The item is owned by the caller.
+     * of the workspace scene. The returned handle is owned by the caller, while the presentation item is owned by the scene.
      *
      * @param texture Whether the view exports its contents as a texture or as an image
      */
