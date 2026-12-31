@@ -11,6 +11,7 @@
 
 #include "core/colorspace.h"
 #include "core/renderviewport.h"
+#include "scene/item.h"
 #include "scene/scene.h"
 
 #include <xcb/render.h>
@@ -53,6 +54,9 @@ public:
 
     Item *containerItem() const;
     Item *overlayItem() const;
+
+    void registerQuickViewItem(Item *item);
+    void unregisterQuickViewItem(Item *item);
 
     SurfaceItem *scanoutCandidate() const override;
     virtual xcb_render_picture_t xrenderBufferPicture() const;
@@ -161,6 +165,7 @@ private:
     PaintContext m_paintContext;
     std::unique_ptr<Item> m_containerItem;
     std::unique_ptr<Item> m_overlayItem;
+    QList<QPointer<Item>> m_quickViewItems;
     std::unique_ptr<DragAndDropIconItem> m_dndIcon;
     bool m_painting = false;
     // Mirror mode: secondary outputs show a scaled, letterboxed copy of the

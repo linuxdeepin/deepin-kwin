@@ -22,7 +22,6 @@ public:
     LocatePointerEffect();
     ~LocatePointerEffect() override;
     bool isActive() const override;
-    void paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const QRegion &region, Output *screen) override;
 
 public Q_SLOTS:
     Q_SCRIPTABLE void show();

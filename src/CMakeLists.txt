@@ -158,6 +158,7 @@ target_sources(kwin PRIVATE
     scene/itemrenderer_opengl.cpp
     scene/itemrenderer_qpainter.cpp
     scene/itemrenderer_xrender.cpp
+    scene/quickviewitem.cpp
     scene/scene.cpp
     scene/shadowitem.cpp
     scene/surfaceitem.cpp
