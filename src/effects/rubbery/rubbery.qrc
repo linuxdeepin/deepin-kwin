@@ -1,0 +1,12 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource prefix="/effects/rubbery/">
+  <file>shaders/rubbery.frag</file>
+  <file>shaders/rubbery_core.frag</file>
+  <file>shaders/rubbery_downsample.frag</file>
+  <file>shaders/rubbery_downsample_core.frag</file>
+  <file>shaders/rubbery_upsample.frag</file>
+  <file>shaders/rubbery_upsample_core.frag</file>
+  <file>shaders/rubbery.vert</file>
+  <file>shaders/rubbery_core.vert</file>
+</qresource>
+</RCC>
