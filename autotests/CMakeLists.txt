@@ -338,3 +338,19 @@ target_link_libraries(testHaloGeometry
 )
 add_test(NAME kwin-testHaloGeometry COMMAND testHaloGeometry)
 ecm_mark_as_test(testHaloGeometry)
+
+########################################################
+# Test rubbery geometry computation
+########################################################
+set(testRubberyGeometry_SRCS
+    ../src/effects/rubbery/rubberygeometry.cpp
+    test_rubbery_geometry.cpp
+)
+add_executable(testRubberyGeometry ${testRubberyGeometry_SRCS})
+target_include_directories(testRubberyGeometry PRIVATE ../src/effects/rubbery)
+target_link_libraries(testRubberyGeometry
+    Qt${QT_MAJOR_VERSION}::Test
+    Qt${QT_MAJOR_VERSION}::Gui
+)
+add_test(NAME kwin-testRubberyGeometry COMMAND testRubberyGeometry)
+ecm_mark_as_test(testRubberyGeometry)

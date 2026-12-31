@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Draws a blurred skirt around a window while it is being moved",
+        "Description[zh_CN]": "窗口移动时在窗口四周绘制向外延伸的模糊背景",
+        "EnabledByDefault": false,
+        "Id": "rubbery",
+        "License": "GPL",
+        "Name": "Rubbery",
+        "Name[zh_CN]": "窗口移动模糊裙边"
+    }
+}
