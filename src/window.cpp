@@ -1951,6 +1951,7 @@ void Window::maximize(MaximizeMode mode, bool animated)
 
 void Window::setMaximize(bool vertically, bool horizontally, bool animated)
 {
+    clearDdeSnapLayout();
     MaximizeMode mode = MaximizeRestore;
     if (vertically) {
         mode = MaximizeMode(mode | MaximizeVertical);
@@ -2274,6 +2275,9 @@ void Window::handleSplitWinSwap()
 
 void Window::handleInteractiveMoveResize(const QPointF &local, const QPointF &global)
 {
+    if (hasDdeSnapLayout() && (isInteractiveMove() || isInteractiveResize())) {
+        clearDdeSnapLayout();
+    }
     const QRectF oldGeo = moveResizeGeometry();
     handleInteractiveMoveResize(local.x(), local.y(), global.x(), global.y());
     if (!isRequestedFullScreen() && isInteractiveMove()) {
@@ -4445,15 +4449,18 @@ void Window::setElectricBorderMaximizing(bool maximizing)
 
 QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos) const
 {
+    return quickTileGeometry(mode, pos, workspace()->outputAt(pos));
+}
+
+QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos, Output *output) const
+{
     if (mode == QuickTileMode(QuickTileFlag::Maximize)) {
         if (requestedMaximizeMode() == MaximizeFull) {
             return geometryRestore();
         } else {
-            return workspace()->clientArea(MaximizeArea, this, pos);
+            return workspace()->clientArea(MaximizeArea, this, output);
         }
     }
-
-    Output *output = workspace()->outputAt(pos);
 
     if (mode & QuickTileFlag::Custom) {
         Tile *tile = workspace()->tileManager(output)->bestTileForPosition(pos);
@@ -4468,7 +4475,7 @@ QRectF Window::quickTileGeometry(QuickTileMode mode, const QPointF &pos) const
     if (tile) {
         return tile->windowGeometry();
     }
-    return workspace()->clientArea(MaximizeArea, this, pos);
+    return workspace()->clientArea(MaximizeArea, this, output);
 }
 
 void Window::updateElectricGeometryRestore()
@@ -4502,6 +4509,7 @@ QRectF Window::quickTileGeometryRestore() const
 
 void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, int launchType)
 {
+    clearDdeSnapLayout();
     if (launchType == 0) {
         launchType = keyboard ? LaunchTypeKeyboard : LaunchTypeMouseDrag;
     }
@@ -4515,6 +4523,14 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
     }
 
     workspace()->updateFocusMousePosition(Cursors::self()->mouse()->pos()); // may cause leave event
+
+    // DDE-LOCAL: resolve the target screen once, before this function changes any
+    // window state. Clients (Electron/Chromium) may restore their remembered
+    // geometry on unmaximize, which would move the window - and therefore any
+    // later geometry-based screen lookup - onto a different output.
+    const QPointF tileReferencePoint = keyboard ? moveResizeGeometry().center()
+                                               : Cursors::self()->mouse()->pos();
+    Output *tileOutput = workspace()->outputAt(tileReferencePoint);
 
     GeometryUpdatesBlocker blocker(this);
 
@@ -4551,7 +4567,7 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
             setMaximize(false, false, false);
 
-            moveResize(quickTileGeometry(mode, keyboard ? moveResizeGeometry().center() : Cursors::self()->mouse()->pos()));
+            moveResize(quickTileGeometry(mode, tileReferencePoint, tileOutput));
             // Store the mode change
             m_quickTileMode = mode;
         } else {
@@ -4561,7 +4577,7 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
 
         doSetQuickTileMode();
         if (isSplitWindow()) {
-            Tile *tile = workspace()->tileManager(output())->quickTile(QuickTileFlag(m_quickTileMode));
+            Tile *tile = workspace()->tileManager(tileOutput)->quickTile(QuickTileFlag(m_quickTileMode));
             setTile(tile);
         }
         Q_EMIT quickTileModeChanged(launchType);
@@ -4569,7 +4585,6 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
         return;
     }
 
-    QPointF whichScreen = keyboard ? moveResizeGeometry().center() : Cursors::self()->mouse()->pos();
     if (mode != QuickTileMode(QuickTileFlag::None)) {
         // If trying to tile to the side that the window is already tiled to move the window to the next
         // screen near the tile if it exists and swap the tile side, otherwise toggle the mode (set QuickTileFlag::None)
@@ -4592,18 +4607,10 @@ void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, 
         }
         checkWorkspacePosition(); // Just in case it's a different screen
     } else if (mode == QuickTileMode(QuickTileFlag::Custom)) {
-        Tile *tile = nullptr;
-        if (keyboard) {
-            tile = workspace()->tileManager(output())->bestTileForPosition(moveResizeGeometry().center());
-        } else {
-            Output *output = workspace()->outputAt(Cursors::self()->mouse()->pos());
-            tile = workspace()->tileManager(output)->bestTileForPosition(Cursors::self()->mouse()->pos());
-        }
+        Tile *tile = workspace()->tileManager(tileOutput)->bestTileForPosition(tileReferencePoint);
         setTile(tile);
     } else {
-        // Use whichScreen to move to next screen when retiling to the same edge as the old behavior
-        Output *output = workspace()->outputAt(whichScreen);
-        Tile *tile = workspace()->tileManager(output)->quickTile(mode);
+        Tile *tile = workspace()->tileManager(tileOutput)->quickTile(mode);
         setTile(tile);
     }
 
@@ -4659,8 +4666,10 @@ QRectF Window::ensureSpecialStateGeometry(const QRectF &geometry)
 {
     if (isRequestedFullScreen()) {
         return workspace()->clientArea(FullScreenArea, this, geometry.center());
-    } else if (requestedMaximizeMode() != MaximizeRestore) {
-        const QRectF maximizeArea = workspace()->clientArea(MaximizeArea, this, geometry.center());
+    }
+    Output *output = workspace()->outputAt(geometry.center());
+    if (requestedMaximizeMode() != MaximizeRestore) {
+        const QRectF maximizeArea = workspace()->clientArea(MaximizeArea, this, output);
         QRectF ret = geometry;
         if (requestedMaximizeMode() & MaximizeHorizontal) {
             ret.setX(maximizeArea.x());
@@ -4672,7 +4681,7 @@ QRectF Window::ensureSpecialStateGeometry(const QRectF &geometry)
         }
         return ret;
     } else if (quickTileMode() != QuickTileMode(QuickTileFlag::None)) {
-        return quickTileGeometry(quickTileMode(), geometry.center());
+        return quickTileGeometry(quickTileMode(), geometry.center(), output);
     } else {
         return geometry;
     }
@@ -4759,6 +4768,11 @@ void Window::checkWorkspacePosition(QRectF oldGeometry, const VirtualDesktop *ol
         if (moveResizeGeometry() != fullScreenGeom) {
             moveResize(fullScreenGeom);
         }
+        return;
+    }
+
+    if (hasDdeSnapLayout()) {
+        applyDdeSnapGeometry();
         return;
     }
 
@@ -5314,7 +5328,90 @@ void Window::setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview)
         Q_EMIT triggerSplitPreview(this);
 }
 
+// DDE-LOCAL: 把窗口平铺到 clientArea 的指定分数区域（0..1）
+void Window::applyDdeSnapGeometry()
+{
+    if (!hasDdeSnapLayout())
+        return;
+    Output *out = workspace()->outputAt(frameGeometry().center());
+    if (!out)
+        out = moveResizeOutput();
+    if (!out)
+        return;
+    const QRect area = workspace()->clientArea(MaximizeArea, this, out).toRect();
+    const QRectF f = m_ddeSnapZones.at(m_ddeSnapZone);
+    const QRect target(area.x() + qRound(area.width() * f.x()),
+                       area.y() + qRound(area.height() * f.y()),
+                       qRound(area.width() * f.width()),
+                       qRound(area.height() * f.height()));
+    moveResize(QRectF(target), true);
+}
+
+void Window::clearDdeSnapLayout()
+{
+    if (m_ddeSnapZone < 0 && m_ddeSnapZones.isEmpty()) {
+        return;
+    }
+    m_ddeSnapZones.clear();
+    m_ddeSnapZone = -1;
+    syncDdeSnapLayoutProperty();
+}
+
+void Window::syncDdeSnapLayoutProperty()
+{
+    // X11Window overrides this to store the layout on the window; Wayland
+    // windows have no persistent property and keep it in process memory only.
+}
+
+void Window::restoreDdeSnapLayout(const QVector<QRectF> &zones, int zone)
+{
+    if (!isResizable() || isAppletPopup()) {
+        return;
+    }
+    if (zone < 0 || zone >= zones.size() || zones.size() < 2) {
+        return;
+    }
+    m_ddeSnapZones = zones;
+    m_ddeSnapZone = zone;
+    applyDdeSnapGeometry();
+    syncDdeSnapLayoutProperty();
+}
+
+void Window::setTileFractionFromMenu(const QVector<QRectF> &zones, int zone)
+{
+    // 与 setQuickTileMode 的资格检查保持一致：不可缩放 / 小程序弹窗不参与分屏
+    if (!isResizable() || isAppletPopup()) {
+        return;
+    }
+    if (zone < 0 || zone >= zones.size()) {
+        return;
+    }
+    if (zones[zone].width() <= 0 || zones[zone].height() <= 0) {
+        return;
+    }
+
+    if (maximizeMode() != MaximizeMode::MaximizeRestore) {
+        setMaximize(false, false, false);
+    }
+    setQuickTileMode(QuickTileMode(QuickTileFlag::None), false, false, LaunchTypeWindowButton);
+
+    // DDE-LOCAL: remember the layout zones and which one we occupy.  The
+    // geometry is derived from the current MaximizeArea on every
+    // checkWorkspacePosition() (work area / dock / output changes), instead of
+    // leaving an ordinary window that KWin's edge-keeping logic would move.
+    m_ddeSnapZones = zones;
+    m_ddeSnapZone = zone;
+    applyDdeSnapGeometry();
+    syncDdeSnapLayoutProperty();
+    if (workspace()->activeWindow() != this) {
+        workspace()->activateWindow(this, true);
+    }
+    // 触发 SplitPreviewEffect 显示剩余区域的窗口候选（snap assist）。
+    Q_EMIT triggerSplitPreview(this);
+}
+
 void Window::broadcastDbusDestroySignal(uint32_t pid)
+
 {
     QDBusMessage message = QDBusMessage::createSignal("/KWin", "org.kde.KWin", "DestroyWindowChanged");
     // D-Bus 参数类型保持 int，传入的是窗口 id 的 32 位位模式。

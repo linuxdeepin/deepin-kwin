@@ -17,6 +17,7 @@ class QQuickView;
 class QDBusInterface;
 namespace KWin
 {
+class Window;
 class SplitPreviewEffect : public Effect
 {
     Q_OBJECT
@@ -75,6 +76,19 @@ private:
     std::map<QString, GLTexture*> m_bgTextures;
     QDBusInterface               *m_wmInterface = nullptr;
     QDBusInterface               *m_imageBlurInterface = nullptr;
+
+    // DDE-LOCAL: snap assist for fractional layouts (zones from SplitMenu).
+    bool               m_ddeSnapAssist = false;
+    EffectWindow      *m_ddeAnchorWindow = nullptr;
+    QVector<QRectF>    m_ddeFractionZones;
+    QVector<QRect>     m_ddeZoneRects;
+    QVector<int>       m_ddeZoneIndices;
+    int                m_ddeActiveZone = 0;
+    EffectWindowList   m_ddeCandidates;
+    std::vector<std::unique_ptr<EffectFrameEx>> m_ddeZoneFrames;
+    void toggleDdeSnap(EffectWindow *w, Window *kw);
+    void activateDdeZone(int activeIndex);
+    void rebuildDdeZoneFrames();
 };
 }
 #endif

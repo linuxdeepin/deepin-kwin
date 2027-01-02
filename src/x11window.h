@@ -152,6 +152,7 @@ public:
     NET::WindowType windowType(bool direct = false, int supported_types = 0) const override;
 
     bool manage(xcb_window_t w, bool isMapped);
+    void syncDdeSnapLayoutProperty() override;
     void releaseWindow(bool on_shutdown = false);
     void destroyWindow() override;
     void discardWindowPixmap();

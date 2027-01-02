@@ -288,6 +288,7 @@ Workspace::Workspace()
 
 void Workspace::init()
 {
+
     KSharedConfigPtr config = kwinApp()->config();
     m_screenEdges->setConfig(config);
     m_screenEdges->init();

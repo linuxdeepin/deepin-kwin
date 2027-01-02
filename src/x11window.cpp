@@ -60,6 +60,7 @@
 #endif
 // xcb
 #include <xcb/xcb_icccm.h>
+#include <QTimer>
 // system
 #include <unistd.h>
 // c++
@@ -457,6 +458,84 @@ void X11Window::destroyWindow()
  * reparenting, initial geometry, initial state, placement, etc.
  * Returns false if KWin is not going to manage this window.
  */
+namespace {
+xcb_atom_t ddeSnapLayoutAtom()
+{
+    static const QByteArray name("_DDE_SNAP_LAYOUT");
+    static xcb_atom_t atom = XCB_ATOM_NONE;
+    if (atom == XCB_ATOM_NONE) {
+        xcb_connection_t *conn = kwinApp()->x11Connection();
+        if (!conn) {
+            return XCB_ATOM_NONE;
+        }
+        auto cookie = xcb_intern_atom(conn, false, name.size(), name.constData());
+        UniqueCPtr<xcb_intern_atom_reply_t> reply(xcb_intern_atom_reply(conn, cookie, nullptr));
+        if (reply && reply->atom != XCB_ATOM_NONE) {
+            atom = reply->atom;
+        }
+    }
+    return atom;
+}
+
+bool parseDdeSnapLayout(const QByteArray &data, QVector<QRectF> &zones, int &zone)
+{
+    const QList<QByteArray> parts = data.split('|');
+    if (parts.size() < 3 || parts.size() > 9) {
+        return false;
+    }
+    bool ok = false;
+    zone = parts.at(0).toInt(&ok);
+    if (!ok) {
+        return false;
+    }
+    for (int i = 1; i < parts.size(); ++i) {
+        const QList<QByteArray> f = parts.at(i).split(',');
+        if (f.size() != 4) {
+            return false;
+        }
+        const double fx = f.at(0).toDouble(&ok);
+        if (!ok) return false;
+        const double fy = f.at(1).toDouble(&ok);
+        if (!ok) return false;
+        const double fw = f.at(2).toDouble(&ok);
+        if (!ok) return false;
+        const double fh = f.at(3).toDouble(&ok);
+        if (!ok) return false;
+        const QRectF r(fx, fy, fw, fh);
+        if (r.x() < -1e-5 || r.y() < -1e-5 || r.width() < 0.05 || r.height() < 0.05
+            || r.right() > 1.00001 || r.bottom() > 1.00001) {
+            return false;
+        }
+        zones.append(r);
+    }
+    return zone >= 0 && zone < zones.size() && zones.size() > 1;
+}
+} // namespace
+
+void X11Window::syncDdeSnapLayoutProperty()
+{
+    xcb_connection_t *conn = kwinApp()->x11Connection();
+    const xcb_atom_t atom = ddeSnapLayoutAtom();
+    if (!conn || atom == XCB_ATOM_NONE || !m_client) {
+        return;
+    }
+    if (!hasDdeSnapLayout()) {
+        xcb_delete_property(conn, m_client, atom);
+        xcb_flush(conn);
+        return;
+    }
+    QByteArray value = QByteArray::number(ddeSnapZone());
+    for (const QRectF &z : ddeSnapZones()) {
+        value += '|';
+        value += QByteArray::number(z.x(), 'g', 9) + ','
+              + QByteArray::number(z.y(), 'g', 9) + ','
+              + QByteArray::number(z.width(), 'g', 9) + ','
+              + QByteArray::number(z.height(), 'g', 9);
+    }
+    xcb_change_property(conn, XCB_PROP_MODE_REPLACE, m_client, atom, XCB_ATOM_STRING, 8, value.size(), value.constData());
+    xcb_flush(conn);
+}
+
 bool X11Window::manage(xcb_window_t w, bool isMapped)
 {
     StackingUpdatesBlocker stacking_blocker(workspace());
@@ -1093,6 +1172,29 @@ bool X11Window::manage(xcb_window_t w, bool isMapped)
     // TODO: there's a small problem here - isManaged() depends on the mapping state,
     // but this client is not yet in Workspace's client list at this point, will
     // be only done in addClient()
+    // DDE-LOCAL: restore the fractional snap layout stored on the window by a
+    // previous KWin instance (kwin_x11 --replace keeps the X11 window alive).
+    {
+        const xcb_atom_t atom = ddeSnapLayoutAtom();
+        if (atom != XCB_ATOM_NONE) {
+            auto cookie = xcb_get_property(kwinApp()->x11Connection(), false, w, atom, XCB_ATOM_STRING, 0, 1024);
+            UniqueCPtr<xcb_get_property_reply_t> reply(xcb_get_property_reply(kwinApp()->x11Connection(), cookie, nullptr));
+            if (reply && reply->format == 8 && reply->type == XCB_ATOM_STRING) {
+                const int len = xcb_get_property_value_length(reply.get());
+                const QByteArray data(static_cast<const char *>(xcb_get_property_value(reply.get())), len);
+                QVector<QRectF> zones;
+                int zone = -1;
+                if (parseDdeSnapLayout(data, zones, zone)) {
+                    QTimer::singleShot(0, this, [this, zones, zone] {
+                        if (!isDeleted()) {
+                            restoreDdeSnapLayout(zones, zone);
+                        }
+                    });
+                }
+            }
+        }
+    }
+
     Q_EMIT clientManaging(this);
     return true;
 }
