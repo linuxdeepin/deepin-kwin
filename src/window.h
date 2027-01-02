@@ -1555,7 +1555,16 @@ public:
 
     void setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview = true);
     // DDE-LOCAL: 按「区域分数」平铺（fx/fy/fw/fh 均为 0..1 的比例），供分屏菜单调用
-    void setTileFractionFromMenu(qreal fx, qreal fy, qreal fw, qreal fh);
+    // zones 是整个布局的全部分数区域, zone 是本窗口落在哪一个区域
+    void setTileFractionFromMenu(const QVector<QRectF> &zones, int zone);
+    bool hasDdeSnapLayout() const { return m_ddeSnapZone >= 0 && m_ddeSnapZone < m_ddeSnapZones.size(); }
+    const QVector<QRectF> &ddeSnapZones() const { return m_ddeSnapZones; }
+    int ddeSnapZone() const { return m_ddeSnapZone; }
+    void clearDdeSnapLayout();
+    // DDE-LOCAL: restore a fractional layout (e.g. after the window manager restarted)
+    void restoreDdeSnapLayout(const QVector<QRectF> &zones, int zone);
+    // Persist / drop the layout on the native window (X11 property in X11Window)
+    virtual void syncDdeSnapLayoutProperty();
 
     void resizeSplitWindow(QPointF &pos);
     bool isSplitWindow();
@@ -2188,6 +2197,11 @@ private:
     bool m_electricMaximizing = false;
     // The quick tile mode of this window.
     int m_quickTileMode = int(QuickTileFlag::None);
+    // DDE-LOCAL: fractional snap layout assigned through SplitMenu.  zones are
+    // fractions (0..1) of the output's MaximizeArea; m_ddeSnapZone is our zone.
+    QVector<QRectF> m_ddeSnapZones;
+    int m_ddeSnapZone = -1;
+    void applyDdeSnapGeometry();
     QTimer *m_electricMaximizingDelay = nullptr;
 
     // geometry

@@ -1951,6 +1951,7 @@ void Window::maximize(MaximizeMode mode, bool animated)
 
 void Window::setMaximize(bool vertically, bool horizontally, bool animated)
 {
+    clearDdeSnapLayout();
     MaximizeMode mode = MaximizeRestore;
     if (vertically) {
         mode = MaximizeMode(mode | MaximizeVertical);
@@ -2274,6 +2275,9 @@ void Window::handleSplitWinSwap()
 
 void Window::handleInteractiveMoveResize(const QPointF &local, const QPointF &global)
 {
+    if (hasDdeSnapLayout() && (isInteractiveMove() || isInteractiveResize())) {
+        clearDdeSnapLayout();
+    }
     const QRectF oldGeo = moveResizeGeometry();
     handleInteractiveMoveResize(local.x(), local.y(), global.x(), global.y());
     if (!isRequestedFullScreen() && isInteractiveMove()) {
@@ -4505,6 +4509,7 @@ QRectF Window::quickTileGeometryRestore() const
 
 void Window::setQuickTileMode(QuickTileMode mode, bool keyboard, bool animated, int launchType)
 {
+    clearDdeSnapLayout();
     if (launchType == 0) {
         launchType = keyboard ? LaunchTypeKeyboard : LaunchTypeMouseDrag;
     }
@@ -4763,6 +4768,11 @@ void Window::checkWorkspacePosition(QRectF oldGeometry, const VirtualDesktop *ol
         if (moveResizeGeometry() != fullScreenGeom) {
             moveResize(fullScreenGeom);
         }
+        return;
+    }
+
+    if (hasDdeSnapLayout()) {
+        applyDdeSnapGeometry();
         return;
     }
 
@@ -5319,37 +5329,85 @@ void Window::setQuickTileFromMenu(QuickTileMode mode, bool isShowPreview)
 }
 
 // DDE-LOCAL: 把窗口平铺到 clientArea 的指定分数区域（0..1）
-void Window::setTileFractionFromMenu(qreal fx, qreal fy, qreal fw, qreal fh)
+void Window::applyDdeSnapGeometry()
+{
+    if (!hasDdeSnapLayout())
+        return;
+    Output *out = workspace()->outputAt(frameGeometry().center());
+    if (!out)
+        out = moveResizeOutput();
+    if (!out)
+        return;
+    const QRect area = workspace()->clientArea(MaximizeArea, this, out).toRect();
+    const QRectF f = m_ddeSnapZones.at(m_ddeSnapZone);
+    const QRect target(area.x() + qRound(area.width() * f.x()),
+                       area.y() + qRound(area.height() * f.y()),
+                       qRound(area.width() * f.width()),
+                       qRound(area.height() * f.height()));
+    moveResize(QRectF(target), true);
+}
+
+void Window::clearDdeSnapLayout()
+{
+    if (m_ddeSnapZone < 0 && m_ddeSnapZones.isEmpty()) {
+        return;
+    }
+    m_ddeSnapZones.clear();
+    m_ddeSnapZone = -1;
+    syncDdeSnapLayoutProperty();
+}
+
+void Window::syncDdeSnapLayoutProperty()
+{
+    // X11Window overrides this to store the layout on the window; Wayland
+    // windows have no persistent property and keep it in process memory only.
+}
+
+void Window::restoreDdeSnapLayout(const QVector<QRectF> &zones, int zone)
+{
+    if (!isResizable() || isAppletPopup()) {
+        return;
+    }
+    if (zone < 0 || zone >= zones.size() || zones.size() < 2) {
+        return;
+    }
+    m_ddeSnapZones = zones;
+    m_ddeSnapZone = zone;
+    applyDdeSnapGeometry();
+    syncDdeSnapLayoutProperty();
+}
+
+void Window::setTileFractionFromMenu(const QVector<QRectF> &zones, int zone)
 {
     // 与 setQuickTileMode 的资格检查保持一致：不可缩放 / 小程序弹窗不参与分屏
     if (!isResizable() || isAppletPopup()) {
         return;
     }
-    if (fw <= 0 || fh <= 0) {
+    if (zone < 0 || zone >= zones.size()) {
+        return;
+    }
+    if (zones[zone].width() <= 0 || zones[zone].height() <= 0) {
         return;
     }
 
-    // 先按“当前”输出确定目标屏：随后 setMaximize/setQuickTileMode 会让 Electron 应用
-    // 恢复自己记忆的位置（可能在另一块屏），那时再算就晚了。
-    const QRect area = workspace()->clientArea(MaximizeArea, this).toRect();
     if (maximizeMode() != MaximizeMode::MaximizeRestore) {
         setMaximize(false, false, false);
     }
     setQuickTileMode(QuickTileMode(QuickTileFlag::None), false, false, LaunchTypeWindowButton);
 
-    // 用“窗口自己所在的输出”，不能用鼠标位置：快捷键唤出时鼠标可能停在另一块屏上
-    
-    const QRect target(area.x() + qRound(area.width() * fx),
-                       area.y() + qRound(area.height() * fy),
-                       qRound(area.width() * fw),
-                       qRound(area.height() * fh));
-    moveResize(QRectF(target), false);
+    // DDE-LOCAL: remember the layout zones and which one we occupy.  The
+    // geometry is derived from the current MaximizeArea on every
+    // checkWorkspacePosition() (work area / dock / output changes), instead of
+    // leaving an ordinary window that KWin's edge-keeping logic would move.
+    m_ddeSnapZones = zones;
+    m_ddeSnapZone = zone;
+    applyDdeSnapGeometry();
+    syncDdeSnapLayoutProperty();
     if (workspace()->activeWindow() != this) {
         workspace()->activateWindow(this, true);
     }
-    // 分数区域分屏结束后 quickTileMode 已被清空，SplitPreviewEffect::toggle()
-    // 会因 getQuickTileMode(w)==0 直接返回，触发预览不会产生任何效果。
-    // 因此这里不再发 triggerSplitPreview（等预览路径支持分数区域后再接回）。
+    // 触发 SplitPreviewEffect 显示剩余区域的窗口候选（snap assist）。
+    Q_EMIT triggerSplitPreview(this);
 }
 
 void Window::broadcastDbusDestroySignal(uint32_t pid)

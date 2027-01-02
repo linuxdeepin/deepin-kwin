@@ -354,7 +354,7 @@ private:
 class SnapLayoutPanel : public QWidget
 {
 public:
-    using Pick = std::function<void(const QRectF &)>;
+    using Pick = std::function<void(const QVector<QRectF> &, int)>;
 
     struct Layout {
         QByteArray m_name = QByteArrayLiteral("");
@@ -454,7 +454,7 @@ protected:
             int t = -1, z = -1;
             hitTest(e->position(), t, z);
             if (t >= 0 && z >= 0 && m_pick) {
-                m_pick(m_layouts.at(t).m_zones.at(z));
+                m_pick(m_layouts.at(t).m_zones, z);
             }
         }
         QWidget::mouseReleaseEvent(e);
@@ -584,9 +584,9 @@ SplitMenu::SplitMenu()
 
 #if USE_V25_SPLITMENU
     // DDE-LOCAL: Win11 风格布局面板（6 种内置布局，可用 kwinrc 覆盖）
-    auto *panel = new SnapLayoutPanel(this, m_scale, [this](const QRectF &zone) {
+    auto *panel = new SnapLayoutPanel(this, m_scale, [this](const QVector<QRectF> &zones, int zoneIndex) {
         if (m_client) {
-            m_client->setTileFractionFromMenu(zone.x(), zone.y(), zone.width(), zone.height());
+            m_client->setTileFractionFromMenu(zones, zoneIndex);
         }
         Hide(false, true);
     });

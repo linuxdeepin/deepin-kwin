@@ -75,6 +75,14 @@ void SplitPreviewEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::m
 void SplitPreviewEffect::paintScreen(int mask, const QRegion &region, ScreenPaintData &data)
 {
     effects->paintScreen(mask, region, data);
+
+    if (m_ddeSnapAssist && isActive()) {
+        for (const auto &frame : m_ddeZoneFrames) {
+            if (frame) {
+                frame->render(region);
+            }
+        }
+    }
 }
 
 void SplitPreviewEffect::postPaintScreen()
@@ -161,6 +169,115 @@ bool SplitPreviewEffect::isActive() const
     return m_activated && !effects->isScreenLocked();
 }
 
+void SplitPreviewEffect::rebuildDdeZoneFrames()
+{
+    m_ddeZoneFrames.clear();
+    if (!m_ddeSnapAssist)
+        return;
+    for (int i = 0; i < m_ddeZoneRects.size(); ++i) {
+        auto frame = effectsEx->effectFrameEx("kwin/effects/splitscreen/qml/main.qml", false);
+        if (!frame)
+            continue;
+        frame->setGeometry(m_ddeZoneRects.at(i).adjusted(-2, -2, 2, 2));
+        frame->setRadius(m_radius);
+        if (i == m_ddeActiveZone) {
+            QColor active(effectsEx->getActiveColor());
+            if (!active.isValid())
+                active = QColor(0, 145, 255);
+            frame->setColor(active);
+        } else {
+            frame->setColor(QColor(255, 255, 255, 110));
+        }
+        m_ddeZoneFrames.push_back(std::move(frame));
+    }
+}
+
+void SplitPreviewEffect::toggleDdeSnap(KWin::EffectWindow *w, KWin::Window *kw)
+{
+    if (m_activated)
+        return;
+    const QVector<QRectF> zones = kw->ddeSnapZones();
+    const int own = kw->ddeSnapZone();
+    if (own < 0 || zones.size() <= 1)
+        return;
+    const QRectF area = effects->clientArea(MaximizeArea, w);
+    QVector<QRect> rects;
+    QVector<int> indices;
+    for (int i = 0; i < zones.size(); ++i) {
+        if (i == own)
+            continue;
+        const QRectF &zf = zones.at(i);
+        const QRect r(area.x() + qRound(area.width() * zf.x()),
+                      area.y() + qRound(area.height() * zf.y()),
+                      qRound(area.width() * zf.width()),
+                      qRound(area.height() * zf.height()));
+        if (r.width() > 0 && r.height() > 0) {
+            rects.append(r);
+            indices.append(i);
+        }
+    }
+    if (rects.isEmpty())
+        return;
+
+    m_ddeSnapAssist = true;
+    m_ddeAnchorWindow = w;
+    m_ddeFractionZones = zones;
+    m_ddeZoneRects = rects;
+    m_ddeZoneIndices = indices;
+    m_ddeActiveZone = 0;
+    m_backgroundRect = rects.at(0);
+    m_screenRect = effects->clientArea(ScreenArea, w->screen(), effects->currentDesktop());
+    m_radius = effectsEx->getOsRadius() * effectsEx->getOsScale();
+    m_ddeCandidates.clear();
+    rebuildDdeZoneFrames();
+
+    EffectWindowList windows = effects->stackingOrder();
+    const int currentDesktop = effects->currentDesktop();
+    WindowMotionManager wmm;
+    for (const auto &ew : windows) {
+        if (!ew || ew == w)
+            continue;
+        if (!ew->isOnDesktop(currentDesktop) || !isRelevantWithPresentWindows(ew))
+            continue;
+        auto *cl = static_cast<EffectWindowImpl *>(ew)->window();
+        if (!effectsEx->isWinAllowSplit(ew) || (cl && cl->isStandAlone())) {
+            m_unPreviewWin.append(ew);
+            continue;
+        }
+        if (ew->isMinimized())
+            ew->refVisibleEx(EffectWindow::PAINT_DISABLED_BY_MINIMIZE);
+        ew->setScissorForce(true);
+        wmm.manage(ew);
+        m_ddeCandidates.append(ew);
+    }
+    if (!wmm.managedWindows().isEmpty()) {
+        calculateWindowTransformations(wmm.managedWindows(), wmm);
+        m_motionManagers.append(wmm);
+    }
+    m_window = w;
+    setActive(true);
+}
+
+void SplitPreviewEffect::activateDdeZone(int activeIndex)
+{
+    if (!m_ddeSnapAssist || activeIndex < 0 || activeIndex >= m_ddeZoneRects.size()
+        || activeIndex == m_ddeActiveZone || m_ddeCandidates.isEmpty())
+        return;
+    m_ddeActiveZone = activeIndex;
+    m_backgroundRect = m_ddeZoneRects.at(activeIndex);
+    while (!m_motionManagers.isEmpty()) {
+        m_motionManagers.first().unmanageAll();
+        m_motionManagers.removeFirst();
+    }
+    WindowMotionManager wmm;
+    for (EffectWindow *ew : m_ddeCandidates)
+        wmm.manage(ew);
+    calculateWindowTransformations(wmm.managedWindows(), wmm);
+    m_motionManagers.append(wmm);
+    rebuildDdeZoneFrames();
+    effects->addRepaintFull();
+}
+
 static QString toRealPath(const QString &path)
 {
     // QString res = path;
@@ -178,6 +295,18 @@ static QString toRealPath(const QString &path)
 
 void SplitPreviewEffect::toggle(KWin::EffectWindow *w)
 {
+    // DDE-LOCAL: fractional snap layouts (SplitMenu) are not quickTile modes;
+    // use the snap assist variant showing candidates in the remaining zones.
+    if (w) {
+        auto *kw = static_cast<EffectWindowImpl *>(w)->window();
+        if (kw && kw->hasDdeSnapLayout() && kw->ddeSnapZones().size() > 1) {
+            if (effects->activeFullScreenEffect() && effects->activeFullScreenEffect() != this)
+                return;
+            toggleDdeSnap(w, kw);
+            return;
+        }
+    }
+
     if (!effectsEx->getQuickTileMode(w))
         return;
     if (effects->activeFullScreenEffect() && effects->activeFullScreenEffect() != this)
@@ -312,6 +441,14 @@ void SplitPreviewEffect::cleanup()
         m_motionManagers.removeFirst();
     }
     m_unPreviewWin.clear();
+    m_ddeSnapAssist = false;
+    m_ddeAnchorWindow = nullptr;
+    m_ddeFractionZones.clear();
+    m_ddeZoneRects.clear();
+    m_ddeZoneIndices.clear();
+    m_ddeCandidates.clear();
+    m_ddeActiveZone = 0;
+    m_ddeZoneFrames.clear();
 
     m_effectFrame = nullptr;
     for (auto itr = m_bgTextures.begin(); itr != m_bgTextures.end(); itr ++) {
@@ -369,6 +506,14 @@ void SplitPreviewEffect::windowInputMouseEvent(QEvent* e)
             } else {
                 m_hoverwin = nullptr;
             }
+            if (m_ddeSnapAssist && m_ddeZoneRects.size() > 1) {
+                for (int i = 0; i < m_ddeZoneRects.size(); ++i) {
+                    if (i != m_ddeActiveZone && m_ddeZoneRects.at(i).contains(me->pos())) {
+                        activateDdeZone(i);
+                        break;
+                    }
+                }
+            }
             break;
         case QEvent::MouseButtonPress:
             if (target) {
@@ -381,6 +526,15 @@ void SplitPreviewEffect::windowInputMouseEvent(QEvent* e)
                     target->unrefVisibleEx(EffectWindow::PAINT_DISABLED_BY_MINIMIZE);
                 }
                 effects->defineCursor(Qt::PointingHandCursor);
+                if (m_ddeSnapAssist) {
+                    auto *kw = static_cast<EffectWindowImpl *>(target)->window();
+                    if (kw && m_ddeActiveZone >= 0 && m_ddeActiveZone < m_ddeZoneIndices.size()) {
+                        kw->setTileFractionFromMenu(m_ddeFractionZones, m_ddeZoneIndices.at(m_ddeActiveZone));
+                    }
+                    effects->activateWindow(target);
+                    setActive(false);
+                    break;
+                }
                 effects->activateWindow(target);
                 effectsEx->setQuickTileWindow(target, m_backgroundMode);
             }
